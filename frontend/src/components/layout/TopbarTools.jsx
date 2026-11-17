@@ -4,6 +4,7 @@ import NotifBell from '../notifications/NotifBell'
 import HelpMenu from './HelpMenu'
 import SearchModal from './SearchModal'
 import { useLock } from './LockProvider'
+import ClinicSwitcher from './ClinicSwitcher'
 
 /**
  * Cụm công cụ góc phải topbar (gói Topbar v1):
@@ -27,6 +28,8 @@ export default function TopbarTools() {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      {/* Chuyen co so (Dot 3B) */}
+      <ClinicSwitcher />
       {/* Ô tìm kiếm */}
       <button
         className="topbar-search"

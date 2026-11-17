@@ -11,6 +11,8 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  const clinic = localStorage.getItem('active_clinic')
+  if (clinic) config.headers['X-Active-Clinic'] = clinic
   return config
 })
 
