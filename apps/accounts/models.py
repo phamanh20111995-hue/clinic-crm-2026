@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.conf import settings
 
 ROLE_CHOICES = [
     ('QUAN_LY','Quản lý'),('CHU_DN','Chủ doanh nghiệp'),
@@ -18,7 +19,18 @@ class User(AbstractUser):
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     phone = models.CharField(max_length=15, blank=True)
     avatar = models.ImageField(upload_to='avatars/', blank=True)
+    # Ho so ca nhan nhan vien tu cap nhat
+    dob = models.DateField(null=True, blank=True, help_text='Ngay sinh')
+    address = models.CharField(max_length=255, blank=True, help_text='Dia chi')
+    bank_account = models.CharField(max_length=40, blank=True, help_text='So tai khoan nhan luong')
+    bank_name = models.CharField(max_length=120, blank=True, help_text='Ngan hang')
+    emergency_contact = models.CharField(max_length=160, blank=True, help_text='Nguoi lien he khan cap (ten + SDT)')
+    # Nguoi phu trach IT/ky thuat: nhan thong bao & xu ly bao cao su co (ngoai QL/Chu DN)
+    is_tech_support = models.BooleanField(default=False, help_text='Phu trach ky thuat / nhan bao cao su co')
+    # Ma khoa man hinh (PIN) — moi nguoi tu dat, LUU DANG HASH, tach biet mat khau dang nhap
+    lock_pin_hash = models.CharField(max_length=255, blank=True, default='', help_text='Hash ma khoa man hinh (khong phai mat khau)')
     created_at = models.DateTimeField(auto_now_add=True)
+    home_clinic = models.ForeignKey('Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='home_users', help_text='Co so chinh cua user')
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'role']
     class Meta:
@@ -39,5 +51,37 @@ class Clinic(models.Model):
     REGION_CHOICES = [('mien_bac','Miền Bắc'),('mien_trung','Miền Trung'),('mien_nam','Miền Nam')]
     region = models.CharField(max_length=20, blank=True, choices=REGION_CHOICES)
     is_active = models.BooleanField(default=True)
+    organization = models.ForeignKey('Organization', null=True, blank=True, on_delete=models.SET_NULL, related_name='clinics')
+    brand = models.ForeignKey('Brand', null=True, blank=True, on_delete=models.SET_NULL, related_name='clinics')
+    code = models.CharField(max_length=20, blank=True, default='', help_text='Ma co so bat bien, dung lam tien to ma/scope')
+    is_main = models.BooleanField(default=False, help_text='Co so chinh')
+    status = models.CharField(max_length=10, choices=[('open','Dang mo'),('closed','Da dong')], default='open')
+    email = models.EmailField(blank=True)
+    province = models.CharField(max_length=60, blank=True, help_text='Tinh/thanh')
+    timezone = models.CharField(max_length=40, default='Asia/Ho_Chi_Minh')
+    daily_seq_start = models.PositiveIntegerField(default=1, help_text='So thu tu khach bat dau moi ngay, rieng tung co so')
     class Meta: verbose_name='Phòng khám'
     def __str__(self): return self.name
+
+class Organization(models.Model):
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta: verbose_name='To chuc'
+    def __str__(self): return self.name
+
+class Brand(models.Model):
+    organization = models.ForeignKey('Organization', on_delete=models.CASCADE, related_name='brands')
+    name = models.CharField(max_length=200)
+    slug = models.SlugField()
+    is_active = models.BooleanField(default=True)
+    class Meta: verbose_name='Thuong hieu'
+    def __str__(self): return self.name
+
+class UserClinicAccess(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='clinic_access')
+    clinic = models.ForeignKey('Clinic', on_delete=models.CASCADE, related_name='user_access')
+    class Meta:
+        unique_together = ['user', 'clinic']
+        verbose_name = 'Quyen truy cap co so'
+    def __str__(self): return f'{self.user} @ {self.clinic}'

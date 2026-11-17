@@ -24,7 +24,9 @@ import MarketingPage     from './pages/marketing/MarketingPage'
 import CskhPage          from './pages/cskh/CskhPage'
 import SchedulePage      from './pages/schedule/SchedulePage'
 import HcnsPage          from './pages/hcns/HcnsPage'
+import MeProfilePage     from './pages/me/MeProfilePage'
 import PlaceholderPage   from './components/common/PlaceholderPage'
+import LockProvider      from './components/layout/LockProvider'
 
 function PrivateRoute({ children }) {
   const user = useAuthStore(s => s.user)
@@ -56,6 +58,7 @@ export default function App() {
           error:   { iconTheme: { primary: '#dc2626', secondary: '#fff' } },
         }}
       />
+      <LockProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
 
@@ -77,6 +80,9 @@ export default function App() {
 
         {/* ── HCNS workspace (mới) ── */}
         <Route path="/hcns"         element={<PrivateRoute><HcnsPage /></PrivateRoute>} />
+
+        {/* ── Thông tin của tôi (self-service cá nhân) ── */}
+        <Route path="/me"           element={<PrivateRoute><MeProfilePage /></PrivateRoute>} />
 
         {/* ── Module shell mới (Phase A — chưa nối backend) ── */}
         <Route path="/data"        element={Shell('Data', 'Quản lý data thô theo nguồn — tách từ Tele (cùng nguồn dữ liệu, khác view).', '🔀')} />
@@ -103,6 +109,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </LockProvider>
     </BrowserRouter>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAuthStore from '../../store/authStore'
 import { getNavGroups, getUserRole, getRoleLabel } from '../../utils/rolesV2'
@@ -12,6 +12,24 @@ export default function SidebarV2() {
   const role = getUserRole(user)
   const groups = getNavGroups(role)
   const [openDept, setOpenDept] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const pfRef = useRef(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDoc = (e) => { if (pfRef.current && !pfRef.current.contains(e.target)) setMenuOpen(false) }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [menuOpen])
+  const go = (path) => { setMenuOpen(false); navigate(path) }
+
+  const MenuItem = ({ ic, label, onClick, danger }) => (
+    <button onClick={onClick}
+      style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', border: 'none', background: 'transparent', color: danger ? '#fca5a5' : '#cbd5e1', fontSize: 12.5, cursor: 'pointer', padding: '9px 10px', borderRadius: 8, textAlign: 'left', fontFamily: 'inherit' }}
+      onMouseEnter={e => { e.currentTarget.style.background = danger ? 'rgba(239,68,68,.16)' : 'rgba(255,255,255,.07)'; e.currentTarget.style.color = '#fff' }}
+      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = danger ? '#fca5a5' : '#cbd5e1' }}>
+      <span style={{ width: 18, textAlign: 'center', flexShrink: 0 }}>{ic}</span>{label}
+    </button>
+  )
 
   const isActive = (path) =>
     path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(path + '/')
@@ -109,20 +127,39 @@ export default function SidebarV2() {
         ))}
       </nav>
 
-      {/* Hồ sơ ở đáy */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderTop: '1px solid rgba(255,255,255,.08)' }}>
-        <div style={{ position: 'relative', width: 32, height: 32, borderRadius: '50%', background: '#5b4b9e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12.5, flexShrink: 0 }}>
-          {initials(user?.display_name)}
-          <span style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: '#22c55e', border: '2px solid #0b1731' }} />
-        </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.display_name ?? 'Tôi'}</div>
-          <div style={{ fontSize: 10.5, color: '#8294b4', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getRoleLabel(role)}</div>
-        </div>
-        <button onClick={handleLogout} title="Đăng xuất"
-          style={{ border: 'none', background: 'transparent', color: '#64748b', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}
-          onMouseEnter={e => e.currentTarget.style.color = '#f87171'}
-          onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>⎋</button>
+      {/* Hồ sơ ở đáy — bấm bật menu (kiểu Windows Start) */}
+      <div ref={pfRef} style={{ position: 'relative', borderTop: '1px solid rgba(255,255,255,.08)', padding: 8 }}>
+        {menuOpen && (
+          <div style={{ position: 'absolute', left: 8, right: 8, bottom: '100%', marginBottom: 6, background: '#131f38', border: '1px solid rgba(255,255,255,.1)', borderRadius: 11, boxShadow: '0 -10px 30px rgba(0,0,0,.4)', padding: 6, zIndex: 60 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px 10px', borderBottom: '1px solid rgba(255,255,255,.08)', marginBottom: 4 }}>
+              <div style={{ width: 30, height: 30, borderRadius: '50%', background: '#5b4b9e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, flexShrink: 0 }}>{initials(user?.display_name)}</div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.display_name ?? 'Tôi'}</div>
+                <div style={{ fontSize: 10, color: '#8294b4' }}>{getRoleLabel(role)}</div>
+              </div>
+            </div>
+            <MenuItem ic="👤" label="Thông tin của tôi" onClick={() => go('/me')} />
+            <MenuItem ic="✎" label="Chỉnh sửa hồ sơ" onClick={() => go('/me?tab=hoso')} />
+            <MenuItem ic="🧾" label="Phiếu lương của tôi" onClick={() => go('/me?tab=luong')} />
+            <MenuItem ic="🔑" label="Đổi mật khẩu" onClick={() => go('/me?tab=hoso')} />
+            <div style={{ height: 1, background: 'rgba(255,255,255,.08)', margin: '5px 6px' }} />
+            <MenuItem ic="⎋" label="Đăng xuất" danger onClick={() => { setMenuOpen(false); handleLogout() }} />
+          </div>
+        )}
+        <button onClick={() => setMenuOpen(o => !o)} title="Tài khoản"
+          style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', border: 'none', background: (menuOpen || isActive('/me')) ? 'rgba(255,255,255,.08)' : 'transparent', borderRadius: 9, padding: 8, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}
+          onMouseEnter={e => { if (!menuOpen && !isActive('/me')) e.currentTarget.style.background = 'rgba(255,255,255,.06)' }}
+          onMouseLeave={e => { if (!menuOpen && !isActive('/me')) e.currentTarget.style.background = 'transparent' }}>
+          <div style={{ position: 'relative', width: 34, height: 34, borderRadius: '50%', background: '#5b4b9e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12.5, flexShrink: 0 }}>
+            {initials(user?.display_name)}
+            <span style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: '#22c55e', border: '2px solid #0b1731' }} />
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.display_name ?? 'Tôi'}</div>
+            <div style={{ fontSize: 10.5, color: '#8294b4', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getRoleLabel(role)}</div>
+          </div>
+          <span style={{ color: '#8294b4', flexShrink: 0, transition: 'transform .15s', transform: menuOpen ? 'rotate(180deg)' : 'none' }}>▴</span>
+        </button>
       </div>
     </aside>
   )

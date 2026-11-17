@@ -30,6 +30,7 @@ class Appointment(models.Model):
     visit_type   = models.CharField(max_length=20, choices=VISIT_TYPE_CHOICES, default='tu_van')
 
     room         = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL)
+    clinic       = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='appointments', help_text='Co so dong dau luc tao lich')
     doctor       = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                      on_delete=models.SET_NULL, related_name='doctor_appointments')
     bs_dieu_tri     = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,

@@ -27,4 +27,5 @@ urlpatterns = [
     path('api/kpi/',          include('apps.kpi.urls')),
     path('api/integrations/', include('apps.integrations.urls')),
     path('api/inventory/',    include('apps.inventory.urls')),
+    path('api/support/',      include('apps.support.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

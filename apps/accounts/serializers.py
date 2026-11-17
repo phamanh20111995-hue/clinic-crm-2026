@@ -49,9 +49,18 @@ class UserDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'email', 'display_name', 'first_name', 'last_name',
             'phone', 'role', 'role_display', 'avatar', 'is_active',
+            'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact',
             'is_staff', 'date_joined', 'created_at',
         ]
         read_only_fields = ['id', 'date_joined', 'created_at']
+
+
+class MeUpdateSerializer(serializers.ModelSerializer):
+    """Nhan vien TU cap nhat ho so cua chinh minh (khong duoc doi role/is_active/email)."""
+    class Meta:
+        model = User
+        fields = ['first_name', 'last_name', 'phone', 'avatar',
+                  'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact']
 
 
 class UserCreateSerializer(serializers.ModelSerializer):

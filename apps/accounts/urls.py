@@ -13,6 +13,10 @@ urlpatterns = [
     path('roles/',           views.roles_view,                   name='auth-roles'),
     path('change-password/', views.change_password_view,         name='auth-change-password'),
 
+    # Ma khoa man hinh (PIN) — tach biet mat khau dang nhap
+    path('lock-pin/',        views.lock_pin_view,                name='auth-lock-pin'),
+    path('lock-pin/verify/', views.lock_pin_verify_view,         name='auth-lock-pin-verify'),
+
     # User management (Management only)
     path('users-lite/', views.users_lite, name='user-lite'),
     path('users/',           views.UserListCreateView.as_view(), name='user-list-create'),

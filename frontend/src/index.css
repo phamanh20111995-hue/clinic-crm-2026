@@ -189,6 +189,29 @@
     z-index: 30;
   }
 
+  /* Ô tìm kiếm trên topbar (shell) */
+  .topbar-search {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    min-width: 230px;
+    border: 1px solid var(--cborder);
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #94a3b8;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .topbar-search:hover { background: #f1f5f9; border-color: #cbd5e1; }
+  @media (min-width: 1024px) { .topbar-search { display: flex; } }
+
+  /* Nút tìm kiếm thu gọn (chỉ hiện ở màn nhỏ < 1024px) */
+  .topbar-search-icon:hover { background: #f8fafc; }
+  @media (min-width: 1024px) { .topbar-search-icon { display: none !important; } }
+
   /* ── v2 Subnav (40px) ── */
   .subnav-v2 {
     height: var(--subnav-h);

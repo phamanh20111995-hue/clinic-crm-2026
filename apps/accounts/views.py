@@ -1,3 +1,5 @@
+import re
+from django.contrib.auth.hashers import make_password, check_password
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -11,7 +13,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     UserListSerializer, UserDetailSerializer,
     UserCreateSerializer, UserUpdateSerializer,
-    ChangePasswordSerializer, ClinicSerializer,
+    ChangePasswordSerializer, ClinicSerializer, MeUpdateSerializer,
 )
 from .permissions import CanManageUsers
 
@@ -39,10 +41,14 @@ def logout_view(request):
     return Response({'detail': 'Đăng xuất thành công.'})
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def me_view(request):
-    """GET /api/auth/me/ — thông tin user đang đăng nhập."""
+    """GET: thông tin user đang đăng nhập. PATCH: user TỰ cập nhật hồ sơ cá nhân của mình."""
+    if request.method == 'PATCH':
+        ser = MeUpdateSerializer(request.user, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
     return Response(UserDetailSerializer(request.user).data)
 
 
@@ -116,6 +122,58 @@ def change_password_view(request):
     request.user.set_password(serializer.validated_data['new_password'])
     request.user.save()
     return Response({'detail': 'Đổi mật khẩu thành công.'})
+
+
+PIN_RE = re.compile(r'^\d{4,6}$')
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def lock_pin_view(request):
+    """GET  /api/auth/lock-pin/  → trạng thái {has_pin}.
+    POST /api/auth/lock-pin/  → đặt / đổi mã khóa màn hình (PIN 4–6 số).
+
+    Body POST: {pin, current_pin?, account_password?}
+      - Lần đầu (chưa có PIN): chỉ cần pin.
+      - Đã có PIN: phải kèm current_pin ĐÚNG, HOẶC account_password ĐÚNG (mở khẩn khi quên).
+    KHÔNG đụng tới mật khẩu đăng nhập của tài khoản.
+    """
+    user = request.user
+    if request.method == 'GET':
+        return Response({'has_pin': bool(user.lock_pin_hash)})
+
+    pin = str(request.data.get('pin', '')).strip()
+    if not PIN_RE.match(pin):
+        return Response({'detail': 'Mã khóa phải là 4–6 chữ số.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Nếu đã có PIN → cần xác thực mới cho đổi
+    if user.lock_pin_hash:
+        current_pin = str(request.data.get('current_pin', '')).strip()
+        account_password = request.data.get('account_password', '')
+        ok = (current_pin and check_password(current_pin, user.lock_pin_hash)) \
+            or (account_password and user.check_password(account_password))
+        if not ok:
+            return Response(
+                {'detail': 'Cần nhập đúng mã khóa hiện tại hoặc mật khẩu tài khoản.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+    user.lock_pin_hash = make_password(pin)
+    user.save(update_fields=['lock_pin_hash'])
+    return Response({'detail': 'Đã lưu mã khóa màn hình.', 'has_pin': True})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def lock_pin_verify_view(request):
+    """POST /api/auth/lock-pin/verify/ — kiểm tra PIN để mở khóa. Body {pin}."""
+    user = request.user
+    pin = str(request.data.get('pin', '')).strip()
+    if not user.lock_pin_hash:
+        return Response({'detail': 'Chưa đặt mã khóa.'}, status=status.HTTP_400_BAD_REQUEST)
+    if check_password(pin, user.lock_pin_hash):
+        return Response({'ok': True})
+    return Response({'ok': False, 'detail': 'Mã khóa không đúng.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ClinicListView(generics.ListAPIView):
