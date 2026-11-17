@@ -374,6 +374,7 @@ def walkin_create(request):
             room=data.get('room'),
             notes=data.get('notes', ''),
             booked_by=request.user,
+            clinic=request.user.home_clinic,  # Dot 2B: dong dau co so
             status='confirmed',
             is_walkin=True,
             visit_type=data.get('visit_type', 'tu_van'),

@@ -60,6 +60,7 @@ class AppointmentCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data['booked_by'] = self.context['request'].user
+        validated_data['clinic'] = self.context['request'].user.home_clinic  # Dot 2B: dong dau co so
         return super().create(validated_data)
 
 

@@ -310,6 +310,7 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
                 customer=customer,
                 scheduled_at=scheduled_at,
                 booked_by=self.context['request'].user,
+                clinic=self.context['request'].user.home_clinic,  # Dot 2B: dong dau co so
                 status='pending',
                 visit_type=_vt,
             )
