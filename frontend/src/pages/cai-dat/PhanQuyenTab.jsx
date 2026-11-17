@@ -80,7 +80,7 @@ export default function PhanQuyenTab() {
                 </td>
                 <td style={{ padding: '9px 12px', color: '#334155' }}>{roleLabel(u.role)}</td>
                 <td style={{ padding: '9px 12px' }}>
-                  {['QUAN_LY', 'CHU_DN'].includes(u.role)
+                  {u.role === 'CHU_DN'
                     ? <span style={{ fontSize: 12, color: '#6d28d9', fontWeight: 600 }}>Tất cả cơ sở</span>
                     : (u.assigned_clinics && u.assigned_clinics.length
                         ? <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>{u.assigned_clinics.map((c) => (
@@ -110,7 +110,7 @@ export default function PhanQuyenTab() {
                   {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </select>
               </div>
-              {['QUAN_LY', 'CHU_DN'].includes(role) ? (
+              {role === 'CHU_DN' ? (
                 <div style={{ fontSize: 12.5, color: '#6d28d9', background: '#f5f3ff', borderRadius: 8, padding: '10px 12px' }}>
                   Vai trò này thấy <b>tất cả cơ sở</b> — không cần gán riêng.
                 </div>

@@ -5,8 +5,9 @@ ActiveClinicMiddleware doc header 'X-Active-Clinic' (co so dang xem)."""
 import threading
 from django.db.models import Q
 
-# Vai tro thay MOI co so (cross-branch). Vai khac chi thay co so duoc gan (UserClinicAccess).
-ALL_CLINIC_ROLES = frozenset(['QUAN_LY', 'CHU_DN'])
+# CHU vai tro thay MOI co so = CHU_DN (chu doanh nghiep). QUAN_LY = quan ly CO SO ->
+# khoanh theo UserClinicAccess nhu cac vai khac (moi co so co quan ly rieng).
+ALL_CLINIC_ROLES = frozenset(['CHU_DN'])
 
 _active = threading.local()
 
