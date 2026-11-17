@@ -16,3 +16,8 @@ export const changePassword = (data) => api.post('/api/auth/change-password/', d
 export const getLockPinStatus = () => api.get('/api/auth/lock-pin/')
 export const setLockPin = (data) => api.post('/api/auth/lock-pin/', data)       // {pin, current_pin?, account_password?}
 export const verifyLockPin = (pin) => api.post('/api/auth/lock-pin/verify/', { pin })
+
+// Quan ly nguoi dung + phan quyen co so (Dot 4)
+export const getUsers = (params) => api.get('/api/auth/users/', { params })
+export const updateUser = (id, data) => api.patch(`/api/auth/users/${id}/`, data)
+export const getRoles = () => api.get('/api/auth/roles/')

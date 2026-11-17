@@ -23,5 +23,6 @@ urlpatterns = [
     path('users/<int:pk>/',  views.UserDetailView.as_view(),     name='user-detail'),
 
     # Clinics
-    path('clinics/',         views.ClinicListView.as_view(),     name='clinic-list'),
+    path('clinics/',          views.ClinicListCreateView.as_view(), name='clinic-list'),
+    path('clinics/<int:pk>/', views.ClinicDetailView.as_view(),     name='clinic-detail'),
 ]

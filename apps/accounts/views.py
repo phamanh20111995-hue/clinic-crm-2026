@@ -8,12 +8,12 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 
-from .models import User, Clinic, ROLE_CHOICES
+from .models import User, Clinic, Organization, ROLE_CHOICES
 from .serializers import (
     CustomTokenObtainPairSerializer,
     UserListSerializer, UserDetailSerializer,
     UserCreateSerializer, UserUpdateSerializer,
-    ChangePasswordSerializer, ClinicSerializer, MeUpdateSerializer,
+    ChangePasswordSerializer, ClinicSerializer, ClinicWriteSerializer, MeUpdateSerializer,
 )
 from .permissions import CanManageUsers
 
@@ -176,8 +176,33 @@ def lock_pin_verify_view(request):
     return Response({'ok': False, 'detail': 'Mã khóa không đúng.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
-class ClinicListView(generics.ListAPIView):
-    """GET /api/auth/clinics/ — danh sách phòng khám."""
-    queryset = Clinic.objects.filter(is_active=True)
-    serializer_class = ClinicSerializer
+class ClinicListCreateView(generics.ListCreateAPIView):
+    """GET /api/auth/clinics/ — danh sach co so. POST — tao co so (quan ly)."""
     permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        from .scoping import ALL_CLINIC_ROLES
+        qs = Clinic.objects.all().order_by('-is_main', 'name')
+        if self.request.user.role not in ALL_CLINIC_ROLES:
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def get_serializer_class(self):
+        return ClinicWriteSerializer if self.request.method == 'POST' else ClinicSerializer
+
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsAuthenticated(), CanManageUsers()]
+        return [IsAuthenticated()]
+
+    def perform_create(self, serializer):
+        serializer.save(organization=Organization.objects.first())
+
+
+class ClinicDetailView(generics.RetrieveUpdateAPIView):
+    """GET / PATCH /api/auth/clinics/{id}/ — sua co so (quan ly)."""
+    queryset = Clinic.objects.all()
+    permission_classes = [IsAuthenticated, CanManageUsers]
+
+    def get_serializer_class(self):
+        return ClinicWriteSerializer if self.request.method in ('PUT', 'PATCH') else ClinicSerializer

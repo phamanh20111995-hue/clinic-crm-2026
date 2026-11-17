@@ -26,6 +26,7 @@ import SchedulePage      from './pages/schedule/SchedulePage'
 import HcnsPage          from './pages/hcns/HcnsPage'
 import MeProfilePage     from './pages/me/MeProfilePage'
 import PlaceholderPage   from './components/common/PlaceholderPage'
+import CaiDatPage       from './pages/cai-dat/CaiDatPage'
 import LockProvider      from './components/layout/LockProvider'
 
 function PrivateRoute({ children }) {
@@ -95,7 +96,7 @@ export default function App() {
         <Route path="/bao-cao"     element={Shell('Báo cáo & Phân tích', 'Tổng hợp dữ liệu quan trọng từ nhiều bộ phận cho quản lý.', '📊')} />
         <Route path="/ket-noi"     element={Shell('Kết nối kênh', 'Kết nối Facebook, Zalo, Website, payment gateway...', '🔌')} />
         <Route path="/du-lieu"     element={Shell('Dữ liệu & Danh mục', 'Quản lý danh mục dùng chung: nguồn, tỉnh/thành, nhóm KH, dịch vụ...', '🗂️')} />
-        <Route path="/cai-dat"     element={Shell('Cài đặt hệ thống', 'Cấu hình chung của CRM.', '⚙️')} />
+        <Route path="/cai-dat"     element={<PrivateRoute><CaiDatPage /></PrivateRoute>} />
 
         {/* ── v1 screens kept alive (not linked from sidebar) ── */}
         <Route path="/tele-queue"   element={<PrivateRoute><TeleQueuePage /></PrivateRoute>} />

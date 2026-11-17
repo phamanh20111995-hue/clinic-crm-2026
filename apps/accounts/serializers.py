@@ -32,12 +32,19 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 class UserListSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source='get_role_display', read_only=True)
     display_name = serializers.CharField(read_only=True)
+    home_clinic = serializers.PrimaryKeyRelatedField(read_only=True)
+    assigned_clinics = serializers.SerializerMethodField()
+
+    def get_assigned_clinics(self, obj):
+        return [{'id': a.clinic_id, 'name': a.clinic.name}
+                for a in obj.clinic_access.select_related('clinic').all()]
 
     class Meta:
         model = User
         fields = [
             'id', 'email', 'display_name', 'first_name', 'last_name',
             'phone', 'role', 'role_display', 'avatar', 'is_active', 'created_at',
+            'home_clinic', 'assigned_clinics',
         ]
 
 
@@ -99,9 +106,29 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):
+    clinic_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False)
+
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'phone', 'avatar', 'role', 'is_active']
+        fields = ['first_name', 'last_name', 'phone', 'avatar', 'role', 'is_active',
+                  'home_clinic', 'clinic_ids']
+
+    def validate(self, attrs):
+        clinic_ids = attrs.get('clinic_ids')
+        home = attrs.get('home_clinic', getattr(self.instance, 'home_clinic', None))
+        if clinic_ids is not None and home is not None and home.id not in clinic_ids:
+            raise serializers.ValidationError({'home_clinic': 'Co so chinh phai nam trong cac co so da gan.'})
+        return attrs
+
+    def update(self, instance, validated_data):
+        clinic_ids = validated_data.pop('clinic_ids', None)
+        user = super().update(instance, validated_data)
+        if clinic_ids is not None:
+            from .models import UserClinicAccess
+            UserClinicAccess.objects.filter(user=user).exclude(clinic_id__in=clinic_ids).delete()
+            for cid in clinic_ids:
+                UserClinicAccess.objects.get_or_create(user=user, clinic_id=cid)
+        return user
 
 
 class ChangePasswordSerializer(serializers.Serializer):
@@ -121,6 +148,29 @@ class ChangePasswordSerializer(serializers.Serializer):
 
 
 class ClinicSerializer(serializers.ModelSerializer):
+    brand_name = serializers.CharField(source='brand.name', read_only=True, default=None)
+
     class Meta:
         model = Clinic
         fields = '__all__'
+
+
+class ClinicWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Clinic
+        fields = ['name', 'code', 'brand', 'phone', 'email', 'address',
+                  'province', 'region', 'timezone', 'is_main', 'status',
+                  'is_active', 'daily_seq_start']
+        extra_kwargs = {
+            'phone': {'required': False, 'allow_blank': True},
+            'address': {'required': False, 'allow_blank': True},
+            'email': {'required': False, 'allow_blank': True},
+            'province': {'required': False, 'allow_blank': True},
+            'region': {'required': False, 'allow_blank': True},
+            'brand': {'required': False, 'allow_null': True},
+        }
+
+    def validate_code(self, value):
+        if self.instance and self.instance.code and value and value != self.instance.code:
+            raise serializers.ValidationError('Ma co so khong doi duoc sau khi tao.')
+        return value
