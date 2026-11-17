@@ -158,6 +158,7 @@ class ContractCreateSerializer(serializers.ModelSerializer):
             seq = 1
         validated_data['contract_no'] = f'HĐ-{year}-{seq:04d}'
         validated_data['created_by'] = self.context['request'].user
+        validated_data['clinic'] = self.context['request'].user.home_clinic  # Dot 2C: dong dau co so
         # Nguoi ban mac dinh = nguoi tao neu khong chon
         if not validated_data.get('nguoi_ban'):
             validated_data['nguoi_ban'] = self.context['request'].user

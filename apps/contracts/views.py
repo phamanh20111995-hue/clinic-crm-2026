@@ -14,6 +14,7 @@ from .payment_api import build_installment
 from apps.accounts.models import MANAGEMENT_ROLES
 from apps.accounts.permissions import IsKeToan
 from apps.chat.notifications import send_notification, send_notification_to_roles
+from apps.accounts.scoping import scope_by_clinic
 from apps.inventory.models import Product, StockMovement
 
 
@@ -29,6 +30,7 @@ def _contract_queryset(user):
     qs = Contract.objects.filter(is_deleted=False).select_related(
         'customer', 'created_by', 'approved_by', 'appointment'
     )
+    qs = scope_by_clinic(qs, user)  # Dot 2C: loc theo co so
     if user.role in MANAGEMENT_ROLES or user.role in ('KE_TOAN', 'LEAD_SALE'):
         return qs
     if user.role == 'SALE':
