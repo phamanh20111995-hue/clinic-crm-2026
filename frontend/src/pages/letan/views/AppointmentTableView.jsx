@@ -87,7 +87,7 @@ const HEADERS = [
   'Giờ hẹn', 'Loại lượt', 'Trạng thái', 'Phòng',
   'Sale', 'BS tư vấn', 'BS điều trị', 'KTV điều trị',
   'Tele', 'CSKH', 'Ads',
-  'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ',
+  'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ', 'Cơ sở',
 ]
 
 const navBtnStyle = {
@@ -533,6 +533,11 @@ export default function AppointmentTableView({
                         {money
                           ? <span style={{ color: '#dc2626', fontWeight: 600 }}>{money}</span>
                           : EMPTY}
+                      </td>
+
+                      {/* 23 Cơ sở */}
+                      <td style={{ padding: '9px 12px', whiteSpace: 'nowrap', color: '#6d28d9', fontWeight: 600 }}>
+                        {appt.clinic_name || EMPTY}
                       </td>
                     </tr>
                   )

@@ -11,6 +11,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     visit_type_display = serializers.CharField(source='get_visit_type_display', read_only=True)
     service_name       = serializers.CharField(source='service.name', read_only=True)
     room_name          = serializers.CharField(source='room.name', read_only=True)
+    clinic_name        = serializers.CharField(source='clinic.name', read_only=True, default=None)
     booked_by_name     = serializers.CharField(source='booked_by.display_name', read_only=True)
     doctor_name        = serializers.CharField(source='doctor.display_name', read_only=True)
     bs_dieu_tri_name   = serializers.CharField(source='bs_dieu_tri.display_name', read_only=True)
@@ -35,6 +36,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'status', 'status_display',
             'visit_type', 'visit_type_display',
             'room', 'room_name',
+            'clinic', 'clinic_name',
             'doctor', 'doctor_name',
             'bs_dieu_tri', 'bs_dieu_tri_name',
             'ktv', 'ktv_name',

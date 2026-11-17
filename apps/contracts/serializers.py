@@ -26,6 +26,7 @@ class ContractListSerializer(serializers.ModelSerializer):
     payment_status_display = serializers.CharField(source='get_payment_status_display', read_only=True)
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
     nguoi_ban_name = serializers.CharField(source='nguoi_ban.display_name', read_only=True)
+    clinic_name = serializers.CharField(source='clinic.name', read_only=True, default=None)
     # Tính sẵn từ Payment thật (đối soát) — KHÔNG dùng field cố định payment_status/payment_method
     thuc_thu = serializers.SerializerMethodField()          # Khách đã trả (gross) — cho công nợ
     cho_giai_ngan = serializers.SerializerMethodField()     # Trả góp đang chờ giải ngân
@@ -44,6 +45,7 @@ class ContractListSerializer(serializers.ModelSerializer):
             'payment_status', 'payment_status_display',
             'thuc_thu', 'cho_giai_ngan', 'con_no', 'phi', 'thuc_ve_bank', 'httt_thuc_te',
             'nguoi_ban', 'nguoi_ban_name',
+            'clinic', 'clinic_name',
             'approval_status', 'approval_status_display',
             'created_by_name', 'approved_by_name', 'approved_at',
             'created_at',
