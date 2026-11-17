@@ -2,6 +2,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth.password_validation import validate_password
 from .models import User, Clinic, ROLE_CHOICES
+from .scoping import ALL_CLINIC_ROLES
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -43,6 +44,19 @@ class UserListSerializer(serializers.ModelSerializer):
 class UserDetailSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source='get_role_display', read_only=True)
     display_name = serializers.CharField(read_only=True)
+    my_clinics = serializers.SerializerMethodField()
+    is_all_clinics = serializers.SerializerMethodField()
+
+    def get_is_all_clinics(self, obj):
+        return obj.role in ALL_CLINIC_ROLES
+
+    def get_my_clinics(self, obj):
+        if obj.role in ALL_CLINIC_ROLES:
+            qs = Clinic.objects.filter(is_active=True)
+        else:
+            qs = Clinic.objects.filter(user_access__user=obj, is_active=True).distinct()
+        return [{'id': c.id, 'name': c.name, 'is_main': c.is_main, 'code': c.code}
+                for c in qs.order_by('-is_main', 'name')]
 
     class Meta:
         model = User
@@ -50,6 +64,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
             'id', 'email', 'display_name', 'first_name', 'last_name',
             'phone', 'role', 'role_display', 'avatar', 'is_active',
             'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact',
+            'home_clinic', 'my_clinics', 'is_all_clinics',
             'is_staff', 'date_joined', 'created_at',
         ]
         read_only_fields = ['id', 'date_joined', 'created_at']

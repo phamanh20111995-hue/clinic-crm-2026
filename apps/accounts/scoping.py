@@ -1,10 +1,22 @@
 # -*- coding: utf-8 -*-
 """Lop scope da co so — MOT CHO DUY NHAT quyet user thay co so nao.
-Dung: scope_by_clinic(qs, user) cho moi queryset co field 'clinic'."""
+scope_by_clinic(qs, user) cho moi queryset co field 'clinic'.
+ActiveClinicMiddleware doc header 'X-Active-Clinic' (co so dang xem)."""
+import threading
 from django.db.models import Q
 
 # Vai tro thay MOI co so (cross-branch). Vai khac chi thay co so duoc gan (UserClinicAccess).
 ALL_CLINIC_ROLES = frozenset(['QUAN_LY', 'CHU_DN'])
+
+_active = threading.local()
+
+
+def set_active_clinic(cid):
+    _active.clinic_id = cid
+
+
+def get_active_clinic():
+    return getattr(_active, 'clinic_id', None)
 
 
 def accessible_clinic_ids(user):
@@ -17,12 +29,37 @@ def accessible_clinic_ids(user):
 
 
 def scope_by_clinic(qs, user, field='clinic'):
-    """Loc queryset theo co so user duoc phep.
-    - Quan ly/Chu DN: khong loc (thay het).
-    - Con lai: chi ban ghi thuoc co so duoc gan.
-    - TAM THOI gom ca ban ghi clinic=NULL (chua dong dau) de khong an mat
-      trong giai doan chuyen tiep (bo o Dot 2B khi da stamp het)."""
+    """Loc theo co so duoc phep + co so dang xem (X-Active-Clinic).
+    - Quan ly/Chu DN: thay het; chon 1 co so -> thu hep ve do.
+    - Con lai: trong pham vi duoc gan; chon 1 co so hop le -> thu hep ve do,
+      khong chon -> toan bo pham vi (+ gom NULL lam luoi an toan).
+    - Chon co so NGOAI pham vi -> bo qua (khong thoat scope)."""
     ids = accessible_clinic_ids(user)
+    active = get_active_clinic()
     if ids is None:
+        if active is not None:
+            return qs.filter(**{f'{field}_id': active})
         return qs
+    if active is not None and active in ids:
+        return qs.filter(**{f'{field}_id': active})
     return qs.filter(Q(**{f'{field}_id__in': ids}) | Q(**{f'{field}__isnull': True}))
+
+
+class ActiveClinicMiddleware:
+    """Doc header 'X-Active-Clinic' (id co so, hoac 'all'/rong) -> thread-local moi request."""
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        raw = request.META.get('HTTP_X_ACTIVE_CLINIC')
+        cid = None
+        if raw and raw != 'all':
+            try:
+                cid = int(raw)
+            except (TypeError, ValueError):
+                cid = None
+        set_active_clinic(cid)
+        try:
+            return self.get_response(request)
+        finally:
+            set_active_clinic(None)
