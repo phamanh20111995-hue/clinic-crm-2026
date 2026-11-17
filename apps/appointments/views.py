@@ -13,6 +13,7 @@ from .serializers import (
 from apps.accounts.models import FULL_ACCESS_ROLES
 from apps.accounts.permissions import IsLeTan
 from apps.chat.notifications import send_notification, send_notification_to_roles
+from apps.accounts.scoping import scope_by_clinic
 
 LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
 
@@ -29,6 +30,7 @@ def _appointment_queryset(user):
     qs = Appointment.objects.select_related(
         'customer', 'service', 'room', 'booked_by', 'doctor', 'ktv', 'sale'
     )
+    qs = scope_by_clinic(qs, user)  # Dot 2: loc theo co so (le tan HN chi thay lich HN)
     if user.role in FULL_ACCESS_ROLES or user.role == 'TELE':
         return qs
     if user.role == 'SALE':
