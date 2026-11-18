@@ -123,7 +123,7 @@ export default function DoanhThuTab() {
                   : { bg: '#f1f5f9', c: '#64748b', t: '⏳ Chưa thu' }
                 return (
                   <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '7px 11px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.contract_no}</td>
+                    <td style={{ padding: '7px 11px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.contract_no}{c.clinic_name && <div style={{ fontSize: 9.5, color: '#94a3b8', fontWeight: 400 }}>{c.clinic_name}</div>}</td>
                     <td style={{ padding: '7px 11px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.customer_name}</td>
                     <td style={{ padding: '7px 11px', fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.items?.[0]?.name ?? '—'}</td>
                     <td style={{ padding: '7px 11px' }}>

@@ -87,7 +87,7 @@ const HEADERS = [
   'Giờ hẹn', 'Loại lượt', 'Trạng thái', 'Phòng',
   'Sale', 'BS tư vấn', 'BS điều trị', 'KTV điều trị',
   'Tele', 'CSKH', 'Ads',
-  'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ', 'Cơ sở',
+  'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ',
 ]
 
 const navBtnStyle = {
@@ -354,6 +354,7 @@ export default function AppointmentTableView({
                         {appt.is_walkin && (
                           <span style={{ marginLeft: 5, fontSize: 10, color: ACCENT, fontWeight: 600 }}>[Walk-in]</span>
                         )}
+                        {appt.clinic_name && <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 1 }}>{appt.clinic_name}</div>}
                       </td>
 
                       {/* 2 SĐT */}
@@ -533,11 +534,6 @@ export default function AppointmentTableView({
                         {money
                           ? <span style={{ color: '#dc2626', fontWeight: 600 }}>{money}</span>
                           : EMPTY}
-                      </td>
-
-                      {/* 23 Cơ sở */}
-                      <td style={{ padding: '9px 12px', whiteSpace: 'nowrap', color: '#6d28d9', fontWeight: 600 }}>
-                        {appt.clinic_name || EMPTY}
                       </td>
                     </tr>
                   )

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getTodayAppointments, getRooms, getUsers, checkinAppointment, toTreatment, getSaleUsers, assignSale, updateAppointment } from '../../../api/letan'
 import AppointmentTableView from '../views/AppointmentTableView'
+import KanbanView from '../views/KanbanView'
 import AssignRoomModal from '../modals/AssignRoomModal'
 import CheckOutModal from '../modals/CheckOutModal'
 import EnqueueModal from '../modals/EnqueueModal'
@@ -46,6 +47,7 @@ export default function HoMnayTab({ onWalkIn }) {
   const [modal, setModal]         = useState(null)
   const [modalAppt, setModalAppt] = useState(null)
   const [viewDate, setViewDate]   = useState(() => new URLSearchParams(window.location.search).get('date') || todayStr())
+  const [view, setView]           = useState('danhsach') // 'danhsach' | 'kanban' | 'lich'
 
   const isToday = viewDate === todayStr()
 
@@ -98,10 +100,15 @@ export default function HoMnayTab({ onWalkIn }) {
     return () => clearInterval(t)
   }, [loadAppts, isToday])
 
-  // Stats
+  // KPI stats
   const total      = appts.length
-  const inProgress = appts.filter(a => a.status === 'in_progress').length
-  const consulting = appts.filter(a => a.status === 'consulting').length
+  const daDen      = appts.filter(a => !['pending', 'cancelled'].includes(a.status)).length
+  const dangDT     = appts.filter(a => a.status === 'in_progress').length
+  const hoanThanh  = appts.filter(a => a.status === 'done').length
+  const dangTre    = 0
+  const daThu      = '0 ₫'
+
+  // Waiting (dùng cho badge)
   const waitingAll = appts.filter(a => a.status === 'waiting_consult' || a.status === 'waiting_treat').length
 
   // Actions
@@ -165,6 +172,27 @@ export default function HoMnayTab({ onWalkIn }) {
   const openCheckout = (appt) => { setModalAppt(appt); setModal('checkout') }
   const closeModal   = () => setModal(null)
 
+  const handleMoveCard = (appt, laneKey) => {
+    try {
+      if (laneKey === 'cho_den') {
+        handleUpdateField(appt, 'status', 'pending')
+      } else if (laneKey === 'da_den') {
+        if (appt.status === 'pending') handleCheckin(appt)
+        else handleUpdateField(appt, 'status', 'confirmed')
+      } else if (laneKey === 'dieu_tri') {
+        openAssign(appt)
+      } else if (laneKey === 'hoan_thanh') {
+        openCheckout(appt)
+      }
+    } catch {}
+  }
+
+  const VIEW_TABS = [
+    { key: 'danhsach', label: 'Danh sách' },
+    { key: 'kanban',   label: 'Bảng' },
+    { key: 'lich',     label: 'Lịch' },
+  ]
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* Waiting badge */}
@@ -176,38 +204,78 @@ export default function HoMnayTab({ onWalkIn }) {
         )}
       </div>
 
-      {/* Stat cards */}
+      {/* KPI tiles — 6 ô */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: 14, flexShrink: 0 }}>
-        <StatCard label="Tổng KH hôm nay"  value={total}      accent={ACCENT} />
-        <StatCard label="Đang điều trị"     value={inProgress} accent="#15803d" />
-        <StatCard label="Đang tư vấn"       value={consulting} accent="#92400e" />
-        <StatCard label="Chờ phân phòng"    value={waitingAll} accent="#7c3aed" />
+        <StatCard label="Lịch hôm nay"      value={total}     accent={ACCENT} />
+        <StatCard label="Đã đến"             value={daDen}     accent="#1e40af" />
+        <StatCard label="Đang điều trị"      value={dangDT}    accent="#15803d" />
+        <StatCard label="Hoàn thành"         value={hoanThanh} accent="#0f766e" />
+        <StatCard label="Đang trễ"           value={dangTre}   accent="#dc2626" />
+        <StatCard label="Đã thu hôm nay"     value={daThu}     accent="#6d28d9" />
       </div>
 
-      {/* Lịch hẹn */}
+      {/* View toggle */}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 12, flexShrink: 0 }}>
+        {VIEW_TABS.map(tab => (
+          <button
+            key={tab.key}
+            onClick={() => setView(tab.key)}
+            style={{
+              padding: '5px 14px',
+              border: `1px solid ${view === tab.key ? '#6d28d9' : '#dde3ef'}`,
+              borderRadius: 7,
+              background: view === tab.key ? '#6d28d9' : '#fff',
+              color: view === tab.key ? '#fff' : '#64748b',
+              fontSize: 12,
+              fontWeight: view === tab.key ? 700 : 400,
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* View content */}
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-        <AppointmentTableView
-          appointments={appts}
-          saleUsers={saleUsers}
-          loading={loading}
-          onCheckin={handleCheckin}
-          onEnqueue={openEnqueue}
-          onAssignRoom={openAssign}
-          onCheckout={openCheckout}
-          onAssignSale={handleAssignSale}
-          onRowClick={(appt) => { const cid = appt.customer ?? appt.customer_detail?.id; if (cid) navigate('/customers/' + cid + '?from=letan') }}
-          onReload={loadAll}
-          viewDate={viewDate}
-          onDateChange={setViewDate}
-          onPrevDate={() => setViewDate(d => shiftDate(d, -1))}
-          onNextDate={() => setViewDate(d => shiftDate(d, 1))}
-          onTodayDate={() => setViewDate(todayStr())}
-          isToday={isToday}
-          rooms={rooms}
-          bsList={bsList}
-          ktvList={ktvList}
-          onUpdateField={handleUpdateField}
-        />
+        {view === 'danhsach' && (
+          <AppointmentTableView
+            appointments={appts}
+            saleUsers={saleUsers}
+            loading={loading}
+            onCheckin={handleCheckin}
+            onEnqueue={openEnqueue}
+            onAssignRoom={openAssign}
+            onCheckout={openCheckout}
+            onAssignSale={handleAssignSale}
+            onRowClick={(appt) => { const cid = appt.customer ?? appt.customer_detail?.id; if (cid) navigate('/customers/' + cid + '?from=letan') }}
+            onReload={loadAll}
+            viewDate={viewDate}
+            onDateChange={setViewDate}
+            onPrevDate={() => setViewDate(d => shiftDate(d, -1))}
+            onNextDate={() => setViewDate(d => shiftDate(d, 1))}
+            onTodayDate={() => setViewDate(todayStr())}
+            isToday={isToday}
+            rooms={rooms}
+            bsList={bsList}
+            ktvList={ktvList}
+            onUpdateField={handleUpdateField}
+          />
+        )}
+        {view === 'kanban' && (
+          <KanbanView
+            appointments={appts}
+            loading={loading}
+            onMoveCard={handleMoveCard}
+            onCardClick={(appt) => { const cid = appt.customer ?? appt.customer_detail?.id; if (cid) navigate('/customers/' + cid + '?from=letan') }}
+          />
+        )}
+        {view === 'lich' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, color: '#94a3b8', fontSize: 14 }}>
+            📅 Xem Lịch (calendar) — sắp có
+          </div>
+        )}
       </div>
 
       {/* Modals */}
