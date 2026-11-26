@@ -52,6 +52,30 @@ def me_view(request):
     return Response(UserDetailSerializer(request.user).data)
 
 
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def ui_prefs_view(request):
+    """GET: tra ve tuy chon UI theo tai khoan. PATCH: merge (gop) key cap 1 roi luu.
+    Vd body PATCH: {"letan_board": {"cols": {"huy": true, "chua_chot": true}, "refresh_sec": 10}}
+    """
+    user = request.user
+    prefs = user.ui_prefs if isinstance(user.ui_prefs, dict) else {}
+    if request.method == 'PATCH':
+        data = request.data if isinstance(request.data, dict) else {}
+        for k, v in data.items():
+            if isinstance(v, dict) and isinstance(prefs.get(k), dict):
+                prefs[k] = {**prefs[k], **v}   # gop sau 1 cap cho goi tien (vd letan_board.cols)
+                # gop them 1 cap long nhau (cols) neu ca hai la dict
+                for sk, sv in v.items():
+                    if isinstance(sv, dict) and isinstance(prefs[k].get(sk), dict):
+                        prefs[k][sk] = {**prefs[k][sk], **sv}
+            else:
+                prefs[k] = v
+        user.ui_prefs = prefs
+        user.save(update_fields=['ui_prefs'])
+    return Response(prefs)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def roles_view(request):

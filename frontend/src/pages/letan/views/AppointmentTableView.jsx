@@ -1,9 +1,31 @@
 import { useState, useEffect } from 'react'
-import { IconSearch, IconRefresh, IconFilter, IconX } from '@tabler/icons-react'
+import { IconSearch, IconRefresh, IconFilter, IconX, IconAdjustmentsHorizontal } from '@tabler/icons-react'
+import { SORT_OPTS, sortAppts, resolveSaleName } from './KanbanView'
 import InlineEditCell from '../../../components/common/InlineEditCell'
+import MachineMultiSelect from '../../../components/common/MachineMultiSelect'
+
+const roomLabel = (r) => r.name + (r.floor_name ? ' · ' + r.floor_name : '')
 import InlineCourseCell from '../../../components/common/InlineCourseCell'
 
 const ACCENT = '#b45309'
+const TRE_MIN = 15 // nguong tre (phut)
+function minutesInStatus(appt, now) {
+  const since = appt.status_changed_at || appt.created_at
+  if (!since) return null
+  return Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000))
+}
+function clockInfo(appt, now) {
+  const mins = minutesInStatus(appt, now)
+  if (mins == null) return null
+  const s = appt.status
+  if (s === 'confirmed' || s === 'waiting_consult' || s === 'waiting_treat') {
+    const late = mins > TRE_MIN
+    return { text: `⏱ Chờ ${mins}′${late ? ' trễ' : ''}`, color: late ? '#dc2626' : '#b45309' }
+  }
+  if (s === 'consulting')  return { text: `⏱ Tư vấn ${mins}′`, color: '#92400e' }
+  if (s === 'in_progress') return { text: `⏱ Làm ${mins}′`,   color: '#15803d' }
+  return null
+}
 
 const STATUS_CFG = {
   pending:         { label: 'Chưa đến',   bg: '#fef9c3', color: '#854d0e' },
@@ -14,7 +36,16 @@ const STATUS_CFG = {
   in_progress:     { label: 'Đang ĐT',   bg: '#dcfce7', color: '#166534' },
   done:            { label: 'Đã về',      bg: '#ccfbf1', color: '#0f766e' },
   cancelled:       { label: 'Đã hủy',    bg: '#fee2e2', color: '#dc2626' },
+  chua_chot:       { label: 'Chưa chốt',  bg: '#ffedd5', color: '#9a3412' },
 }
+
+// Chặng của lượt — quyết định ô nào MỞ inline, ô nào KHOÁ (soi theo chặng).
+//  - Field TƯ VẤN (Phòng tư vấn, BS tư vấn, Sale): sửa được suốt khi lượt chưa "đóng"
+//    (đóng = Đã về / Chưa chốt / Huỷ) — khi đó chỉ còn là bản ghi, khoá lại.
+//  - Field ĐIỀU TRỊ (Phòng điều trị, BS điều trị, KTV, Máy, Điều trị hôm nay):
+//    CHỈ sửa khi lượt ĐÃ sang chặng điều trị (khách đã chốt). Khách chưa chốt / đang tư vấn
+//    -> KHOÁ, không chia được phòng & nhân sự điều trị.
+const DIEU_TRI_STAGES = new Set(['waiting_treat', 'in_progress'])
 
 const HD_STATUS_CFG = {
   draft:      { label: 'Nháp',      bg: '#f3f4f6', color: '#6b7280' },
@@ -32,7 +63,9 @@ const STATUS_FILTER_OPTIONS = [
   { value: 'consulting',     label: 'Đang TV' },
   { value: 'in_progress',    label: 'Đang ĐT' },
   { value: 'done',           label: 'Đã về' },
-  { value: 'cancelled',      label: 'Đã hủy' },
+  { value: 'chua_chot',      label: 'Chưa chốt' },
+  { value: 'cancelled',      label: 'Đã huỷ' },
+  { value: 'khong_den',      label: 'Không đến' },
 ]
 
 const VISIT_TYPE_OPTIONS = [
@@ -40,6 +73,7 @@ const VISIT_TYPE_OPTIONS = [
   { value: 'tu_van',   label: 'Tư vấn' },
   { value: 'dieu_tri', label: 'Điều trị' },
   { value: 'tai_kham', label: 'Tái khám' },
+  { value: 'khieu_nai', label: 'Khiếu nại' },
 ]
 
 const selectStyle = {
@@ -62,13 +96,32 @@ function fmtMoney(n) {
   return Number(n).toLocaleString('vi') + ' ₫'
 }
 
-function StatusBadge({ status, status_display }) {
+function StatusBadge({ status, status_display, cancel_reason, cancel_note }) {
   const cfg = STATUS_CFG[status] ?? { bg: '#f1f5f9', color: '#64748b' }
+  // Gộp 1 trạng thái cancelled nhưng tách nhãn theo lý do (giống Bảng)
+  const label = status === 'cancelled'
+    ? (cancel_reason === 'khong_den' ? 'Không đến' : 'Đã huỷ')
+    : (cfg.label ?? status_display)
+  // chua_chot/cancelled: rê chuột xem lý do (cancel_note)
+  const tip = (status === 'chua_chot' || status === 'cancelled') && cancel_note ? `Lý do: ${cancel_note}` : undefined
   return (
-    <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: cfg.bg, color: cfg.color }}>
-      {cfg.label ?? status_display}
+    <span title={tip} style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: cfg.bg, color: cfg.color, cursor: tip ? 'help' : 'inherit' }}>
+      {label}{status === 'chua_chot' && cancel_note ? ' ⓘ' : ''}
     </span>
   )
+}
+
+// Trạng thái tua theo vai — lễ tân CHỈ thấy trạng thái (không tiền). Dưới tên từng người.
+const TUA_CFG = {
+  cho_xac_nhan: { s: '⏳ Chờ', bg: '#fef9c3', c: '#854d0e', full: 'Chờ xác nhận tua' },
+  da_xac_nhan:  { s: '✓ Nhận', bg: '#dcfce7', c: '#15803d', full: 'Đã xác nhận tua' },
+  tu_choi:      { s: '✕ Chối', bg: '#fee2e2', c: '#b91c1c', full: 'Từ chối tua — cần đổi người' },
+}
+function TuaTag({ status }) {
+  const c = TUA_CFG[status]
+  if (!c) return null
+  // Xuống dòng DƯỚI tên người (div block), badge nhỏ bên trong
+  return <div style={{ marginTop: 3 }}><span title={c.full} style={{ fontSize: 9.5, fontWeight: 700, padding: '0 5px', borderRadius: 4, background: c.bg, color: c.c }}>{c.s}</span></div>
 }
 
 function HdStatusBadge({ hd_status }) {
@@ -84,8 +137,8 @@ function HdStatusBadge({ hd_status }) {
 
 const HEADERS = [
   'Khách hàng', 'SĐT', 'Nguồn', 'Nhóm KH', 'Tỉnh/thành', 'Loại data', 'DV quan tâm',
-  'Giờ hẹn', 'Loại lượt', 'Trạng thái', 'Phòng',
-  'Sale', 'BS tư vấn', 'BS điều trị', 'KTV điều trị',
+  'Giờ hẹn', 'Loại lượt', 'Trạng thái', 'Phòng tư vấn',
+  'Sale', 'BS tư vấn', 'Phòng điều trị', 'BS điều trị', 'KTV điều trị', 'Máy',
   'Tele', 'CSKH', 'Ads',
   'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ',
 ]
@@ -122,13 +175,22 @@ export default function AppointmentTableView({
   bsList = [],
   ktvList = [],
   onUpdateField,
+  onOpenDayNote,
+  hasNote,
+  onOpenCancel,
 }) {
   const [search,          setSearch]         = useState('')
   const [statusFilter,    setStatusFilter]   = useState('')
   const [visitFilter,     setVisitFilter]    = useState('')
+  const [tuaFilter,       setTuaFilter]      = useState('')   // '' | 'cho' | 'tu_choi'
   const [page,            setPage]           = useState(1)
   const [pageSize,        setPageSize]       = useState(20)
   const [showFilterPanel, setShowFilterPanel]= useState(false)
+  const [sortBy, setSortBy]                  = useState('scheduled')
+  const [sortDir, setSortDir]                = useState('asc')
+  const [showSortMenu, setShowSortMenu]      = useState(false)
+  const [now, setNow]                        = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
   // Advanced filter states
   const [sourceF,   setSourceF]   = useState('')
@@ -153,10 +215,16 @@ export default function AppointmentTableView({
   const hasAdvancedFilter = sourceF || groupF || dataTypeF || staffF || saleF || serviceF
 
   // Reset page on any filter change
-  useEffect(() => { setPage(1) }, [search, statusFilter, visitFilter, sourceF, groupF, dataTypeF, staffF, saleF, serviceF])
+  useEffect(() => { setPage(1) }, [search, statusFilter, visitFilter, tuaFilter, sourceF, groupF, dataTypeF, staffF, saleF, serviceF])
 
   const visible = appointments.filter(a => {
-    if (statusFilter && a.status !== statusFilter) return false
+    if (statusFilter === 'khong_den') {
+      if (!(a.status === 'cancelled' && a.cancel_reason === 'khong_den')) return false
+    } else if (statusFilter === 'cancelled') {
+      if (!(a.status === 'cancelled' && a.cancel_reason !== 'khong_den')) return false
+    } else if (statusFilter && a.status !== statusFilter) return false
+    if (tuaFilter === 'cho'     && !Object.values(a.tua_status || {}).includes('cho_xac_nhan')) return false
+    if (tuaFilter === 'tu_choi' && !Object.values(a.tua_status || {}).includes('tu_choi')) return false
     if (visitFilter  && a.visit_type !== visitFilter) return false
     if (sourceF   && a.customer_detail?.source_display !== sourceF) return false
     if (groupF    && a.customer_detail?.customer_group !== groupF) return false
@@ -177,18 +245,25 @@ export default function AppointmentTableView({
     return true
   })
 
-  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize))
+  const sorted     = sortAppts(visible, sortBy, sortDir)
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
   const safePage   = Math.min(page, totalPages)
-  const pageItems  = visible.slice((safePage - 1) * pageSize, safePage * pageSize)
+  const pageItems  = sorted.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   const clearAdvanced = () => {
     setSourceF(''); setGroupF(''); setDataTypeF(''); setStaffF(''); setSaleF(''); setServiceF('')
   }
 
   // Options for inline edit cells
-  const statusOptions    = Object.entries(STATUS_CFG).map(([k, c]) => ({ value: k, label: c.label }))
+  const statusOptions    = [
+    ...Object.entries(STATUS_CFG).filter(([k]) => k !== 'cancelled' && k !== 'chua_chot').map(([k, c]) => ({ value: k, label: c.label })),
+    { value: 'chua_chot', label: 'Chưa chốt', color: '#9a3412' },
+    { value: 'cancelled', label: 'Đã huỷ',   color: '#dc2626' },
+    { value: 'khong_den', label: 'Không đến', color: '#dc2626' },
+  ]
   const visitTypeOptions = VISIT_TYPE_OPTIONS.filter(o => o.value !== '')
-  const roomOptions      = [{ value: '', label: '— Bỏ trống —' }, ...rooms.map(r => ({ value: r.id, label: r.name }))]
+  const consultRoomOptions   = [{ value: '', label: '— Bỏ trống —' }, ...rooms.filter(r => r.room_type === 'consultation').map(r => ({ value: r.id, label: roomLabel(r) }))]
+  const treatRoomOptions     = [{ value: '', label: '— Bỏ trống —' }, ...rooms.filter(r => r.room_type === 'treatment' || r.room_type === 'dental').map(r => ({ value: r.id, label: roomLabel(r) }))]
   const bsOptions        = [{ value: '', label: '— Bỏ trống —' }, ...bsList.map(u => ({ value: u.id, label: u.display_name ?? u.full_name ?? u.email }))]
   const ktvOptions       = [{ value: '', label: '— Bỏ trống —' }, ...ktvList.map(u => ({ value: u.id, label: u.display_name ?? u.full_name ?? u.email }))]
   const saleOptions      = saleUsers.map(u => ({ value: u.id, label: u.display_name ?? u.full_name ?? u.email }))
@@ -264,6 +339,76 @@ export default function AppointmentTableView({
             <IconRefresh size={13} stroke={2} /> Làm mới
           </button>
         )}
+
+        {/* 🎚 Hiển thị: Sắp xếp */}
+        {(() => {
+          const gearActive = sortBy !== 'scheduled' || sortDir !== 'asc'
+          return (
+            <div style={{ position: 'relative' }}>
+              <button onClick={() => setShowSortMenu(v => !v)} title="Hiển thị: sắp xếp"
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '7px 10px', borderRadius: 7, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
+                  border: gearActive ? '1px solid #6d28d9' : '1px solid #dde3ef', background: gearActive ? '#ede9fe' : '#fff', color: gearActive ? '#6d28d9' : 'inherit' }}>
+                <IconAdjustmentsHorizontal size={14} stroke={2} />
+              </button>
+              {showSortMenu && (
+                <>
+                  <div onClick={() => setShowSortMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                  <div style={{ position: 'absolute', top: '110%', left: 0, width: 224, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 12px 28px rgba(15,23,42,.16)', padding: 10, zIndex: 41 }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: .4, marginBottom: 6 }}>Sắp xếp theo</div>
+                    {SORT_OPTS.map(([v, label]) => (
+                      <div key={v} onClick={() => setSortBy(v)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px', borderRadius: 7, cursor: 'pointer', fontSize: 12.5, color: sortBy === v ? '#6d28d9' : '#334155', background: sortBy === v ? '#f5f3ff' : 'transparent', fontWeight: sortBy === v ? 600 : 400 }}>
+                        {label}{sortBy === v && <span style={{ marginLeft: 'auto', fontWeight: 700 }}>✓</span>}
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', gap: 6, margin: '6px 4px 2px' }}>
+                      <button onClick={() => setSortDir('asc')} style={{ flex: 1, padding: '5px 0', borderRadius: 6, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', border: sortDir === 'asc' ? '1px solid #6d28d9' : '1px solid #dde3ef', background: sortDir === 'asc' ? '#ede9fe' : '#fff', color: sortDir === 'asc' ? '#6d28d9' : '#64748b' }}>↑ Tăng</button>
+                      <button onClick={() => setSortDir('desc')} style={{ flex: 1, padding: '5px 0', borderRadius: 6, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', border: sortDir === 'desc' ? '1px solid #6d28d9' : '1px solid #dde3ef', background: sortDir === 'desc' ? '#ede9fe' : '#fff', color: sortDir === 'desc' ? '#6d28d9' : '#64748b' }}>↓ Giảm</button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )
+        })()}
+
+        {/* Ghi chú ngày */}
+        {onOpenDayNote && (
+          <button onClick={onOpenDayNote} title="Ghi chú ngày"
+            style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 7, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
+              border: hasNote ? '1px solid #6d28d9' : '1px solid #dde3ef', background: hasNote ? '#f5f3ff' : '#fff', color: hasNote ? '#6d28d9' : '#334155', fontWeight: hasNote ? 600 : 400 }}>
+            📝 Ghi chú ngày
+            {hasNote && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#dc2626' }} />}
+          </button>
+        )}
+
+        {/* Khiếu nại pill */}
+        {(() => {
+          const kn = appointments.filter(a => a.visit_type === 'khieu_nai' && a.status !== 'cancelled').length
+          return kn > 0 ? (
+            <span onClick={() => setVisitFilter('khieu_nai')} title="Lọc khiếu nại"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: 7, padding: '6px 11px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+              ⚑ Khiếu nại
+              <span style={{ background: '#dc2626', color: '#fff', borderRadius: 99, padding: '0 7px', fontSize: 11 }}>{kn}</span>
+            </span>
+          ) : null
+        })()}
+
+        {/* Tua pills — chờ xác nhận / từ chối (gộp giá trị Bảng tua cũ) */}
+        {(() => {
+          const cho  = appointments.filter(a => Object.values(a.tua_status || {}).includes('cho_xac_nhan')).length
+          const choi = appointments.filter(a => Object.values(a.tua_status || {}).includes('tu_choi')).length
+          const chip = (key, bg, bd, col, label, n) => (
+            <span key={key} onClick={() => setTuaFilter(f => f === key ? '' : key)} title={`Lọc lượt có tua ${label}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: tuaFilter === key ? col : bg, border: `1px solid ${tuaFilter === key ? col : bd}`, color: tuaFilter === key ? '#fff' : col, borderRadius: 7, padding: '6px 11px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+              Tua {label}
+              <span style={{ background: tuaFilter === key ? 'rgba(255,255,255,.35)' : col, color: '#fff', borderRadius: 99, padding: '0 7px', fontSize: 11 }}>{n}</span>
+            </span>
+          )
+          return (<>
+            {cho  > 0 && chip('cho', '#fefce8', '#fde68a', '#a16207', 'chờ', cho)}
+            {choi > 0 && chip('tu_choi', '#fef2f2', '#fecaca', '#dc2626', 'từ chối', choi)}
+          </>)
+        })()}
       </div>
 
       {/* Advanced filter panel */}
@@ -337,7 +482,10 @@ export default function AppointmentTableView({
                 ) : pageItems.map(appt => {
                   const cd    = appt.customer_detail ?? {}
                   const money = fmtMoney(cd.total_debt)
-                  const isDone = appt.status === 'done' || appt.status === 'cancelled'
+                  const isDone = appt.status === 'done' || appt.status === 'cancelled' || appt.status === 'chua_chot'
+                  // isDone = lượt đã đóng (khoá field tư vấn + loại lượt).
+                  // canDieuTri = đang ở chặng điều trị -> MỚI mở field điều trị.
+                  const canDieuTri = DIEU_TRI_STAGES.has(appt.status)
                   return (
                     <tr
                       key={appt.id}
@@ -400,54 +548,65 @@ export default function AppointmentTableView({
                         </span>
                       </td>
 
-                      {/* 9 Loại lượt — inline edit */}
+                      {/* 9 Loại lượt — inline edit (khoá khi lượt đã đóng: Đã về / Chưa chốt / Huỷ) */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        <InlineEditCell
-                          value={appt.visit_type}
-                          displayValue={appt.visit_type_display || EMPTY}
-                          options={visitTypeOptions}
-                          searchable={false}
-                          onSave={(v) => onUpdateField(appt, 'visit_type', v, { visit_type_display: VISIT_TYPE_OPTIONS.find(o => o.value === v)?.label ?? null })}
-                        />
+                        {!isDone ? (
+                          <InlineEditCell
+                            value={appt.visit_type}
+                            displayValue={appt.visit_type_display || EMPTY}
+                            options={visitTypeOptions}
+                            searchable={false}
+                            onSave={(v) => onUpdateField(appt, 'visit_type', v, { visit_type_display: VISIT_TYPE_OPTIONS.find(o => o.value === v)?.label ?? null })}
+                          />
+                        ) : (
+                          <span style={{ color: '#64748b' }}>{appt.visit_type_display || '—'}</span>
+                        )}
                       </td>
 
-                      {/* 10 Trạng thái — inline edit */}
+                      {/* 10 Trạng thái — inline edit + đồng hồ công đoạn */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                         <InlineEditCell
                           value={appt.status}
-                          displayValue={<StatusBadge status={appt.status} status_display={appt.status_display} />}
+                          displayValue={<StatusBadge status={appt.status} status_display={appt.status_display} cancel_reason={appt.cancel_reason} cancel_note={appt.cancel_note} />}
                           options={statusOptions}
                           searchable={false}
-                          onSave={(v) => onUpdateField(appt, 'status', v)}
+                          onSave={(v) => {
+                            if (v === 'cancelled') onOpenCancel?.(appt, 'huy')
+                            else if (v === 'khong_den') onOpenCancel?.(appt, 'khong_den')
+                            else if (v === 'chua_chot') onOpenCancel?.(appt, 'chua_chot')
+                            else onUpdateField(appt, 'status', v)
+                          }}
                         />
+                        {(() => { const c = clockInfo(appt, now); return c ? <div style={{ fontSize: 10, fontWeight: 700, color: c.color, marginTop: 3 }}>{c.text}</div> : null })()}
                       </td>
 
-                      {/* 11 Phòng — inline edit */}
+                      {/* 11 Phòng tư vấn — inline edit */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                         {!isDone ? (
                           <InlineEditCell
                             value={appt.room}
-                            displayValue={appt.room_name || EMPTY}
-                            options={roomOptions}
-                            onSave={(v) => onUpdateField(appt, 'room', v, { room_name: v === '' ? null : (roomOptions.find(o => String(o.value) === String(v))?.label ?? null) })}
+                            displayValue={appt.room_name ? <span>{appt.room_name}{appt.room_floor && <span style={{ display: 'block', color: '#94a3b8', fontSize: 10.5 }}>{appt.room_floor}</span>}</span> : EMPTY}
+                            options={consultRoomOptions}
+                            onSave={(v) => onUpdateField(appt, 'room', v, { room_name: v === '' ? null : (rooms.find(r => String(r.id) === String(v))?.name ?? null), room_floor: v === '' ? null : (rooms.find(r => String(r.id) === String(v))?.floor_name ?? null) })}
                           />
                         ) : (
-                          <span style={{ color: '#64748b' }}>{appt.room_name || '—'}</span>
+                          <span style={{ color: '#64748b' }}>{appt.room_name ? <>{appt.room_name}{appt.room_floor && <span style={{ display: 'block', color: '#94a3b8', fontSize: 10.5 }}>{appt.room_floor}</span>}</> : '—'}</span>
                         )}
                       </td>
 
                       {/* 12 Sale — inline edit (chỉ khi chưa done/cancelled) */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        {saleUsers.length > 0 && !isDone ? (
+                        {saleUsers.length > 0 && !isDone && appt.visit_type === 'tu_van' ? (
                           <InlineEditCell
                             value={appt.sale ?? ''}
-                            displayValue={cd.sale_name || appt.sale_name || EMPTY}
+                            displayValue={resolveSaleName(appt) || EMPTY}
                             options={saleOptions}
                             onSave={(v) => onAssignSale(appt, v, saleOptions.find(o => String(o.value) === String(v))?.label ?? null)}
                           />
                         ) : (
-                          <span style={{ color: '#64748b' }}>{cd.sale_name || appt.sale_name || '—'}</span>
+                          <span style={{ color: '#64748b' }}>{resolveSaleName(appt) || '—'}</span>
                         )}
+                        {appt.tua_status?.SALE && <TuaTag status={appt.tua_status.SALE} />}
                       </td>
 
                       {/* 13 BS tư vấn — inline edit (chỉ khi chưa done/cancelled) */}
@@ -462,11 +621,26 @@ export default function AppointmentTableView({
                         ) : (
                           <span style={{ color: '#64748b' }}>{appt.doctor_name || '—'}</span>
                         )}
+                        {appt.tua_status?.BS_TU_VAN && <TuaTag status={appt.tua_status.BS_TU_VAN} />}
                       </td>
 
-                      {/* 14 BS điều trị — inline edit (chỉ khi chưa done/cancelled) */}
+                      {/* Phòng điều trị — inline CHỈ khi đã sang chặng điều trị (khách đã chốt) */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        {!isDone ? (
+                        {canDieuTri ? (
+                          <InlineEditCell
+                            value={appt.treatment_room ?? ''}
+                            displayValue={appt.treatment_room_name ? <span>{appt.treatment_room_name}{appt.treatment_room_floor && <span style={{ display: 'block', color: '#94a3b8', fontSize: 10.5 }}>{appt.treatment_room_floor}</span>}</span> : EMPTY}
+                            options={treatRoomOptions}
+                            onSave={(v) => onUpdateField(appt, 'treatment_room', v, { treatment_room_name: v === '' ? null : (rooms.find(r => String(r.id) === String(v))?.name ?? null), treatment_room_floor: v === '' ? null : (rooms.find(r => String(r.id) === String(v))?.floor_name ?? null) })}
+                          />
+                        ) : (
+                          <span style={{ color: '#64748b' }}>{appt.treatment_room_name ? <>{appt.treatment_room_name}{appt.treatment_room_floor && <span style={{ display: 'block', color: '#94a3b8', fontSize: 10.5 }}>{appt.treatment_room_floor}</span>}</> : '—'}</span>
+                        )}
+                      </td>
+
+                      {/* 14 BS điều trị — inline CHỈ khi đã sang chặng điều trị (khách đã chốt) */}
+                      <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
+                        {canDieuTri ? (
                           <InlineEditCell
                             value={appt.bs_dieu_tri}
                             displayValue={appt.bs_dieu_tri_name || EMPTY}
@@ -476,11 +650,12 @@ export default function AppointmentTableView({
                         ) : (
                           <span style={{ color: '#64748b' }}>{appt.bs_dieu_tri_name || '—'}</span>
                         )}
+                        {appt.tua_status?.BS_DIEU_TRI && <TuaTag status={appt.tua_status.BS_DIEU_TRI} />}
                       </td>
 
-                      {/* 15 KTV điều trị — inline edit (chỉ khi chưa done/cancelled) */}
+                      {/* 15 KTV điều trị — inline CHỈ khi đã sang chặng điều trị (khách đã chốt) */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        {!isDone ? (
+                        {canDieuTri ? (
                           <InlineEditCell
                             value={appt.ktv}
                             displayValue={appt.ktv_name || EMPTY}
@@ -489,6 +664,21 @@ export default function AppointmentTableView({
                           />
                         ) : (
                           <span style={{ color: '#64748b' }}>{appt.ktv_name || '—'}</span>
+                        )}
+                        {appt.tua_status?.KTV && <TuaTag status={appt.tua_status.KTV} />}
+                      </td>
+
+                      {/* Máy — chọn nhiều, theo phòng điều trị — CHỈ khi đã sang chặng điều trị */}
+                      <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
+                        {canDieuTri ? (
+                          <MachineMultiSelect
+                            value={appt.machines || []}
+                            names={appt.machine_names || []}
+                            roomId={appt.treatment_room}
+                            onChange={(ids, nm) => onUpdateField(appt, 'machines', ids, { machine_names: nm })}
+                          />
+                        ) : (
+                          <span style={{ color: '#64748b' }}>{(appt.machine_names || []).join(', ') || '—'}</span>
                         )}
                       </td>
 
@@ -519,7 +709,7 @@ export default function AppointmentTableView({
                           value={appt.treatment_course_ids ?? []}
                           labels={appt.treatment_course_names ?? []}
                           visitType={appt.visit_type}
-                          disabled={isDone || appt.visit_type !== 'dieu_tri'}
+                          disabled={!canDieuTri || appt.visit_type !== 'dieu_tri'}
                           onSave={(ids) => onUpdateField(appt, 'treatment_course_ids', ids)}
                         />
                       </td>

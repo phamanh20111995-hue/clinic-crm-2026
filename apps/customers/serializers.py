@@ -203,6 +203,8 @@ class CustomerDetailSerializer(serializers.ModelSerializer):
                   'source','source_display','data_type','data_type_display',
                   'status','status_display','call_count',
                   'customer_group','appointment_date','province','notes',
+                  'email','quoc_tich','dan_toc','loai_giay_to','so_giay_to','nghe_nghiep','noi_lam_viec',
+                  'phuong_xa','so_nha','duong',
                   'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name',
                   'last_bs_name','last_ktv_name',
                   'services_interest','services_interest_names','next_appt',
@@ -244,9 +246,12 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Customer
-        fields = ['full_name','phone','dob','gender','address','source','data_type','status','care_status',
+        fields = ['id','full_name','phone','dob','gender','address','source','data_type','status','care_status',
                   'customer_group','appointment_date','province','notes','tele','sale','cskh','ads',
-                  'services_interest','appointment_time']
+                  'services_interest','appointment_time',
+                  'email','quoc_tich','dan_toc','loai_giay_to','so_giay_to','nghe_nghiep','noi_lam_viec',
+                  'phuong_xa','so_nha','duong']
+        read_only_fields = ['id']
 
     def validate_phone(self, value):
         # Kiểm tra trùng SĐT (CLAUDE.md)

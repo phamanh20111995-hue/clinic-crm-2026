@@ -29,6 +29,8 @@ class User(AbstractUser):
     is_tech_support = models.BooleanField(default=False, help_text='Phu trach ky thuat / nhan bao cao su co')
     # Ma khoa man hinh (PIN) — moi nguoi tu dat, LUU DANG HASH, tach biet mat khau dang nhap
     lock_pin_hash = models.CharField(max_length=255, blank=True, default='', help_text='Hash ma khoa man hinh (khong phai mat khau)')
+    # Tuy chon giao dien luu THEO TAI KHOAN (doi may/trinh duyet van giu): cot bang, tu dong lam moi...
+    ui_prefs = models.JSONField(default=dict, blank=True, help_text='Tuy chon UI theo tai khoan (vd: letan_board = {cols, refresh_sec})')
     created_at = models.DateTimeField(auto_now_add=True)
     home_clinic = models.ForeignKey('Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='home_users', help_text='Co so chinh cua user')
     USERNAME_FIELD = 'email'

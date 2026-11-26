@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 
 class Appointment(models.Model):
@@ -18,18 +19,24 @@ class Appointment(models.Model):
         ('in_progress',     'Đang điều trị'),
         ('done',            'Hoàn thành'),
         ('cancelled',       'Hủy'),
+        ('chua_chot',       'Chưa chốt'),   # khach da tu van nhung chua mua — terminal, ly do luu cancel_note
     ]
 
     customer     = models.ForeignKey('customers.Customer', on_delete=models.CASCADE, related_name='appointments')
     scheduled_at = models.DateTimeField()
-    service      = models.ForeignKey('services.Service', on_delete=models.SET_NULL, null=True, blank=True)
+    service      = models.ForeignKey('services.Service', on_delete=models.SET_NULL, null=True, blank=True,
+                                     help_text='Dich vu chinh (= cai dau trong services) — giu de khong vo code cu')
+    services     = models.ManyToManyField('services.Service', blank=True, related_name='appointments_multi',
+                                          help_text='Nhieu dich vu/luot (walk-in); service FK = cai dau')
     booked_by    = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
                                      related_name='booked_appointments')
 
     status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     visit_type   = models.CharField(max_length=20, choices=VISIT_TYPE_CHOICES, default='tu_van')
 
-    room         = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL)
+    room         = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL, help_text='Phong tu van (chang tu van)')
+    treatment_room = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL, related_name='treatment_appointments', help_text='Phong dieu tri (chang dieu tri)')
+    machines     = models.ManyToManyField('clinics.Machine', blank=True, related_name='appointments', help_text='May dung trong buoi (nhieu, khong bat buoc)')
     clinic       = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='appointments', help_text='Co so dong dau luc tao lich')
     doctor       = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                      on_delete=models.SET_NULL, related_name='doctor_appointments')
@@ -48,7 +55,49 @@ class Appointment(models.Model):
     tua_confirmed          = models.BooleanField(default=False)
     tua_confirmed_via_zalo = models.BooleanField(default=False)
     treatment_course_ids = models.JSONField(default=list, blank=True, help_text='Cac goi lieu trinh lam trong buoi nay')
+    status_changed_at = models.DateTimeField(null=True, blank=True, help_text='Thoi diem chuyen sang trang thai hien tai (cho dong ho cho)')
+    CANCEL_REASON_CHOICES = [('huy', 'Huỷ lịch hẹn'), ('khong_den', 'Không đến')]
+    cancel_reason = models.CharField(max_length=20, blank=True, default='', choices=CANCEL_REASON_CHOICES, help_text='Ly do khi trang thai cancelled: huy / khong_den')
+    cancel_note = models.CharField(max_length=500, blank=True, default='', help_text='Ly do chi tiet (free text) khi ket thuc luot: huy / khong den / chua chot — luu vao ho so')
+
+    def save(self, *args, **kwargs):
+        # Dong ho cho: moi lan doi trang thai thi dong dau lai thoi diem (reset dong ho)
+        track = False
+        if self.pk:
+            old_status = type(self).objects.filter(pk=self.pk).values_list('status', flat=True).first()
+            if old_status is not None and old_status != self.status:
+                track = True
+        elif self.status_changed_at is None:
+            track = True
+        if track:
+            self.status_changed_at = timezone.now()
+            uf = kwargs.get('update_fields')
+            if uf is not None:
+                kwargs['update_fields'] = set(uf) | {'status_changed_at'}
+        super().save(*args, **kwargs)
 
     class Meta:
         verbose_name = 'Lịch hẹn'
         ordering = ['-scheduled_at']
+
+
+class DayNote(models.Model):
+    """Ghi chu ngay (ban gon) — THONG BAO / QUY DINH trong NGAY theo CO SO.
+    Phan 'ai nghi / may-giuong' KHONG luu o day: lay tu LeaveRequest + Phong realtime
+    (read-only). Qub-X: noi dung GIU sang hom sau toi khi sua. clinic NULL = chung toan he."""
+    clinic   = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.CASCADE,
+                                 related_name='day_notes', help_text='Co so; NULL = chung toan he')
+    date     = models.DateField(db_index=True)
+    thong_bao = models.CharField(max_length=2000, blank=True, default='', help_text='Thong bao / quy dinh trong ngay (free text)')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='day_notes_updated')
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Ghi chú ngày'
+        unique_together = [('clinic', 'date')]
+        ordering = ['-date']
+
+    def __str__(self):
+        return f'DayNote clinic={self.clinic_id} {self.date}'

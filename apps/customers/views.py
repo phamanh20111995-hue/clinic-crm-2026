@@ -425,3 +425,73 @@ class CustomerNoteDeleteView(generics.DestroyAPIView):
         note.is_deleted = True
         note.save(update_fields=['is_deleted'])
         return Response(status=204)
+
+
+# ===== LE TAN: tim khach (chi khach DA CO LIEU TRINH) + context khi dat lich =====
+_LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def letan_search(request):
+    """GET /api/customers/letan-search/?q=  — Le tan tim khach DA TUNG TOI CO SO
+    (co >=1 luot hen) HOAC da co lieu trinh. KHONG tra lead cold cua Tele (chua tung
+    co luot hen -> tranh mau thuan quy trinh). Nho vay khach 'chua chot' (co luot hen,
+    chua co lieu trinh) van tim lai duoc de mo lai ho so, khoi nhap lai."""
+    if request.user.role not in _LETAN_ROLES:
+        return Response({'detail': 'Không có quyền.'}, status=403)
+    q = (request.query_params.get('q') or '').strip()
+    if len(q) < 2:
+        return Response({'results': []})
+    from django.db.models import Q
+    qs = (Customer.objects
+          .filter(is_deleted=False)
+          .filter(Q(appointments__isnull=False) | Q(treatment_courses__is_deleted=False))
+          .filter(Q(full_name__icontains=q) | Q(phone__icontains=q))
+          .distinct()[:15])
+    results = [{
+        'id': c.id, 'full_name': c.full_name, 'phone': c.phone,
+        'gender': c.gender, 'customer_group': c.customer_group or '',
+        'is_customer': c.is_customer,
+    } for c in qs]
+    return Response({'results': results})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def booking_context(request, pk):
+    """GET /api/customers/{id}/booking-context/ — khi le tan chon khach:
+    lich hom nay (chong trung) + goi dang theo/con buoi + luu y (khieu nai)."""
+    if request.user.role not in _LETAN_ROLES:
+        return Response({'detail': 'Không có quyền.'}, status=403)
+    c = Customer.objects.filter(pk=pk, is_deleted=False).first()
+    if not c:
+        return Response({'detail': 'Không tìm thấy khách.'}, status=404)
+    today = timezone.localdate()
+    appt_today = (c.appointments.filter(scheduled_at__date=today)
+                  .exclude(status__in=['cancelled', 'done']).order_by('scheduled_at').first())
+    today_appt = None
+    if appt_today:
+        lt = timezone.localtime(appt_today.scheduled_at)
+        today_appt = {'id': appt_today.id, 'time': lt.strftime('%H:%M'),
+                      'status': appt_today.status, 'status_display': appt_today.get_status_display()}
+    goi_names = []
+    for tc in c.treatment_courses.filter(is_deleted=False).select_related('service'):
+        if tc.service and tc.service.name not in goi_names:
+            goi_names.append(tc.service.name)
+    try:
+        from apps.customers import care
+        con_buoi = care.get_buoi_con_lai(c)
+    except Exception:
+        con_buoi = None
+    luu_y = None
+    if c.care_status == 'khieu_nai':
+        luu_y = {'type': 'khieu_nai', 'text': 'Khách đang có khiếu nại / chưa hài lòng — hỏi lại khách.'}
+    return Response({
+        'customer': {'id': c.id, 'full_name': c.full_name, 'phone': c.phone,
+                     'gender': c.gender, 'customer_group': c.customer_group or ''},
+        'today_appointment': today_appt,
+        'goi_dang_theo': goi_names,
+        'buoi_con_lai': con_buoi,
+        'luu_y': luu_y,
+    })

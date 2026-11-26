@@ -5,15 +5,16 @@ from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
 
-from .models import Appointment
+from .models import Appointment, DayNote
 from .serializers import (
     AppointmentListSerializer, AppointmentCreateSerializer,
     AppointmentUpdateSerializer, WalkInSerializer, AssignRoomSerializer,
+    DayNoteSerializer,
 )
 from apps.accounts.models import FULL_ACCESS_ROLES
 from apps.accounts.permissions import IsLeTan
 from apps.chat.notifications import send_notification, send_notification_to_roles
-from apps.accounts.scoping import scope_by_clinic
+from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
 
 LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
 
@@ -56,6 +57,10 @@ class AppointmentListCreateView(generics.ListCreateAPIView):
         p = self.request.query_params
         if p.get('date'):
             qs = qs.filter(scheduled_at__date=p['date'])
+        if p.get('date_from'):
+            qs = qs.filter(scheduled_at__date__gte=p['date_from'])
+        if p.get('date_to'):
+            qs = qs.filter(scheduled_at__date__lte=p['date_to'])
         if p.get('status'):
             qs = qs.filter(status=p['status'])
         if p.get('customer_id'):
@@ -78,9 +83,11 @@ def today_appointments(request):
             return Response({'detail': 'date khong hop le, dung YYYY-MM-DD.'}, status=400)
     else:
         today = timezone.localdate()
+    # Giu ca cancelled (huy/khong den) de Kanban co cot Da huy/Khong den;
+    # frontend tu loai cancelled khoi KPI "Lich hom nay".
     qs = _appointment_queryset(request.user).filter(
         scheduled_at__date=today
-    ).exclude(status='cancelled').order_by('scheduled_at')
+    ).order_by('scheduled_at')
 
     status_filter = request.query_params.get('status')
     if status_filter:
@@ -91,6 +98,90 @@ def today_appointments(request):
         'count': qs.count(),
         'results': AppointmentListSerializer(qs, many=True).data,
     })
+
+
+def _resolve_daynote_clinic(user):
+    """Co so cho ghi chu ngay: co so dang xem (X-Active-Clinic), hoac neu user
+    chi co dung 1 co so thi lay co so do, con lai NULL (ghi chu chung)."""
+    cid = get_active_clinic()
+    if cid is not None:
+        return cid
+    ids = accessible_clinic_ids(user)
+    if ids and len(ids) == 1:
+        return ids[0]
+    return None
+
+
+def _daynote_summary(user, d, cid):
+    """Tom tat read-only cho ngay: nhan vien nghi (tu LeaveRequest da duyet, phu ngay d).
+    May/giuong bao tri: CHUA co truong 'bao tri hom nay' -> de sau (man Phong realtime)."""
+    nghi = []
+    try:
+        from apps.attendance.models import LeaveRequest
+        qs = LeaveRequest.objects.filter(
+            status='approved', start_date__lte=d, end_date__gte=d
+        ).select_related('user')
+        qs = scope_by_clinic(qs, user)
+        for lv in qs:
+            u = lv.user
+            nghi.append({
+                'name': getattr(u, 'display_name', None) or getattr(u, 'full_name', '') or str(u),
+                'type': lv.get_leave_type_display(),
+                'duration': lv.get_duration_type_display(),
+            })
+    except Exception:
+        nghi = []
+    return {'nhan_vien_nghi': nghi}
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([IsAuthenticated])
+def day_note(request):
+    """GET/PUT /api/appointments/day-note/?date=YYYY-MM-DD
+    Ghi chu ngay (ban gon): thong_bao + tom tat read-only (nhan vien nghi).
+    GET khong co ghi chu ngay do -> tra thong_bao gan nhat truoc do (carried_from)
+    de giu sang hom sau nhu Qub-X."""
+    from datetime import datetime
+    raw = request.query_params.get('date') or request.data.get('date')
+    if raw:
+        try:
+            d = datetime.strptime(raw, '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'detail': 'date khong hop le, dung YYYY-MM-DD.'}, status=400)
+    else:
+        d = timezone.localdate()
+    cid = _resolve_daynote_clinic(request.user)
+
+    if request.method == 'GET':
+        note = DayNote.objects.filter(clinic_id=cid, date=d).first()
+        if note:
+            data = DayNoteSerializer(note).data
+            data['carried_from'] = None
+        else:
+            prev = DayNote.objects.filter(clinic_id=cid, date__lt=d).order_by('-date').first()
+            if prev:
+                data = DayNoteSerializer(prev).data
+                data['id'] = None
+                data['date'] = str(d)
+                data['carried_from'] = str(prev.date)
+            else:
+                data = {
+                    'id': None, 'clinic': cid, 'date': str(d), 'thong_bao': '',
+                    'updated_by_name': '', 'updated_at': None, 'carried_from': None,
+                }
+        data['summary'] = _daynote_summary(request.user, d, cid)
+        return Response(data)
+
+    # PUT — upsert thong bao cho ngay nay
+    note, _created = DayNote.objects.get_or_create(clinic_id=cid, date=d)
+    if 'thong_bao' in request.data:
+        note.thong_bao = (request.data.get('thong_bao') or '')[:2000]
+    note.updated_by = request.user
+    note.save()
+    data = DayNoteSerializer(note).data
+    data['carried_from'] = None
+    data['summary'] = _daynote_summary(request.user, d, cid)
+    return Response(data)
 
 
 class AppointmentDetailView(generics.RetrieveUpdateAPIView):
@@ -107,15 +198,40 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         appt = serializer.save()
+        # Sale lan dau tu van (vd walk-in) -> lam CHU khach neu khach CHUA co Sale chu.
+        # => khach khong chot thi chinh Sale do cham tiep; khach quay lai -> luong binh thuong.
+        if 'sale' in self.request.data and appt.sale_id and not appt.customer.sale_id:
+            appt.customer.sale = appt.sale
+            appt.customer.save(update_fields=['sale', 'updated_at'])
+        # Khach KHONG toi chang dieu tri (chua chot / huy / khong den) -> KHONG duoc co phan dieu tri:
+        # xoa phong dieu tri + BS dieu tri + KTV. (Chua chot van GIU phan tu van lam ghi nhan.)
+        if appt.status in ('chua_chot', 'cancelled') and (appt.treatment_room_id or appt.bs_dieu_tri_id or appt.ktv_id):
+            appt.treatment_room = None
+            appt.bs_dieu_tri = None
+            appt.ktv = None
+            appt.save(update_fields=['treatment_room', 'bs_dieu_tri', 'ktv'])
         # Le tan gan/sua nguoi inline -> BAN THONG BAO LOP 2 NGAY (khong doi check-out).
         # Check-out sau do chi la chot tua thuc te (idempotent).
-        changed = set(self.request.data.keys()) & {'doctor', 'bs_dieu_tri', 'ktv', 'sale'}
+        # Doi nguoi HOAC doi status -> dong bo tua (sang dieu tri thi tao tua dieu tri;
+        # chua chot/huy/khong den -> tu huy tua dieu tri vi chua toi chang dieu tri).
+        changed = set(self.request.data.keys()) & {'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'status'}
         if changed:
             try:
                 from apps.contracts.tua_sync import sync_tua_allocations
                 sync_tua_allocations(appt, actor=self.request.user)
             except Exception:
                 pass
+
+    def update(self, request, *args, **kwargs):
+        # Tra ve FULL data (AppointmentListSerializer) sau update de frontend dong bo dung
+        # status_changed_at (dong ho) + moi field hien thi (id, ten, customer_detail...).
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        instance.refresh_from_db()
+        return Response(AppointmentListSerializer(instance).data)
 
 
 @api_view(['POST'])
@@ -349,28 +465,50 @@ def walkin_create(request):
     data = s.validated_data
 
     from apps.customers.models import Customer
+    from apps.services.models import Service
 
-    with transaction.atomic():
+    # 1. Resolve khach: customer_id (da chon / vua tao) hoac find-or-create theo SDT
+    created_customer = False
+    if data.get('customer_id'):
+        customer = Customer.objects.filter(pk=data['customer_id'], is_deleted=False).first()
+        if not customer:
+            return Response({'detail': 'Không tìm thấy khách.'}, status=404)
+    else:
         customer = Customer.objects.filter(phone=data['phone'], is_deleted=False).first()
-        created_customer = False
         if not customer:
             customer = Customer.objects.create(
-                full_name=data['full_name'],
-                phone=data['phone'],
-                gender=data.get('gender', ''),
-                source='walkin',
-                status='dat_lich',
-                created_by=request.user,
+                full_name=data['full_name'], phone=data['phone'], gender=data.get('gender', ''),
+                source='walkin', status='dat_lich', created_by=request.user,
             )
             created_customer = True
-        else:
+
+    # 2. Chong trung: khach da co lich hom nay (chua huy/xong) -> canh bao, khong tao them
+    today = timezone.localdate()
+    dup = (customer.appointments.filter(scheduled_at__date=today)
+           .exclude(status__in=['cancelled', 'done']).order_by('scheduled_at').first())
+    if dup and not data.get('force'):
+        lt = timezone.localtime(dup.scheduled_at)
+        return Response({
+            'duplicate': True,
+            'detail': f'Khách đã có lịch hôm nay lúc {lt.strftime("%H:%M")} ({dup.get_status_display()}).',
+            'appointment': {'id': dup.id, 'time': lt.strftime('%H:%M'),
+                            'status': dup.status, 'status_display': dup.get_status_display()},
+        }, status=409)
+
+    # 3. Dich vu: nhieu (M2M) + service FK = cai dau
+    svc_ids = list(data.get('services') or [])
+    if not svc_ids and data.get('service'):
+        svc_ids = [data['service'].id]
+    primary = Service.objects.filter(id=svc_ids[0]).first() if svc_ids else data.get('service')
+
+    with transaction.atomic():
+        if not created_customer and customer.status in ('chua_goi', 'da_goi', 'hen_goi', 'can_tv'):
             customer.status = 'dat_lich'
             customer.save(update_fields=['status', 'updated_at'])
-
         appt = Appointment.objects.create(
             customer=customer,
-            scheduled_at=timezone.now(),
-            service=data.get('service'),
+            scheduled_at=data.get('scheduled_at') or timezone.now(),
+            service=primary,
             room=data.get('room'),
             notes=data.get('notes', ''),
             booked_by=request.user,
@@ -379,6 +517,20 @@ def walkin_create(request):
             is_walkin=True,
             visit_type=data.get('visit_type', 'tu_van'),
         )
+        if svc_ids:
+            appt.services.set(svc_ids)
+
+    # 4. Bao Sale chu + CSKH dang cham + Quan ly (KH cua ban vua den)
+    try:
+        title = f'KH {customer.full_name} vừa đến (walk-in)'
+        ndata = {'appointment_id': appt.id, 'customer_id': customer.id}
+        if customer.sale:
+            send_notification(customer.sale, 'walkin_arrived', title, data=ndata)
+        if customer.cskh:
+            send_notification(customer.cskh, 'walkin_arrived', title, data=ndata)
+        send_notification_to_roles(['QUAN_LY', 'CHU_DN', 'LEAD_CSKH'], 'walkin_arrived', title, data=ndata)
+    except Exception:
+        pass
 
     return Response({
         'customer_created': created_customer,

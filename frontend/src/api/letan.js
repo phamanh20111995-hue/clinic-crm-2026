@@ -8,6 +8,10 @@ export const getTodayAppointments = (params) =>
 export const getAppointments = (params) =>
   api.get('/api/appointments/', { params })
 
+// Lay lich theo KHOANG ngay (cho view Lich: Tuan/Thang)
+export const getAppointmentsRange = (dateFrom, dateTo, params = {}) =>
+  api.get('/api/appointments/', { params: { date_from: dateFrom, date_to: dateTo, ...params } })
+
 export const checkinAppointment = (id) =>
   api.post(`/api/appointments/${id}/checkin/`)
 
@@ -25,6 +29,9 @@ export const createWalkIn = (data) =>
 
 export const getRooms = (params) =>
   api.get('/api/rooms/', { params })
+
+export const getMachines = (roomId) =>
+  api.get('/api/rooms/machines/', { params: { room_id: roomId } })
 
 export const getUsers = (params) =>
   api.get('/api/auth/users/', { params })
@@ -47,6 +54,18 @@ export const getServices = () =>
 export const checkPhone = (phone) =>
   api.get('/api/customers/check-phone/', { params: { phone } })
 
+// Walk-in: tim khach DA CO LIEU TRINH (khong gom lead Tele)
+export const letanSearchCustomers = (q) =>
+  api.get('/api/customers/letan-search/', { params: { q } })
+
+// Context khi chon khach: lich hom nay (chong trung) + goi dang theo + luu y khieu nai
+export const getBookingContext = (id) =>
+  api.get(`/api/customers/${id}/booking-context/`)
+
+// Tao khach moi day du (+ Khach moi)
+export const createCustomer = (data) =>
+  api.post('/api/customers/', data)
+
 export const enqueueAppointment = (id, visitType) =>
   api.post(`/api/appointments/${id}/enqueue/`, { visit_type: visitType })
 
@@ -64,3 +83,21 @@ export const getCustomerCourses = (customerId) =>
 
 export const getSaleUsers = () =>
   api.get('/api/auth/users-lite/', { params: { role: 'SALE' } })
+
+export const getDayNote = (date) =>
+  api.get('/api/appointments/day-note/', { params: { date } })
+
+export const saveDayNote = (date, data) =>
+  api.put('/api/appointments/day-note/', { date, ...data })
+
+// Tuy chon UI theo tai khoan (vd Bang le tan: cot hien/an + muc tu dong lam moi)
+export const getUiPrefs = () =>
+  api.get('/api/auth/ui-prefs/')
+
+// partial merge (vd {letan_board: {cols: {chua_chot: true}, refresh_sec: 10}})
+export const saveUiPrefs = (partial) =>
+  api.patch('/api/auth/ui-prefs/', partial)
+
+// Tao lich hen THUONG (ngay tuong lai, trang thai 'pending'/Da dat) — khong auto check-in nhu walk-in
+export const createAppointment = (data) =>
+  api.post('/api/appointments/', data)

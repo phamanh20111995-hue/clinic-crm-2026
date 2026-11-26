@@ -10,6 +10,7 @@ urlpatterns = [
 
     # User info
     path('me/',              views.me_view,                      name='auth-me'),
+    path('ui-prefs/',        views.ui_prefs_view,                name='auth-ui-prefs'),
     path('roles/',           views.roles_view,                   name='auth-roles'),
     path('change-password/', views.change_password_view,         name='auth-change-password'),
 

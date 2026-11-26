@@ -1,7 +1,19 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import Appointment
+from .models import Appointment, DayNote
 from apps.customers.serializers import CustomerListSerializer
+
+
+class DayNoteSerializer(serializers.ModelSerializer):
+    updated_by_name = serializers.CharField(source='updated_by.display_name', read_only=True, default='')
+
+    class Meta:
+        model = DayNote
+        fields = [
+            'id', 'clinic', 'date', 'thong_bao',
+            'updated_by_name', 'updated_at',
+        ]
+        read_only_fields = ['id', 'clinic', 'date', 'updated_by_name', 'updated_at']
 
 
 class AppointmentListSerializer(serializers.ModelSerializer):
@@ -11,7 +23,18 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     visit_type_display = serializers.CharField(source='get_visit_type_display', read_only=True)
     service_name       = serializers.CharField(source='service.name', read_only=True)
     room_name          = serializers.CharField(source='room.name', read_only=True)
+    room_floor         = serializers.CharField(source='room.floor.name', read_only=True, default=None)
+    treatment_room_name  = serializers.CharField(source='treatment_room.name', read_only=True, default=None)
+    treatment_room_floor = serializers.CharField(source='treatment_room.floor.name', read_only=True, default=None)
+    machine_names      = serializers.SerializerMethodField()
+    service_names      = serializers.SerializerMethodField()
     clinic_name        = serializers.CharField(source='clinic.name', read_only=True, default=None)
+
+    def get_machine_names(self, obj):
+        return [m.name for m in obj.machines.all()]
+
+    def get_service_names(self, obj):
+        return [s.name for s in obj.services.all()]
     booked_by_name     = serializers.CharField(source='booked_by.display_name', read_only=True)
     doctor_name        = serializers.CharField(source='doctor.display_name', read_only=True)
     bs_dieu_tri_name   = serializers.CharField(source='bs_dieu_tri.display_name', read_only=True)
@@ -19,6 +42,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     sale_name          = serializers.CharField(source='sale.display_name', read_only=True)
     customer_detail    = CustomerListSerializer(source='customer', read_only=True)
     treatment_course_names = serializers.SerializerMethodField()
+    tua_status         = serializers.SerializerMethodField()
 
     def get_treatment_course_names(self, obj):
         ids = obj.treatment_course_ids or []
@@ -28,6 +52,14 @@ class AppointmentListSerializer(serializers.ModelSerializer):
         by_id = {c.id: (c.service.name if c.service else '') for c in TreatmentCourse.objects.filter(id__in=ids).select_related('service')}
         return [by_id[i] for i in ids if by_id.get(i)]
 
+    def get_tua_status(self, obj):
+        # {vai: trang_thai} cho tung vai co chia tua (bo 'huy'). KHONG tra tien — le tan chi thay trang thai.
+        out = {}
+        for a in obj.tua_allocations.all():
+            if a.status != 'huy':
+                out[a.role] = a.status
+        return out
+
     class Meta:
         model = Appointment
         fields = [
@@ -35,15 +67,19 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'scheduled_at', 'service', 'service_name',
             'status', 'status_display',
             'visit_type', 'visit_type_display',
-            'room', 'room_name',
+            'services', 'service_names',
+            'room', 'room_name', 'room_floor',
+            'treatment_room', 'treatment_room_name', 'treatment_room_floor',
+            'machines', 'machine_names',
             'clinic', 'clinic_name',
             'doctor', 'doctor_name',
             'bs_dieu_tri', 'bs_dieu_tri_name',
             'ktv', 'ktv_name',
             'sale', 'sale_name',
-            'booked_by_name', 'is_walkin', 'tua_confirmed',
+            'booked_by_name', 'is_walkin', 'tua_confirmed', 'tua_status',
             'tua_confirmed_via_zalo', 'notes', 'treatment_course_ids', 'treatment_course_names',
-            'checked_out_at', 'created_at',
+            'checked_out_at', 'created_at', 'status_changed_at',
+            'cancel_reason', 'cancel_note',
         ]
 
 
@@ -70,9 +106,10 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
         fields = [
-            'scheduled_at', 'service', 'status', 'visit_type',
-            'room', 'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
-            'treatment_course_ids',
+            'scheduled_at', 'service', 'services', 'status', 'visit_type',
+            'room', 'treatment_room', 'machines',
+            'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
+            'treatment_course_ids', 'cancel_reason', 'cancel_note',
         ]
 
 
@@ -102,14 +139,16 @@ class AssignRoomSerializer(serializers.ModelSerializer):
 
 
 class WalkInSerializer(serializers.Serializer):
-    """Tạo KH walk-in + lịch hẹn cùng lúc."""
-    full_name  = serializers.CharField(max_length=200)
-    phone      = serializers.CharField(max_length=15)
+    """Tạo lịch walk-in. Hoặc customer_id (khách đã có / vừa tạo), hoặc full_name+phone (tạo nhanh)."""
+    customer_id = serializers.IntegerField(required=False)
+    full_name  = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    phone      = serializers.CharField(max_length=15, required=False, allow_blank=True)
     gender     = serializers.ChoiceField(choices=[('M', 'Nam'), ('F', 'Nữ')], required=False, allow_blank=True)
     service    = serializers.PrimaryKeyRelatedField(
         queryset=__import__('apps.services.models', fromlist=['Service']).Service.objects.filter(is_active=True),
         required=False, allow_null=True,
     )
+    services   = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
     room = serializers.PrimaryKeyRelatedField(
         queryset=__import__('apps.clinics.models', fromlist=['Room']).Room.objects.filter(is_active=True),
         required=False, allow_null=True,
@@ -117,4 +156,11 @@ class WalkInSerializer(serializers.Serializer):
     visit_type = serializers.ChoiceField(
         choices=Appointment.VISIT_TYPE_CHOICES, default='tu_van', required=False,
     )
+    scheduled_at = serializers.DateTimeField(required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
+    force = serializers.BooleanField(required=False, default=False)  # bo qua canh bao trung lich hom nay
+
+    def validate(self, data):
+        if not data.get('customer_id') and not (data.get('full_name') and data.get('phone')):
+            raise serializers.ValidationError('Cần chọn khách (customer_id) hoặc nhập họ tên + SĐT.')
+        return data

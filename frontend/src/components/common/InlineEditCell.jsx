@@ -201,7 +201,7 @@ export default function InlineEditCell({
                     cursor: 'pointer',
                     fontWeight: isDraft ? 600 : 400,
                     background: isDraft ? '#fff7ed' : 'transparent',
-                    color: isDraft ? accent : '#111827',
+                    color: isDraft ? accent : (o.color || '#111827'),
                   }}
                   onMouseEnter={e => { if (!isDraft) e.currentTarget.style.background = '#f8fafc' }}
                   onMouseLeave={e => { if (!isDraft) e.currentTarget.style.background = 'transparent' }}

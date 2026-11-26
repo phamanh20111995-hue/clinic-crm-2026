@@ -11,6 +11,10 @@ ROLE_FIELDS = [
     ('SALE', 'sale'),
 ]
 NO_MONEY_ROLES = {'SALE'}
+# Tua DIEU TRI (BS dieu tri + KTV) chi chia khi luot DA sang chang dieu tri (khach chot -> chuyen dieu tri).
+# Chang tu van chi chia Sale + BS tu van. Khach chua chot -> KHONG co tua dieu tri.
+DIEU_TRI_ROLES = {'BS_DIEU_TRI', 'KTV'}
+DIEU_TRI_STAGES = ('waiting_treat', 'in_progress', 'done')
 
 
 def _notify(user, title, body, data=None):
@@ -73,9 +77,17 @@ def sync_tua_allocations(appt, actor=None):
             pass
     khach = (appt.customer.full_name if appt.customer_id else '') or ''
     created, cancelled = 0, 0
+    reached_dt = appt.status in DIEU_TRI_STAGES   # da sang chang dieu tri chua
+    no_work = appt.status == 'cancelled'          # huy / khong den -> khong ai lam -> HUY HET tua
 
     for role, field in ROLE_FIELDS:
         uid = getattr(appt, field + '_id', None)
+        # Huy/khong den: khach khong toi -> huy het tua (ke ca tu van).
+        # Chua chot: tu van ĐA dien ra -> giu tua tu van; chi huy tua dieu tri (chua toi dieu tri).
+        if no_work:
+            uid = None
+        elif role in DIEU_TRI_ROLES and not reached_dt:
+            uid = None
         qs = TuaAllocation.objects.filter(appointment=appt, role=role)
         role_label = dict(TuaAllocation.ROLE_CHOICES)[role]
         if uid:

@@ -7,6 +7,18 @@ class Customer(models.Model):
     dob = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=10, choices=[('M','Nam'),('F','Nữ')], blank=True)
     address = models.TextField(blank=True)
+    # Ho so day du (walk-in + 360) — them 2026-11-19, tat ca optional
+    email = models.EmailField(blank=True, default='')
+    quoc_tich = models.CharField(max_length=100, blank=True, default='', help_text='Quoc tich')
+    dan_toc = models.CharField(max_length=100, blank=True, default='', help_text='Dan toc')
+    loai_giay_to = models.CharField(max_length=20, blank=True, default='',
+        choices=[('cccd','CCCD'),('ho_chieu','Hộ chiếu')], help_text='Loai giay to')
+    so_giay_to = models.CharField(max_length=50, blank=True, default='', help_text='So CCCD / ho chieu')
+    nghe_nghiep = models.CharField(max_length=200, blank=True, default='')
+    noi_lam_viec = models.CharField(max_length=300, blank=True, default='')
+    phuong_xa = models.CharField(max_length=100, blank=True, default='', help_text='Xa / phuong')
+    so_nha = models.CharField(max_length=100, blank=True, default='', help_text='So nha')
+    duong = models.CharField(max_length=300, blank=True, default='', help_text='Duong')
     SOURCE_CHOICES = [
         ('facebook','Facebook'),('tiktok','TikTok'),('zalo','Zalo'),
         ('google','Google/Maps'),('instagram','Instagram'),
