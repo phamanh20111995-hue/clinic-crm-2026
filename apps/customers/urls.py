@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import intake_views
 
 urlpatterns = [
     path('',                    views.CustomerListCreateView.as_view(), name='customer-list-create'),
@@ -13,6 +14,9 @@ urlpatterns = [
     path('<int:pk>/booking-context/', views.booking_context,           name='customer-booking-context'),
     path('<int:pk>/assign/',      views.assign_customer,                name='customer-assign'),
     path('<int:pk>/assign-cskh/', views.assign_cskh,                   name='customer-assign-cskh'),
+    path('<int:pk>/merge/',       views.merge_customer,               name='customer-merge'),
+    path('<int:pk>/intake/',      intake_views.customer_intake,         name='customer-intake'),
+    path('intake-form/<int:pk>/', intake_views.intake_detail,           name='customer-intake-detail'),
     path('<int:pk>/images/',      views.upload_image,                   name='customer-upload-image'),
     path('notes/',              views.CustomerNoteListCreateView.as_view(), name='customer-note-list'),
     path('notes/<int:pk>/',     views.CustomerNoteDeleteView.as_view(),     name='customer-note-delete'),

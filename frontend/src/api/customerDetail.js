@@ -10,3 +10,5 @@ export const patchCustomer       = (id, data) => api.patch(`/api/customers/${id}
 export const getCustomerNotes    = (id, channel) => api.get('/api/customers/notes/', { params: { customer: id, ...(channel ? { channel } : {}) } })
 export const createCustomerNote  = (data) => api.post('/api/customers/notes/', data)
 export const deleteCustomerNote  = (id) => api.delete('/api/customers/notes/' + id + '/')
+export const searchCustomers     = (q)  => api.get('/api/customers/', { params: { search: q, page_size: 10 } })
+export const mergeCustomer       = (targetId, sourceId) => api.post('/api/customers/' + targetId + '/merge/', { source_id: sourceId })

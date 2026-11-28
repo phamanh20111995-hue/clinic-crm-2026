@@ -134,6 +134,7 @@ class CustomerNote(models.Model):
     customer   = models.ForeignKey('Customer', on_delete=models.CASCADE, related_name='note_entries')
     author     = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='customer_notes')
     channel    = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='khai_thac')
+    appointment = models.ForeignKey('appointments.Appointment', on_delete=models.SET_NULL, null=True, blank=True, related_name='visit_notes', help_text='Buoi kham gan voi ghi chu (neu co)')
     content    = models.TextField()
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -161,3 +162,25 @@ class CareRule(models.Model):
     def __str__(self):
         ten = self.service.name if self.service else 'MAC DINH'
         return f'CareRule({ten}: {self.care_days}/{self.rebook_days}/{self.risk_days})'
+
+
+class IntakeForm(models.Model):
+    """Phieu tu khai QR — khach quet QR / mo link cong khai tu dien thong tin + tien su benh."""
+    customer     = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='intake_forms')
+    token        = models.CharField(max_length=64, unique=True)
+    language     = models.CharField(max_length=5, default='vi')
+    status       = models.CharField(max_length=12, default='pending')  # pending | submitted
+    answers      = models.JSONField(default=dict, blank=True)
+    consent      = models.BooleanField(default=False)
+    consent_at   = models.DateTimeField(null=True, blank=True)
+    expires_at   = models.DateTimeField()
+    created_by   = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='intake_forms_created')
+    created_at   = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Phieu tu khai'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'IntakeForm({self.customer} - {self.status})'

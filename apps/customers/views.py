@@ -1,9 +1,12 @@
 from rest_framework import generics, status, filters
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.utils import timezone
+from django.db import transaction
+import secrets
+from datetime import timedelta
 from django_filters.rest_framework import DjangoFilterBackend
 import django_filters
 
@@ -390,6 +393,14 @@ def sale_stats(request):
         'debt':          debt,
     })
 
+def _hidden_channels(user):
+    """Phan quyen kenh ghi chu theo vai. BS/KTV khong xem/ghi kenh Khai thac."""
+    role = getattr(user, 'role', None)
+    if role in ('BS', 'KTV'):
+        return {'khai_thac'}
+    return set()
+
+
 class CustomerNoteListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
@@ -402,11 +413,20 @@ class CustomerNoteListCreateView(generics.ListCreateAPIView):
         qs = CustomerNote.objects.filter(is_deleted=False).select_related('author')
         cid = self.request.query_params.get('customer')
         channel = self.request.query_params.get('channel')
-        if cid:     qs = qs.filter(customer_id=cid)
-        if channel: qs = qs.filter(channel=channel)
+        appointment = self.request.query_params.get('appointment')
+        if cid:         qs = qs.filter(customer_id=cid)
+        if channel:     qs = qs.filter(channel=channel)
+        if appointment: qs = qs.filter(appointment_id=appointment)
+        hidden = _hidden_channels(self.request.user)
+        if hidden:
+            qs = qs.exclude(channel__in=hidden)
         return qs
 
     def perform_create(self, serializer):
+        from rest_framework.exceptions import PermissionDenied
+        channel = serializer.validated_data.get('channel', 'khai_thac')
+        if channel in _hidden_channels(self.request.user):
+            raise PermissionDenied('Bạn không có quyền ghi vào kênh này.')
         serializer.save(author=self.request.user)
 
 
@@ -495,3 +515,184 @@ def booking_context(request, pk):
         'buoi_con_lai': con_buoi,
         'luu_y': luu_y,
     })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def merge_customer(request, pk):
+    """POST /api/customers/{pk}/merge/  body {source_id}
+    Gop khach SOURCE vao khach TARGET (pk). Chuyen toan bo du lieu lien quan
+    tu source -> target roi AN (soft-delete) source. Chi QUAN_LY / CHU_DN.
+    Khong doi phone (source giu phone cu, chi is_deleted=True)."""
+    if request.user.role not in ('QUAN_LY', 'CHU_DN'):
+        return Response({'detail': 'Chỉ Quản lý / Chủ DN được gộp khách.'}, status=403)
+
+    target = Customer.objects.filter(pk=pk, is_deleted=False).first()
+    if not target:
+        return Response({'detail': 'Không tìm thấy khách đích.'}, status=404)
+
+    source_id = request.data.get('source_id')
+    if not source_id:
+        return Response({'detail': 'Thiếu khách cần gộp (source_id).'}, status=400)
+    if str(source_id) == str(pk):
+        return Response({'detail': 'Không thể gộp một khách với chính nó.'}, status=400)
+
+    source = Customer.objects.filter(pk=source_id, is_deleted=False).first()
+    if not source:
+        return Response({'detail': 'Không tìm thấy khách cần gộp.'}, status=404)
+
+    with transaction.atomic():
+        moved = {
+            'lich_hen':   source.appointments.update(customer=target),
+            'hop_dong':   source.contracts.update(customer=target),
+            'goi':        source.treatment_courses.update(customer=target),
+            'coc':        source.deposits.update(customer=target),
+            'anh':        source.images.update(customer=target),
+            'lich_su_goi': source.calls.update(customer=target),
+            'hoan_so':    source.return_requests.update(customer=target),
+            'ghi_chu':    source.note_entries.update(customer=target),
+        }
+        # Dich vu quan tam (M2M)
+        target.services_interest.add(*source.services_interest.all())
+        # Zalo binding (OneToOne) — chi chuyen neu target chua co
+        try:
+            src_zb = source.zalo_binding
+        except Exception:
+            src_zb = None
+        try:
+            tgt_has_zb = target.zalo_binding is not None
+        except Exception:
+            tgt_has_zb = False
+        if src_zb and not tgt_has_zb:
+            src_zb.customer = target
+            src_zb.save(update_fields=['customer'])
+        # Cong don so lan goi
+        target.call_count = (target.call_count or 0) + (source.call_count or 0)
+        target.save(update_fields=['call_count'])
+        # An source + ghi dau vet
+        stamp = timezone.localdate().strftime('%d/%m/%Y')
+        source.is_deleted = True
+        source.notes = (source.notes or '') + f'\n[Đã gộp vào KH #{target.id} {target.full_name} ngày {stamp}]'
+        source.save(update_fields=['is_deleted', 'notes'])
+
+    return Response({
+        'detail': f'Đã gộp "{source.full_name}" ({source.phone}) vào "{target.full_name}".',
+        'moved': moved,
+    })
+
+
+# ===== Phiếu tự khai (QR) =====
+_INTAKE_PREFILL_FIELDS = [
+    'full_name', 'phone', 'gender', 'quoc_tich', 'dan_toc',
+    'so_giay_to', 'nghe_nghiep', 'noi_lam_viec', 'phuong_xa', 'so_nha', 'duong', 'province',
+]
+# Field ca nhan dong bo nguoc ve Customer (KHONG gom phone de tranh dung unique)
+_INTAKE_SYNC_FIELDS = [
+    'full_name', 'gender', 'quoc_tich', 'dan_toc',
+    'so_giay_to', 'nghe_nghiep', 'noi_lam_viec', 'phuong_xa', 'so_nha', 'duong', 'province',
+]
+
+
+def _intake_row(f):
+    return {
+        'id': f.id, 'token': f.token, 'lang': f.lang,
+        'status': f.status, 'status_display': f.get_status_display(),
+        'expires_at': f.expires_at, 'expired': f.is_expired,
+        'created_at': f.created_at, 'submitted_at': f.submitted_at,
+        'data': f.data if f.status == 'submitted' else None,
+    }
+
+
+@api_view(['POST', 'GET'])
+@permission_classes([IsAuthenticated])
+def customer_intake(request, pk):
+    """POST /api/customers/{pk}/intake/  -> tao phieu tu khai (token + han).
+    GET  /api/customers/{pk}/intake/  -> list phieu cua khach."""
+    from .models import IntakeForm
+    customer = Customer.objects.filter(pk=pk, is_deleted=False).first()
+    if not customer:
+        return Response({'detail': 'Không tìm thấy khách.'}, status=404)
+
+    if request.method == 'GET':
+        return Response({'results': [_intake_row(f) for f in customer.intake_forms.all()]})
+
+    lang = request.data.get('lang') or 'vi'
+    if lang not in ('vi', 'en', 'ko'):
+        lang = 'vi'
+    try:
+        hours = int(request.data.get('hours'))
+    except (TypeError, ValueError):
+        hours = 48
+    hours = max(1, min(hours, 24 * 30))
+    form = IntakeForm.objects.create(
+        customer=customer, lang=lang,
+        token=secrets.token_urlsafe(24),
+        expires_at=timezone.now() + timedelta(hours=hours),
+        created_by=request.user,
+    )
+    return Response(_intake_row(form), status=201)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def intake_public(request, token):
+    """GET /api/customers/intake/{token}/ — KHACH mo link tu khai (khong can dang nhap).
+    Tra ten phong kham + ngon ngu + data da co de dien san. KHONG lo du lieu khac."""
+    from .models import IntakeForm
+    f = IntakeForm.objects.filter(token=token).select_related('customer').first()
+    if not f:
+        return Response({'detail': 'Phiếu không tồn tại.'}, status=404)
+    if f.is_expired:
+        return Response({'expired': True, 'detail': 'Link đã hết hạn.'}, status=410)
+    c = f.customer
+    prefill = {k: (getattr(c, k, None) or '') for k in _INTAKE_PREFILL_FIELDS}
+    if c.dob:
+        prefill['dob'] = c.dob.strftime('%Y-%m-%d')
+    return Response({
+        'clinic_name': 'Phòng khám Da liễu RIO',
+        'lang': f.lang,
+        'status': f.status,
+        'already_submitted': f.status == 'submitted',
+        'prefill': prefill,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def intake_submit(request, token):
+    """POST /api/customers/intake/{token}/submit/ — KHACH gui phieu.
+    Luu toan bo data vao phieu + dong bo phan ca nhan ve Customer."""
+    from .models import IntakeForm
+    from datetime import date
+    f = IntakeForm.objects.filter(token=token).select_related('customer').first()
+    if not f:
+        return Response({'detail': 'Phiếu không tồn tại.'}, status=404)
+    if f.is_expired:
+        return Response({'detail': 'Link đã hết hạn.'}, status=410)
+    data = request.data.get('data')
+    if not isinstance(data, dict):
+        return Response({'detail': 'Dữ liệu không hợp lệ.'}, status=400)
+    if not data.get('consent'):
+        return Response({'detail': 'Cần đồng ý xử lý dữ liệu cá nhân.'}, status=400)
+
+    c = f.customer
+    with transaction.atomic():
+        for k in _INTAKE_SYNC_FIELDS:
+            v = data.get(k)
+            if v not in (None, ''):
+                setattr(c, k, v)
+        if data.get('so_giay_to'):
+            c.loai_giay_to = 'cccd'
+        if data.get('dob'):
+            try:
+                c.dob = date.fromisoformat(data['dob'])
+            except (ValueError, TypeError):
+                pass
+        c.save()
+        f.data = data
+        f.status = 'submitted'
+        f.submitted_at = timezone.now()
+        f.consent_at = timezone.now()
+        f.save(update_fields=['data', 'status', 'submitted_at', 'consent_at'])
+
+    return Response({'detail': 'Đã gửi phiếu. Cảm ơn bạn!'})

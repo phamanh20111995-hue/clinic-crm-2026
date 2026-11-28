@@ -197,6 +197,13 @@ class CustomerDetailSerializer(serializers.ModelSerializer):
     next_appt = serializers.SerializerMethodField()
     calls = CallHistorySerializer(many=True, read_only=True)
     images = CustomerImageSerializer(many=True, read_only=True)
+    # ── KPI tong hop cho ho so 360 (them 2026-11-26) ──
+    total_paid = serializers.SerializerMethodField()      # Chi tieu tron doi (da thu)
+    total_debt = serializers.SerializerMethodField()      # Cong no
+    buoi_con_lai = serializers.SerializerMethodField()    # Buoi con lai
+    luot_den = serializers.SerializerMethodField()        # {count, last_date} — Luot den
+    last_care_date = serializers.SerializerMethodField()  # Lan lien he gan nhat (cham soc)
+
     class Meta:
         model = Customer
         fields = ['id','full_name','phone','dob','gender','address',
@@ -209,8 +216,47 @@ class CustomerDetailSerializer(serializers.ModelSerializer):
                   'last_bs_name','last_ktv_name',
                   'services_interest','services_interest_names','next_appt',
                   'created_by_name','created_at','updated_at',
+                  'total_paid','total_debt','buoi_con_lai','luot_den','last_care_date',
                   'calls','images']
         read_only_fields = ['id','call_count','created_by_name','created_at','updated_at']
+
+    def get_total_paid(self, obj):
+        # Chi tieu tron doi = KHACH DA TRA that (TM+CK+The+tra gop da giai ngan) + COC da tru.
+        # Tinh tu Payment that giong ContractListSerializer, KHONG dung field cash/transfer co dinh.
+        total = 0
+        for c in obj.contracts.all():
+            if c.is_deleted:
+                continue
+            total += sum(float(p.settled_total) for p in c.payments.all())
+            total += sum(float(d.amount) for d in c.applied_deposits.filter(status='da_dung'))
+        return int(total)
+
+    def get_total_debt(self, obj):
+        # Cong no = final - (da chot thu + coc da tru), tinh tu Payment that.
+        debt = 0
+        for c in obj.contracts.all():
+            if c.is_deleted:
+                continue
+            paid = sum(float(p.total) for p in c.payments.all())
+            paid += sum(float(d.amount) for d in c.applied_deposits.filter(status='da_dung'))
+            debt += float(c.final_amount or 0) - paid
+        return int(debt)
+
+    def get_buoi_con_lai(self, obj):
+        return care.get_buoi_con_lai(obj)
+
+    def get_luot_den(self, obj):
+        # Luot den = so lich khach DA toi (loai pending/cancelled) + lan cuoi
+        arrived = obj.appointments.exclude(status__in=['pending', 'cancelled']).order_by('-scheduled_at')
+        last = arrived.first()
+        return {
+            'count': arrived.count(),
+            'last_date': timezone.localtime(last.scheduled_at).strftime('%Y-%m-%d') if last else None,
+        }
+
+    def get_last_care_date(self, obj):
+        n = obj.note_entries.filter(channel='cham_soc', is_deleted=False).order_by('-created_at').first()
+        return timezone.localtime(n.created_at).strftime('%Y-%m-%d') if n else None
 
     def get_last_bs_name(self, obj):
         appt = _last_done_appt(obj)
@@ -352,9 +398,13 @@ class CustomerCskhAssignSerializer(serializers.ModelSerializer):
 class CustomerNoteSerializer(serializers.ModelSerializer):
     author_name     = serializers.CharField(source='author.display_name', read_only=True)
     channel_display = serializers.CharField(source='get_channel_display', read_only=True)
+    appointment_label = serializers.SerializerMethodField()
 
     class Meta:
         from .models import CustomerNote
         model = CustomerNote
-        fields = ['id', 'customer', 'author', 'author_name', 'channel', 'channel_display', 'content', 'created_at']
-        read_only_fields = ['id', 'author', 'author_name', 'channel_display', 'created_at']
+        fields = ['id', 'customer', 'author', 'author_name', 'channel', 'channel_display', 'content', 'appointment', 'appointment_label', 'created_at']
+        read_only_fields = ['id', 'author', 'author_name', 'channel_display', 'appointment_label', 'created_at']
+
+    def get_appointment_label(self, obj):
+        return f'LH-{obj.appointment_id}' if obj.appointment_id else None

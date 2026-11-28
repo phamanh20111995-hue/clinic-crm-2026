@@ -28,6 +28,8 @@ import MeProfilePage     from './pages/me/MeProfilePage'
 import PlaceholderPage   from './components/common/PlaceholderPage'
 import CaiDatPage       from './pages/cai-dat/CaiDatPage'
 import LockProvider      from './components/layout/LockProvider'
+import IntakePage        from './pages/intake/IntakePage'
+import KhamDetailPage   from './pages/kham/KhamDetailPage'
 
 function PrivateRoute({ children }) {
   const user = useAuthStore(s => s.user)
@@ -63,6 +65,9 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
 
+        {/* Trang khách tự khai — CÔNG KHAI, không cần đăng nhập */}
+        <Route path="/intake" element={<IntakePage />} />
+
         {/* Root → role-based redirect */}
         <Route path="/" element={<HomeRedirect />} />
 
@@ -76,6 +81,7 @@ export default function App() {
         <Route path="/kpi"          element={<PrivateRoute><KpiPage /></PrivateRoute>} />
         <Route path="/customers"    element={<PrivateRoute><CustomersPage /></PrivateRoute>} />
         <Route path="/customers/:id"element={<PrivateRoute><CustomerDetailPage /></PrivateRoute>} />
+        <Route path="/kham/:id"     element={<PrivateRoute><KhamDetailPage /></PrivateRoute>} />
         <Route path="/chat"         element={<PrivateRoute><ChatPage /></PrivateRoute>} />
         <Route path="/lich-lam-viec" element={<PrivateRoute><SchedulePage /></PrivateRoute>} />
 
