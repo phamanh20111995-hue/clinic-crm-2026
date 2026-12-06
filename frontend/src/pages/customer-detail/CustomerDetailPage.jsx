@@ -14,7 +14,6 @@ import CustomerHeader from './CustomerHeader'
 import TongQuanTab  from './tabs/TongQuanTab'
 import HanhTrinhTab from './tabs/HanhTrinhTab'
 import TaiChinhTab  from './tabs/TaiChinhTab'
-import BieuMauTab   from './tabs/BieuMauTab'
 import LieuTrinhTab from './tabs/LieuTrinhTab'
 import GoiTheTab    from './tabs/GoiTheTab'
 import AnhTab       from './tabs/AnhTab'
@@ -84,7 +83,7 @@ function getTabsForRole(role, from) {
   }
   tabs.push(
     { key: 'chamsoc',  label: 'Chăm sóc & khiếu nại', soon: true },
-    { key: 'bieumau',  label: 'Biểu mẫu' },
+    { key: 'bieumau',  label: 'Biểu mẫu', soon: true },
     { key: 'benhan',   label: 'Bệnh án điện tử', soon: true },
     { key: 'tuongtac', label: 'Tương tác' },
   )
@@ -94,7 +93,7 @@ function getTabsForRole(role, from) {
 // Placeholder cho tab chờ module (không vẽ rỗng — nêu rõ chờ gì)
 const SOON_CFG = {
   chamsoc: { ic: '🩹', title: 'Chăm sóc & khiếu nại', desc: 'Mốc chăm sóc sau điều trị + danh sách khiếu nại của khách. Chờ module Chăm sóc + Khiếu nại.' },
-  bieumau: { ic: '📋', title: 'Biểu mẫu', desc: 'Phiếu khách tự khai (tiền sử, dị ứng…) + mã QR tự điền. Chờ module Biểu mẫu / QR tự khai.' },
+  bieumau: { ic: '📋', title: 'Biểu mẫu (phiếu TT51)', desc: 'Phiếu TT51: khai thác tiền sử, đồng ý điều trị/chụp ảnh + ký điện tử. Thuộc Đợt E5. (QR tự khai đã chuyển sang tab Tổng quan.)' },
   benhan:  { ic: '🧾', title: 'Bệnh án điện tử + Đơn thuốc', desc: 'Lượt khám có bệnh án + đơn thuốc trọn đời. Thuộc phase EMR.' },
 }
 function ChoModuleTab({ tab }) {
@@ -279,8 +278,7 @@ export default function CustomerDetailPage() {
           {activeTab === 'goi'       && <GoiTheTab customer={customer} contracts={contracts} />}
           {activeTab === 'thanhtoan' && <TaiChinhTab  contracts={contracts} customer={customer} onChanged={load} />}
           {activeTab === 'tuongtac'  && <TuongTacTab customer={customer} />}
-          {activeTab === 'bieumau'   && <BieuMauTab customer={customer} />}
-          {['chamsoc', 'benhan'].includes(activeTab) && <ChoModuleTab tab={activeTab} />}
+          {['chamsoc', 'benhan', 'bieumau'].includes(activeTab) && <ChoModuleTab tab={activeTab} />}
         </div>
       ) : null}
 

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { IconX } from '@tabler/icons-react'
-import { createCustomer } from '../../../api/letan'
+import { createCustomer, getServices } from '../../../api/letan'
 import { DAN_TOC, QUOC_TICH, TINH_TP } from '../../../utils/vnData'
 import toast from 'react-hot-toast'
 
@@ -27,10 +27,22 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
   const [f, setF] = useState({
     full_name: '', phone: prefillPhone || '', gender: '', dob: '', email: '', source: 'walkin',
     quoc_tich: '', dan_toc: '', loai_giay_to: '', so_giay_to: '', nghe_nghiep: '', noi_lam_viec: '',
-    province: '', phuong_xa: '', so_nha: '', duong: '',
+    province: '', phuong_xa: '', so_nha: '', duong: '', services_interest: [],
   })
+  const [services, setServices] = useState([])
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
+  useEffect(() => { getServices().then(r => setServices(r.data?.results ?? r.data ?? [])).catch(() => {}) }, [])
+  const toggleSvc = (id) => setF(s => ({ ...s, services_interest: s.services_interest.includes(id) ? s.services_interest.filter(x => x !== id) : [...s.services_interest, id] }))
+  const svcName = (id) => services.find(s => String(s.id) === String(id))?.name || ''
+  const [svcOpen, setSvcOpen] = useState(false)
+  const svcRef = useRef(null)
+  const selectedSvcLabel = f.services_interest.length ? f.services_interest.map(svcName).filter(Boolean).join(', ') : '— Chọn dịch vụ —'
+  useEffect(() => {
+    const onDoc = (e) => { if (svcRef.current && !svcRef.current.contains(e.target)) setSvcOpen(false) }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [])
 
   const submit = async () => {
     if (!f.full_name.trim()) { toast.error('Nhập họ tên'); return }
@@ -80,6 +92,33 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
             <select style={inp} value={f.source} onChange={e => set('source', e.target.value)}>
               {SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
+          </Field>
+
+          <Field label="Dịch vụ quan tâm">
+            <div ref={svcRef} style={{ position: 'relative' }}>
+              <div onClick={() => setSvcOpen(v => !v)}
+                style={{ ...inp, display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', color: f.services_interest.length ? '#111827' : '#9ca3af', userSelect: 'none' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{selectedSvcLabel}</span>
+                <span style={{ marginLeft: 8, fontSize: 10, color: '#9ca3af', flexShrink: 0 }}>▾</span>
+              </div>
+              {svcOpen && (
+                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50, background: '#fff', border: `1px solid ${BD}`, borderRadius: 9, boxShadow: '0 8px 24px rgba(0,0,0,.12)', marginTop: 4, maxHeight: 220, overflowY: 'auto' }}>
+                  {services.length === 0 ? (
+                    <div style={{ padding: '10px 12px', fontSize: 12.5, color: '#9ca3af' }}>Chưa có dịch vụ</div>
+                  ) : services.map(s => {
+                    const checked = f.services_interest.includes(s.id)
+                    return (
+                      <label key={s.id} onClick={() => toggleSvc(s.id)}
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', fontSize: 13, cursor: 'pointer', background: checked ? '#f1ecfd' : 'transparent', borderBottom: '1px solid #f8fafc', userSelect: 'none' }}>
+                        <input type="checkbox" checked={checked} onChange={() => {}} onClick={e => e.stopPropagation()}
+                          style={{ accentColor: VIOLET, width: 14, height: 14, flexShrink: 0 }} />
+                        {s.name}
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </Field>
 
           <div style={sec}>🪪 Giấy tờ &amp; nhân thân</div>

@@ -78,13 +78,19 @@ def intake_public(request, token):
         return Response({'detail': 'Link đã hết hạn'}, status=410)
 
     if request.method == 'GET':
+        from django.apps import apps
+        Service = apps.get_model('services', 'Service')
+        services = [{'id': s.id, 'name': s.name} for s in Service.objects.all().order_by('name')]
         return Response({
             'clinic_name': 'Phòng khám',
             'language': form.language,
             'status': form.status,
+            'services': services,
             'prefill': {
                 'full_name': form.customer.full_name,
                 'phone': form.customer.phone,
+                'email': form.customer.email or '',
+                'services_interest': list(form.customer.services_interest.values_list('id', flat=True)),
             },
         })
 
@@ -99,7 +105,7 @@ def intake_public(request, token):
 
     # Đồng bộ customer fields
     text_fields = [
-        'full_name', 'dob', 'gender', 'quoc_tich', 'dan_toc',
+        'full_name', 'dob', 'gender', 'quoc_tich', 'dan_toc', 'email',
         'nghe_nghiep', 'noi_lam_viec', 'province', 'phuong_xa', 'so_nha', 'duong',
     ]
     customer = form.customer
@@ -109,8 +115,14 @@ def intake_public(request, token):
             setattr(customer, field, val)
     if answers.get('so_giay_to'):
         customer.so_giay_to = answers['so_giay_to']
-        customer.loai_giay_to = 'cccd'
+        customer.loai_giay_to = answers.get('loai_giay_to') or 'cccd'
     customer.save()
+
+    # Dich vu quan tam (M2M) — khach tich tren form tu khai
+    svc_ids = answers.get('services_interest')
+    if isinstance(svc_ids, list):
+        clean_ids = [int(x) for x in svc_ids if str(x).isdigit()]
+        customer.services_interest.set(clean_ids)
 
     form.answers = answers
     form.consent = True

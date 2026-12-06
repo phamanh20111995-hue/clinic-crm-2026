@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { getCustomerCourses } from '../../../api/customerDetail'
+import IntakeQRCard from '../../../components/customer/IntakeQRCard'
 
 const ACCENT = '#6d28d9'  // violet — đồng bộ design system
 
@@ -172,9 +173,37 @@ export default function TongQuanTab({ customer, contracts, appointments = [] }) 
             <span>Hoàn tất <b style={{ color: '#15803d' }}>{doneCount}</b> · Không đến <b style={{ color: noShow > 0 ? '#dc2626' : '#64748b' }}>{noShow}</b></span>
           </div>
         </SectionCard>
+
+        {/* Gói & buổi còn lại */}
+        <SectionCard
+          title="Gói & buổi còn lại"
+          right={<span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>{customer.buoi_con_lai ?? 0} buổi · {courses.length} gói</span>}
+        >
+          {courses.length === 0 ? (
+            <div style={{ textAlign: 'center', color: '#cbd5e1', fontSize: 12.5, padding: '18px 0' }}>Chưa có gói liệu trình</div>
+          ) : courses.map(c => {
+            const done = Number(c.so_buoi_da_dung ?? 0), total = Number(c.so_buoi ?? 0)
+            const pct = total > 0 ? Math.round((done / total) * 100) : 0
+            const het = total > 0 && done >= total
+            return (
+              <div key={c.id} style={{ padding: '9px 0', borderBottom: '1px solid #f1f5f9' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 600 }}>
+                  <span style={{ color: '#0f2044' }}>{c.service_name}</span>
+                  <span style={{ color: het ? '#dc2626' : '#64748b' }}>{het ? 'Hết buổi' : `${done}/${total}`}</span>
+                </div>
+                <div style={{ height: 6, borderRadius: 99, background: '#eef2f6', marginTop: 6, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${pct}%`, borderRadius: 99, background: het ? '#cbd5e1' : ACCENT }} />
+                </div>
+              </div>
+            )
+          })}
+        </SectionCard>
+
+        {/* Phiếu tự khai (QR) — cột chính dưới Gói & buổi (giống Qub-X) */}
+        <IntakeQRCard customerId={customer.id} />
       </div>
 
-      {/* ===== CỘT PHẢI: Liên hệ / Chi tiết / Gói ===== */}
+      {/* ===== CỘT PHẢI: Liên hệ / Gói ===== */}
       <div style={{ flex: '1 1 340px', minWidth: 320, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Thông tin liên hệ */}
         <SectionCard title="Thông tin liên hệ">
@@ -201,31 +230,6 @@ export default function TongQuanTab({ customer, contracts, appointments = [] }) 
           <InfoRow label="Ads phụ trách"  value={customer.ads_name} />
           <InfoRow label="BS gần nhất"    value={customer.last_bs_name} />
           <InfoRow label="KTV gần nhất"   value={customer.last_ktv_name} />
-        </SectionCard>
-
-        {/* Gói & buổi còn lại */}
-        <SectionCard
-          title="Gói & buổi còn lại"
-          right={<span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>{customer.buoi_con_lai ?? 0} buổi · {courses.length} gói</span>}
-        >
-          {courses.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#cbd5e1', fontSize: 12.5, padding: '18px 0' }}>Chưa có gói liệu trình</div>
-          ) : courses.map(c => {
-            const done = Number(c.so_buoi_da_dung ?? 0), total = Number(c.so_buoi ?? 0)
-            const pct = total > 0 ? Math.round((done / total) * 100) : 0
-            const het = total > 0 && done >= total
-            return (
-              <div key={c.id} style={{ padding: '9px 0', borderBottom: '1px solid #f1f5f9' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 600 }}>
-                  <span style={{ color: '#0f2044' }}>{c.service_name}</span>
-                  <span style={{ color: het ? '#dc2626' : '#64748b' }}>{het ? 'Hết buổi' : `${done}/${total}`}</span>
-                </div>
-                <div style={{ height: 6, borderRadius: 99, background: '#eef2f6', marginTop: 6, overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${pct}%`, borderRadius: 99, background: het ? '#cbd5e1' : ACCENT }} />
-                </div>
-              </div>
-            )
-          })}
         </SectionCard>
       </div>
     </div>

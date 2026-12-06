@@ -13,6 +13,17 @@ const GENDER_OPT = [
   { v: 'F', l: 'Nữ' },
 ]
 
+// 34 tỉnh/thành sau sáp nhập 2025 (6 TP TW + 28 tỉnh)
+const PROVINCES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Hải Phòng', 'Đà Nẵng', 'Huế', 'Cần Thơ', 'Tuyên Quang', 'Lào Cai', 'Thái Nguyên', 'Phú Thọ', 'Bắc Ninh', 'Hưng Yên', 'Ninh Bình', 'Quảng Ninh', 'Cao Bằng', 'Lạng Sơn', 'Lai Châu', 'Điện Biên', 'Sơn La', 'Thanh Hóa', 'Nghệ An', 'Hà Tĩnh', 'Quảng Trị', 'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa', 'Lâm Đồng', 'Đắk Lắk', 'Đồng Nai', 'Tây Ninh', 'Đồng Tháp', 'Cà Mau', 'Vĩnh Long', 'An Giang']
+
+const DAN_TOC = ['Kinh', 'Tày', 'Thái', 'Mường', 'Khmer', 'Hoa', 'Nùng', 'HMông', 'Dao', 'Gia Rai', 'Ê Đê', 'Ba Na', 'Sán Chay', 'Chăm', 'Cơ Ho', 'Xơ Đăng', 'Sán Dìu', 'Hrê', 'Ra Glai', 'Mnông', 'Thổ', 'Stiêng', 'Khơ Mú', 'Bru - Vân Kiều', 'Cơ Tu', 'Giáy', 'Tà Ôi', 'Mạ', 'Giẻ Triêng', 'Co', 'Chơ Ro', 'Xinh Mun', 'Hà Nhì', 'Chu Ru', 'Lào', 'La Chí', 'Kháng', 'Phù Lá', 'La Hủ', 'La Ha', 'Pà Thẻn', 'Lự', 'Ngái', 'Chứt', 'Lô Lô', 'Mảng', 'Cơ Lao', 'Bố Y', 'Cống', 'Si La', 'Pu Péo', 'Rơ Măm', 'Brâu', 'Ơ Đu', 'Khác']
+
+const QUAN_HE = ['Bố', 'Mẹ', 'Vợ', 'Chồng', 'Con', 'Anh', 'Chị', 'Em', 'Ông', 'Bà', 'Khác']
+
+const GIAYTO_OPT = [['cccd', 'CCCD'], ['ho_chieu', 'Hộ chiếu']]
+
+const QUOC_TICH = ['Việt Nam', 'Hàn Quốc', 'Nhật Bản', 'Trung Quốc', 'Đài Loan', 'Hồng Kông', 'Thái Lan', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Campuchia', 'Lào', 'Ấn Độ', 'Mỹ', 'Canada', 'Anh', 'Pháp', 'Đức', 'Nga', 'Úc', 'New Zealand', 'Ý', 'Tây Ban Nha', 'Hà Lan', 'Thụy Sĩ', 'Thụy Điển', 'Na Uy', 'Đan Mạch', 'Bỉ', 'Ba Lan', 'Ukraine', 'Brazil', 'Khác']
+
 const TS_FIELDS = [
   { key: 'ts_benh_da',       label: 'Bệnh da' },
   { key: 'ts_tim_mach',      label: 'Tăng huyết áp, bệnh tim mạch' },
@@ -52,10 +63,11 @@ export default function IntakePage() {
   const [error, setError]       = useState(null)
   const [done, setDone]         = useState(false)
   const [clinicName, setClinicName] = useState('Phòng khám Da liễu')
+  const [services, setServices] = useState([])
 
   const [f, setF] = useState({
-    full_name: '', dob: '', gender: '', quoc_tich: 'Việt Nam', dan_toc: '',
-    so_giay_to: '', phone: '', nghe_nghiep: '', noi_lam_viec: '',
+    full_name: '', dob: '', gender: '', quoc_tich: 'Việt Nam', dan_toc: '', email: '', services_interest: [],
+    loai_giay_to: 'cccd', so_giay_to: '', phone: '', nghe_nghiep: '', noi_lam_viec: '',
     province: '', phuong_xa: '', so_nha: '', duong: '',
     nguoi_than_ten: '', nguoi_than_quan_he: '', nguoi_than_sdt: '',
     ts_benh_da: '', ts_tim_mach: '', ts_may_tao_nhip: '', ts_pttm: '',
@@ -72,11 +84,14 @@ export default function IntakePage() {
         const d = r.data
         if (d.status === 'submitted') { setDone(true); setLoading(false); return }
         if (d.clinic_name) setClinicName(d.clinic_name)
+        setServices(d.services || [])
         if (d.prefill) {
           setF(prev => ({
             ...prev,
             full_name: d.prefill.full_name || '',
             phone: d.prefill.phone || '',
+            email: d.prefill.email || '',
+            services_interest: d.prefill.services_interest || [],
           }))
         }
         setLoading(false)
@@ -93,8 +108,9 @@ export default function IntakePage() {
   const set = (key, val) => setF(prev => ({ ...prev, [key]: val }))
 
   const tsAllFilled = TS_FIELDS.every(t => f[t.key] !== '')
-  const canSubmit = f.full_name && f.dob && f.gender && f.quoc_tich &&
-    f.province && f.phuong_xa && f.duong && f.phone &&
+  // Bắt buộc tất cả, TRỪ: nghề nghiệp, nơi làm việc, người thân, bệnh khác, dị ứng
+  const canSubmit = f.full_name && f.dob && f.gender && f.quoc_tich && f.dan_toc &&
+    f.so_giay_to && f.phone && f.province && f.phuong_xa && f.so_nha && f.duong &&
     tsAllFilled && consent
 
   const handleSubmit = async () => {
@@ -167,16 +183,33 @@ export default function IntakePage() {
           </div>
 
           <label style={fl}>Quốc tịch<span style={req}>*</span></label>
-          <input style={inp} value={f.quoc_tich} onChange={e => set('quoc_tich', e.target.value)} />
+          <select style={inp} value={f.quoc_tich} onChange={e => set('quoc_tich', e.target.value)}>
+            <option value="">— Chọn quốc tịch —</option>
+            {QUOC_TICH.map(q => <option key={q} value={q}>{q}</option>)}
+          </select>
 
-          <label style={fl}>Dân tộc</label>
-          <input style={inp} value={f.dan_toc} onChange={e => set('dan_toc', e.target.value)} placeholder="Kinh, Tày, Mường..." />
+          <label style={fl}>Dân tộc<span style={req}>*</span></label>
+          <select style={inp} value={f.dan_toc} onChange={e => set('dan_toc', e.target.value)}>
+            <option value="">— Chọn dân tộc —</option>
+            {DAN_TOC.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
 
-          <label style={fl}>Số căn cước công dân</label>
-          <input style={inp} value={f.so_giay_to} onChange={e => set('so_giay_to', e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder="12 chữ số" inputMode="numeric" />
+          <label style={fl}>Loại giấy tờ</label>
+          <select style={inp} value={f.loai_giay_to} onChange={e => set('loai_giay_to', e.target.value)}>
+            {GIAYTO_OPT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+
+          <label style={fl}>{f.loai_giay_to === 'ho_chieu' ? 'Số hộ chiếu' : 'Số căn cước công dân'}<span style={req}>*</span></label>
+          <input style={inp} value={f.so_giay_to}
+            onChange={e => set('so_giay_to', f.loai_giay_to === 'cccd' ? e.target.value.replace(/\D/g, '').slice(0, 12) : e.target.value)}
+            placeholder={f.loai_giay_to === 'ho_chieu' ? 'Nhập số hộ chiếu' : '12 chữ số'}
+            inputMode={f.loai_giay_to === 'cccd' ? 'numeric' : 'text'} />
 
           <label style={fl}>Số điện thoại<span style={req}>*</span></label>
           <input style={inpRO} value={f.phone} readOnly />
+
+          <label style={fl}>Email</label>
+          <input type="email" style={inp} value={f.email} onChange={e => set('email', e.target.value)} placeholder="email@gmail.com" />
 
           <label style={fl}>Nghề nghiệp</label>
           <input style={inp} value={f.nghe_nghiep} onChange={e => set('nghe_nghiep', e.target.value)} />
@@ -185,15 +218,37 @@ export default function IntakePage() {
           <input style={inp} value={f.noi_lam_viec} onChange={e => set('noi_lam_viec', e.target.value)} />
         </SectionCard>
 
+        {/* Dịch vụ quan tâm */}
+        {services.length > 0 && (
+          <SectionCard title="Dịch vụ quan tâm">
+            <p style={{ fontSize: 11, color: '#94a3b8', margin: '0 0 8px' }}>Chọn dịch vụ bạn muốn được tư vấn (có thể chọn nhiều).</p>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {services.map(s => {
+                const checked = f.services_interest.includes(s.id)
+                return (
+                  <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13, color: '#374151', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={checked} style={{ width: 16, height: 16, flexShrink: 0 }}
+                      onChange={() => set('services_interest', checked ? f.services_interest.filter(x => x !== s.id) : [...f.services_interest, s.id])} />
+                    {s.name}
+                  </label>
+                )
+              })}
+            </div>
+          </SectionCard>
+        )}
+
         {/* Địa chỉ */}
         <SectionCard title="Địa chỉ thường trú">
           <label style={fl}>Tỉnh / Thành phố<span style={req}>*</span></label>
-          <input style={inp} value={f.province} onChange={e => set('province', e.target.value)} />
+          <select style={inp} value={f.province} onChange={e => set('province', e.target.value)}>
+            <option value="">— Chọn tỉnh/thành —</option>
+            {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
 
           <label style={fl}>Xã / Phường<span style={req}>*</span></label>
           <input style={inp} value={f.phuong_xa} onChange={e => set('phuong_xa', e.target.value)} />
 
-          <label style={fl}>Số nhà</label>
+          <label style={fl}>Số nhà<span style={req}>*</span></label>
           <input style={inp} value={f.so_nha} onChange={e => set('so_nha', e.target.value)} />
 
           <label style={fl}>Đường<span style={req}>*</span></label>
@@ -206,7 +261,10 @@ export default function IntakePage() {
           <input style={inp} value={f.nguoi_than_ten} onChange={e => set('nguoi_than_ten', e.target.value)} />
 
           <label style={fl}>Quan hệ với bạn</label>
-          <input style={inp} value={f.nguoi_than_quan_he} onChange={e => set('nguoi_than_quan_he', e.target.value)} placeholder="Bố, mẹ, vợ/chồng..." />
+          <select style={inp} value={f.nguoi_than_quan_he} onChange={e => set('nguoi_than_quan_he', e.target.value)}>
+            <option value="">— Chọn —</option>
+            {QUAN_HE.map(q => <option key={q} value={q}>{q}</option>)}
+          </select>
 
           <label style={fl}>Số điện thoại</label>
           <input style={inp} value={f.nguoi_than_sdt} onChange={e => set('nguoi_than_sdt', e.target.value)} inputMode="tel" />

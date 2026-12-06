@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { getKham, khamCheckin, khamEnqueue, khamToTreat, khamCheckout } from '../../api/kham'
 import { getCustomerNotes, createCustomerNote, deleteCustomerNote } from '../../api/customerDetail'
+import IntakeQRCard from '../../components/customer/IntakeQRCard'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
 
@@ -238,6 +239,7 @@ export default function KhamDetailPage() {
   const [appt, setAppt]       = useState(null)
   const [loading, setLoading] = useState(true)
   const [err, setErr]         = useState(false)
+  const [showQR, setShowQR]   = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -302,7 +304,8 @@ export default function KhamDetailPage() {
             {(appt.service_names?.length > 0) && (
               <span style={{ fontSize: 12, color: '#64748b' }}>Dịch vụ: {appt.service_names.join(', ')}</span>
             )}
-            <div style={{ marginLeft: 'auto' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button onClick={() => setShowQR(true)} style={{ border: '1px solid #dde3ef', background: '#fff', borderRadius: 7, padding: '6px 11px', cursor: 'pointer', fontSize: 12, color: '#374151', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>▣ QR tự khai</button>
               <PushStatusBtn appt={appt} onPush={pushStatus} />
             </div>
           </div>
@@ -342,6 +345,8 @@ export default function KhamDetailPage() {
             <p style={{ fontSize: 13, margin: 0, color: '#94a3b8' }}>Thuộc Đợt E tiếp theo, sắp làm.</p>
           </div>
         )}
+
+        {showQR && <IntakeQRCard customerId={appt.customer} asModal onClose={() => setShowQR(false)} />}
       </div>
     </div>
   )
