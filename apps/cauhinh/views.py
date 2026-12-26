@@ -5,9 +5,10 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.models import Clinic
+from apps.accounts.models import ROLE_CHOICES, Clinic
 from apps.accounts.scoping import accessible_clinic_ids, get_active_clinic
 from apps.audit.services import diff, log, snapshot
+from apps.chat.events import EVENTS
 from apps.customers.models import CareRule
 from apps.duyet.registry import FLOWS
 from apps.duyet.services import is_approver
@@ -57,7 +58,8 @@ def bootstrap(request):
     clinic = get_active_clinic() or request.user.home_clinic_id
     return Response({
         'can_edit': can_edit_settings(request.user),
-        'perms': {k: v for k, v in role_perms(request.user.role).items() if v},
+        'perms': {k: v for k, v in role_perms(request.user.role_key).items() if v},
+        'role_name': request.user.get_role_display() if request.user.role_key != request.user.role else None,
         'approver': {code: is_approver(request.user, code) for code in FLOWS},
         'settings': {k: get_setting(k, clinic) for k in SETTINGS if not k.startswith('code.')},
         'catalogs': {k: [_item(i) for i in catalog_items(k)] for k in KINDS},
@@ -94,6 +96,17 @@ def codes_view(request):
         'clinics': [{'clinic': c.id, 'name': c.name, 'rule': get_setting(f'code.{kind}', c.id), 'next': preview_code(kind, c.id)}
                     for c in clinics if is_overridden(f'code.{kind}', c.id)],
     } for kind in TARGETS])
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, CanEditSettings])
+def events_view(request):
+    """Các việc có thông báo + mặc định; giá trị đang dùng nằm ở cài đặt notify.rules."""
+    return Response({
+        'events': [{'code': c, 'label': e.label, 'person': e.person, 'default': {'person': bool(e.person), 'roles': list(e.roles)}}
+                   for c, e in EVENTS.items()],
+        'roles': [{'code': r, 'label': l} for r, l in ROLE_CHOICES],
+    })
 
 
 # ---- danh mục ----

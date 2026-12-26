@@ -1,7 +1,8 @@
+import { useRoleLabel } from '../../store/configStore'
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { IconLock } from '@tabler/icons-react'
 import useAuthStore from '../../store/authStore'
-import { getUserRole, getRoleLabel, getRoleAccent } from '../../utils/rolesV2'
+import { getUserRole, getRoleAccent } from '../../utils/rolesV2'
 import { getLockPinStatus, setLockPin, verifyLockPin } from '../../api/auth'
 
 /**
@@ -81,6 +82,7 @@ function LockScreen({ onUnlock }) {
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
   const role = getUserRole(user)
+  const roleLabel = useRoleLabel()
   const accent = getRoleAccent(role)
   const name = user?.display_name || user?.email || ''
   const initial = (name[0] || 'U').toUpperCase()
@@ -149,7 +151,7 @@ function LockScreen({ onUnlock }) {
     mode === 'loading' ? 'Đang kiểm tra…'
     : mode === 'setup' ? 'Tạo mã khóa màn hình (PIN 4–6 số)'
     : mode === 'forgot' ? 'Quên mã — xác minh bằng mật khẩu tài khoản'
-    : `${getRoleLabel(role)} · Màn hình đang khóa`
+    : `${roleLabel} · Màn hình đang khóa`
 
   const btnLabel = busy ? '…' : mode === 'unlock' ? 'Mở khóa' : mode === 'setup' ? 'Lưu & vào làm việc' : 'Đặt lại & mở khóa'
 

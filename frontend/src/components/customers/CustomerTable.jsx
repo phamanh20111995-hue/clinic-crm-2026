@@ -6,8 +6,6 @@ import { getCustomers, updateCustomer, updateCustomerFrom } from '../../api/cust
 import { getServices, getAllUsers } from '../../api/letan'
 import { fmtPhone, fmtDate } from '../../utils/format'
 import { IconSearch, IconFilter, IconX } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
 import InlineDateTimeCell from '../common/InlineDateTimeCell'
 import InlineEditCell from '../common/InlineEditCell'
 import InlineTextCell from '../common/InlineTextCell'
@@ -49,25 +47,25 @@ const ALL_COLUMNS = [
   { key: 'customer_group', label: 'Nhóm KH' },
   { key: 'province', label: 'Tỉnh/thành' },
   { key: 'gender', label: 'Giới tính' },
-  { key: 'services_interest_names', label: 'Dịch vụ quan tâm', roles: ['TELE', 'LEAD_TELE', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'services_bought_names', label: 'Dịch vụ đã mua', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'data_type', label: 'Loại data', roles: ['TELE', 'LEAD_TELE', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
+  { key: 'services_interest_names', label: 'Dịch vụ quan tâm' },
+  { key: 'services_bought_names', label: 'Dịch vụ đã mua' },
+  { key: 'data_type', label: 'Loại data' },
   { key: 'status', label: 'Trạng thái' },
-  { key: 'care_status', label: 'Trạng thái CS', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'buoi_con_lai', label: 'Buổi còn lại', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'can_lien_he', label: 'Cần liên hệ', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'last_treat_date', label: 'Điều trị gần nhất', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'last_care_date', label: 'Chăm sóc gần nhất', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'next_course', label: 'Dịch vụ buổi tới', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'] },
+  { key: 'care_status', label: 'Trạng thái CS' },
+  { key: 'buoi_con_lai', label: 'Buổi còn lại' },
+  { key: 'can_lien_he', label: 'Cần liên hệ' },
+  { key: 'last_treat_date', label: 'Điều trị gần nhất' },
+  { key: 'last_care_date', label: 'Chăm sóc gần nhất' },
+  { key: 'next_course', label: 'Dịch vụ buổi tới' },
   { key: 'created_at', label: 'Ngày tạo' },
-  { key: 'appointment_date', label: 'Ngày hẹn', roles: ['TELE', 'LEAD_TELE', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'appointment_time', label: 'Giờ hẹn', roles: ['TELE', 'LEAD_TELE', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'tele_name', label: 'Tele phụ trách', roles: ['TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'sale_name', label: 'Sale phụ trách', roles: ['SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'cskh_name', label: 'CSKH phụ trách', roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'ads_name', label: 'Ads phụ trách', roles: ['MKT', 'LEAD_MKT', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'last_bs_name', label: 'BS gần nhất', roles: ['BS', 'KTV', 'LE_TAN', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
-  { key: 'last_ktv_name', label: 'KTV gần nhất', roles: ['BS', 'KTV', 'LE_TAN', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
+  { key: 'appointment_date', label: 'Ngày hẹn' },
+  { key: 'appointment_time', label: 'Giờ hẹn' },
+  { key: 'tele_name', label: 'Tele phụ trách' },
+  { key: 'sale_name', label: 'Sale phụ trách' },
+  { key: 'cskh_name', label: 'CSKH phụ trách' },
+  { key: 'ads_name', label: 'Ads phụ trách' },
+  { key: 'last_bs_name', label: 'BS gần nhất' },
+  { key: 'last_ktv_name', label: 'KTV gần nhất' },
   { key: 'hd_status',   label: 'Tình trạng HĐ',      roles: ['SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'KE_TOAN', 'TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'] },
   { key: 'round1_value', label: 'Giá trị HĐ vòng 1', perm: 'customers.view_round1' },
   { key: 'round1_paid',  label: 'Đã thu V1',          perm: 'customers.view_round1' },
@@ -76,7 +74,7 @@ const ALL_COLUMNS = [
   { key: 'total_paid',   label: 'Tổng đã thu',        perm: 'customers.view_money' },
   { key: 'total_debt',   label: 'Tổng còn nợ',        perm: 'customers.view_debt' },
   { key: 'upsale_value', label: 'Doanh thu upsale',   perm: 'customers.view_money' },
-  { key: 'created_by_name', label: 'Người tạo', roles: ['QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
+  { key: 'created_by_name', label: 'Người tạo' },
 ]
 
 function fmtLocalDate(d) {
@@ -139,8 +137,6 @@ const selectStyle = { padding: '7px 10px', border: '1px solid #dde3ef', borderRa
 
 export default function CustomerTable({ baseParams = {}, columnKeys, onCountChange, onAdd, addLabel = 'Thêm', reloadKey, hideMoneyColumns = false, fromContext }) {
   const navigate = useNavigate()
-  const _authUser = useAuthStore(s => s.user)
-  const role = getUserRole(_authUser) || ''
   const [customers, setCustomers] = useState([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
@@ -190,7 +186,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const MONEY_KEYS = ['round1_value', 'round1_paid', 'round1_debt', 'total_value', 'total_paid', 'total_debt', 'upsale_value']
   const visibleCols = ALL_COLUMNS
     .filter(c => !columnKeys || columnKeys.includes(c.key))
-    .filter(c => (!c.roles || c.roles.includes(role)) && (!c.perm || can(c.perm)))
+    .filter(c => c.key === 'full_name' || can(c.perm ?? `col.${c.key}`))   // cột nào vai nào thấy: Cài đặt > Phân quyền
     .filter(c => !hideMoneyColumns || !MONEY_KEYS.includes(c.key))
     .filter(c => !(fromContext === 'truc' && c.key === 'hd_status'))
     .filter(c => fromContext === 'cskh' || !['services_bought_names','care_status','buoi_con_lai','can_lien_he','last_treat_date','last_care_date','next_course'].includes(c.key))

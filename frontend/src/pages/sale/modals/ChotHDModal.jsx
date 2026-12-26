@@ -1,4 +1,4 @@
-import { useCatalog, catalogOptions } from '../../../store/configStore'
+import { useCatalog, useSetting, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconSend } from '@tabler/icons-react'
 import { getServices, createContract, updateContract, submitContract, getMyCustomers } from '../../../api/sale'
@@ -20,6 +20,8 @@ const HTTT_CFG = {
   the: { color: '#0891b2', bg: '#ecfeff', label: 'Thẻ / QR (VNPAY)' },
   tg: { color: '#7c3aed', bg: '#f5f3ff', label: 'Trả góp' },
 }
+const ALL_METHODS = ['cash', 'transfer', 'card', 'installment']
+const HTTT_NEEDS = { ck: ['transfer'], tm: ['cash'], kh: ['cash', 'transfer'], the: ['card'], tg: ['installment'] }
 const HTTT_SHORT = { ck: 'CK', tm: 'TM', kh: 'CK+TM', the: 'Thẻ', tg: 'Trả góp' }
 
 function fmtMoney(n) {
@@ -43,18 +45,23 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
   const [allUsers,   setAllUsers]   = useState([])
   const [customers,  setCustomers]  = useState([])
   const partners = useCatalog('instal_partner')
-  const [httt,       setHttt]       = useState(() => {
+  const methods = useSetting('pay.methods', ALL_METHODS)
+  const bank = useSetting('pay.bank')
+  const [picked,     setHttt]       = useState(() => {
     if (initialData?.payment_method === 'cash') return 'tm'
     if (initialData?.payment_method === 'combined') return 'kh'
     if (initialData?.payment_method === 'card') return 'the'
     if (initialData?.payment_method === 'installment') return 'tg'
     return 'ck'
   })
+  const usable = k => HTTT_NEEDS[k].every(m => methods.includes(m))
+  const httt = isEdit || usable(picked) ? picked : Object.keys(HTTT_CFG).find(usable) ?? picked
   const [ttCK,       setTtCK]       = useState('chua')
   const [maGD,       setMaGD]       = useState('')
   const [saving,     setSaving]     = useState(false)
   const [mode,       setMode]       = useState(defaultMode === 'coc' ? 'coc' : 'hd')   // 'hd' = hóa đơn | 'coc' = đặt cọc
   const [coc,        setCoc]        = useState({ amount: '', method: 'cash', so_phieu: '', cash: '', transfer: '' })
+  useEffect(() => { if (!methods.includes('cash')) setCoc(c => ({ ...c, method: 'transfer' })) }, [methods])
   const lblStyle = { fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }
   const inpStyle = { width: '100%', border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 10px', fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit' }
   const [form, setForm] = useState({
@@ -327,7 +334,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
               <div>
                 <label style={lblStyle}>Hình thức nhận cọc</label>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {[['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản'], ['combined', 'TM + CK']].map(([v, t]) => (
+                  {[['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản'], ['combined', 'TM + CK']].filter(([v]) => (v === 'combined' ? ['cash', 'transfer'] : [v]).every(m => methods.includes(m))).map(([v, t]) => (
                     <button key={v} onClick={() => setCoc(c => ({ ...c, method: v }))}
                       style={{ flex: 1, padding: '7px 0', borderRadius: 7, border: `1px solid ${coc.method === v ? '#0891b2' : '#dde3ef'}`, background: coc.method === v ? '#ecfeff' : '#fff', color: coc.method === v ? '#0891b2' : '#64748b', fontWeight: coc.method === v ? 700 : 500, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>{t}</button>
                   ))}
@@ -526,7 +533,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
           <div>
             <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Hình thức thanh toán</label>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              {Object.entries(HTTT_CFG).map(([k, c]) => (
+              {Object.entries(HTTT_CFG).filter(([k]) => k === httt || usable(k)).map(([k, c]) => (
                 <button key={k} onClick={() => setHttt(k)}
                   style={{ flex: 1, padding: '7px 4px', borderRadius: 7, border: `2px solid ${httt === k ? c.color : '#dde3ef'}`, background: httt === k ? c.bg : '#fff', color: httt === k ? c.color : '#6b7280', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
                   {HTTT_SHORT[k]}
@@ -537,7 +544,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
             {/* CK fields */}
             {httt === 'ck' && (
               <div style={{ padding: 10, background: cfg.bg, borderRadius: 8, border: `1px solid ${cfg.color}30` }}>
-                <p style={{ fontSize: 12, color: cfg.color, fontWeight: 600, margin: '0 0 8px' }}>🏦 TK: Phòng khám — VCB 012345678</p>
+                <p style={{ fontSize: 12, color: cfg.color, fontWeight: 600, margin: '0 0 8px' }}>{bank?.number ? `${bank.bank}: ${bank.number}, ${bank.owner}` : 'Chưa cài tài khoản nhận (Cài đặt, Hình thức thanh toán)'}</p>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[{ v: 'chua', l: 'Chưa nhận', style: { background: '#fef9c3', color: '#92400e', border: '1.5px solid #fde68a' } },
                     { v: 'roi',  l: 'Đã nhận ✓',  style: { background: '#dcfce7', color: '#15803d', border: '1.5px solid #a7f3d0' } }]

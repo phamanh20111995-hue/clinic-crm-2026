@@ -16,7 +16,7 @@ from .serializers import (
     DayNoteSerializer,
 )
 from apps.quyen.services import appointment_q, can, customer_q, scope
-from apps.chat.notifications import send_notification, send_notification_to_roles
+from apps.chat.notifications import notify_event
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
 from apps.cauhinh.services import check_catalog_code, codes_with, get_setting
 
@@ -292,9 +292,8 @@ def checkin_view(request, pk):
         appt.customer.status = 'dat_lich'
         appt.customer.save(update_fields=['status', 'updated_at'])
 
-    send_notification_to_roles(
-        ['QUAN_LY', 'CHU_DN', 'LEAD_CSKH'],
-        'kh_checkin',
+    notify_event(
+        'checkin',
         f'KH {appt.customer.full_name} vừa check-in',
         body=f'Lịch hẹn #{appt.id} — {appt.scheduled_at:%H:%M %d/%m/%Y}',
         data={'appointment_id': appt.id, 'customer_id': appt.customer_id},
@@ -411,18 +410,10 @@ def assign_room(request, pk):
 
     notif_data = {'appointment_id': appt.id, 'customer_id': appt.customer_id}
     notif_title = f'Bạn được phân khám KH {appt.customer.full_name}'
-    try:
-        if appt.doctor:
-            send_notification(appt.doctor, 'room_assigned', notif_title, data=notif_data)
-        if appt.ktv:
-            send_notification(appt.ktv, 'room_assigned', notif_title, data=notif_data)
-        if appt.sale:
-            send_notification(appt.sale, 'room_assigned', notif_title, data=notif_data)
-            send_notification_to_roles(['LEAD_SALE'], 'room_assigned', notif_title, data=notif_data)
-        if appt.doctor or appt.ktv:
-            send_notification_to_roles(['QUAN_LY', 'CHU_DN'], 'room_assigned', notif_title, data=notif_data)
-    except Exception:
-        pass
+    people = [u for u in (appt.doctor, appt.bs_dieu_tri, appt.ktv, appt.sale) if u]
+    if people:
+        notify_event('room_assigned', notif_title, data=notif_data, people=people,
+                     role_title=f'KH {appt.customer.full_name} vừa được phân cho {", ".join(dict.fromkeys(u.display_name for u in people))}')
 
     return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
@@ -534,16 +525,8 @@ def walkin_create(request):
             appt.services.set(svc_ids)
 
     # 4. Bao Sale chu + CSKH dang cham + Quan ly (KH cua ban vua den)
-    try:
-        title = f'KH {customer.full_name} vừa đến (walk-in)'
-        ndata = {'appointment_id': appt.id, 'customer_id': customer.id}
-        if customer.sale:
-            send_notification(customer.sale, 'walkin_arrived', title, data=ndata)
-        if customer.cskh:
-            send_notification(customer.cskh, 'walkin_arrived', title, data=ndata)
-        send_notification_to_roles(['QUAN_LY', 'CHU_DN', 'LEAD_CSKH'], 'walkin_arrived', title, data=ndata)
-    except Exception:
-        pass
+    notify_event('walkin', f'KH {customer.full_name} vừa đến (walk-in)', people=[customer.sale, customer.cskh],
+                 data={'appointment_id': appt.id, 'customer_id': customer.id})
 
     return Response({
         'customer_created': created_customer,

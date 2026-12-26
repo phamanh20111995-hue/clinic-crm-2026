@@ -52,7 +52,7 @@ function HomeOf({ role }) {
   const ready = useConfigStore(s => s.perms || s.failed)
   if (!ready) return null
   const home = getHomeRoute(role)
-  return <Navigate to={getNavItems(can).some(i => i.path === home) ? home : '/kpi'} replace />
+  return <Navigate to={getNavItems(can).some(i => i.path === home) ? home : can('reports.read') ? '/kpi' : '/me'} replace />
 }
 
 // Shortcut: shell page bọc PrivateRoute
@@ -89,7 +89,7 @@ export default function App() {
         <Route path="/ketoan"       element={<PrivateRoute perm="screen.ketoan"><KetoanPage /></PrivateRoute>} />
         <Route path="/marketing"    element={<PrivateRoute perm="screen.marketing"><MarketingPage /></PrivateRoute>} />
         <Route path="/cskh"         element={<PrivateRoute perm="screen.cskh"><CskhPage /></PrivateRoute>} />
-        <Route path="/kpi"          element={<PrivateRoute><KpiPage /></PrivateRoute>} />
+        <Route path="/kpi"          element={<PrivateRoute perm="reports.read"><KpiPage /></PrivateRoute>} />
         <Route path="/customers"    element={<PrivateRoute perm="screen.customers"><CustomersPage /></PrivateRoute>} />
         <Route path="/customers/:id"element={<PrivateRoute><CustomerDetailPage /></PrivateRoute>} />
         <Route path="/kham/:id"     element={<PrivateRoute><KhamDetailPage /></PrivateRoute>} />

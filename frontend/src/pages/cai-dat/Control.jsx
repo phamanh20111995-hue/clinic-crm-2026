@@ -2,14 +2,15 @@ import { Switch } from './ui'
 
 export const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-/** Một ô cài đặt. kind: bỏ trống = công tắc, mảng [giá trị, nhãn] = ô chọn, {min, max, unit} = ô số, 'weekdays' = chọn thứ, 'hours' = [giờ mở, giờ đóng]. */
+/** Một ô cài đặt. kind: bỏ trống = công tắc, mảng [giá trị, nhãn] = ô chọn, {min, max, unit} = ô số, {many: [[giá trị, nhãn]]} = chọn nhiều, 'weekdays' = chọn thứ, 'hours' = [giờ mở, giờ đóng]. */
 export default function Control({ kind, label, value, disabled, onChange }) {
   if (!kind) return <Switch label={label} checked={value} disabled={disabled} onChange={onChange} />
   if (Array.isArray(kind)) return <select className="cd-in" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value)}>{kind.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-  if (kind === 'weekdays') return (
-    <div className="cd-days" role="group" aria-label={label}>{DAYS.map((d, i) => {
-      const on = value.includes(i)
-      return <button key={d} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={disabled} onClick={() => onChange(on ? value.filter(x => x !== i) : [...value, i].sort())}>{d}</button>
+  const many = kind === 'weekdays' ? DAYS.map((d, i) => [i, d]) : kind.many
+  if (many) return (
+    <div className="cd-days" role="group" aria-label={label}>{many.map(([v, l]) => {
+      const on = value.includes(v)
+      return <button key={v} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={disabled} onClick={() => onChange(many.map(m => m[0]).filter(x => (x === v ? !on : value.includes(x))))}>{l}</button>
     })}</div>
   )
   if (kind === 'hours') {

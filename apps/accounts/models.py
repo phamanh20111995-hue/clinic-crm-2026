@@ -8,7 +8,7 @@ ROLE_CHOICES = [
     ('SALE','Sale'),('TELE','Tele'),('CSKH','CSKH'),('LE_TAN','Lễ tân'),('KE_TOAN','Kế toán'),
     ('MKT','Marketing'),('LEAD_MKT','Lead Marketing'),
     ('TRUC_PAGE','Trực page'),('LEAD_TRUC_PAGE','Lead Trực page'),
-    ('BS','Bác sĩ'),('KTV','Kỹ thuật viên'),
+    ('BS','Bác sĩ'),('KTV','Kỹ thuật viên'),('KHAC','Nhân viên khác'),
 ]
 FULL_ACCESS_ROLES = frozenset(['QUAN_LY','CHU_DN','LEAD_SALE','LEAD_TELE','KE_TOAN','LE_TAN','LEAD_CSKH','CSKH'])
 MANAGEMENT_ROLES = frozenset(['QUAN_LY','CHU_DN'])
@@ -17,6 +17,7 @@ LEAD_ROLES = frozenset(['LEAD_SALE','LEAD_TELE','LEAD_CSKH','QUAN_LY','CHU_DN'])
 class User(AbstractUser):
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+    custom_role = models.CharField(max_length=20, blank=True, default='', help_text='Ma vai tu tao (quyen.CustomRole). Co thi dung ten va bo quyen cua vai do, con lai theo role')
     phone = models.CharField(max_length=15, blank=True)
     avatar = models.ImageField(upload_to='avatars/', blank=True)
     # Ho so ca nhan nhan vien tu cap nhat
@@ -39,6 +40,17 @@ class User(AbstractUser):
         verbose_name='Người dùng'; verbose_name_plural='Người dùng'; ordering=['-created_at']
     def __str__(self):
         return f'{self.get_full_name() or self.email} [{self.get_role_display()}]'
+    @property
+    def role_key(self):
+        """Mã vai dùng để tra quyền: vai tự tạo nếu có, không thì role."""
+        from apps.quyen.services import custom_roles
+        return self.custom_role if self.custom_role and self.custom_role in custom_roles() else self.role
+
+    def get_role_display(self):
+        from apps.quyen.services import custom_roles
+        custom = custom_roles().get(self.custom_role) if self.custom_role else None
+        return custom.name if custom else dict(ROLE_CHOICES).get(self.role, self.role)
+
     @property
     def display_name(self): return self.get_full_name() or self.email
     @property

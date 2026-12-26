@@ -1,10 +1,9 @@
+import { useRoleLabel } from '../../store/configStore'
 import { useState, useRef, useEffect } from 'react'
 import toast from 'react-hot-toast'
 import {
   IconHelpCircle, IconBook2, IconKeyboard, IconSparkles, IconBug, IconX,
 } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
-import { getUserRole, getRoleLabel } from '../../utils/rolesV2'
 import { createIssue } from '../../api/support'
 
 /* ───────────────────────── Dữ liệu tĩnh ───────────────────────── */
@@ -270,8 +269,7 @@ const SEVERITIES = [
 ]
 
 function IssueReportModal({ onClose }) {
-  const user = useAuthStore((s) => s.user)
-  const role = getUserRole(user)
+  const roleLabel = useRoleLabel()
   const [type, setType] = useState('bug')
   const [severity, setSeverity] = useState('medium')
   const [desc, setDesc] = useState('')
@@ -335,7 +333,7 @@ function IssueReportModal({ onClose }) {
             <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 6 }}>Tự đính kèm (an toàn)</div>
             <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.7 }}>
               Màn hình: <b>{ctx.route}</b> · Phiên bản: <b>{ctx.app_version}</b><br />
-              {ctx.browser} · {ctx.os} · {ctx.screen} · {getRoleLabel(role)}
+              {ctx.browser} · {ctx.os} · {ctx.screen} · {roleLabel}
             </div>
             <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 6 }}>
               Không gửi kèm mật khẩu, cookie hay dữ liệu khách hàng.

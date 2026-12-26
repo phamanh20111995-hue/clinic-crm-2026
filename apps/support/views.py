@@ -3,7 +3,7 @@ from django.db.models import Q
 from rest_framework import generics, permissions
 
 from apps.chat.notifications import send_notification
-from apps.quyen.services import can, roles_with
+from apps.quyen.services import can, users_with_q
 from .models import IssueReport
 from .serializers import IssueReportSerializer
 
@@ -28,7 +28,7 @@ class CanHandleIssues(permissions.BasePermission):
 
 def _issue_recipients(exclude_user_id=None):
     qs = User.objects.filter(is_active=True).filter(
-        Q(role__in=roles_with('support.manage')) | Q(is_tech_support=True)
+        users_with_q('support.manage') | Q(is_tech_support=True)
     )
     if exclude_user_id:
         qs = qs.exclude(id=exclude_user_id)

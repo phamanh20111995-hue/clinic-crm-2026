@@ -10,7 +10,7 @@ from django.db.models import Q
 from .registry import OWNER, PERMS, default_perms
 
 _TTL = 5
-_cache = {'at': None, 'roles': {}}
+_cache = {'at': None, 'roles': {}, 'custom': {}}
 
 # Bộ phận -> ô người phụ trách trên hồ sơ khách
 DEPARTMENTS = {
@@ -29,17 +29,32 @@ def department(role):
 
 
 def clear_cache():
-    _cache.update(at=None, roles={})
+    _cache.update(at=None, roles={}, custom={})
+
+
+def _load():
+    if _cache['at'] is None or time.monotonic() - _cache['at'] > _TTL:
+        from .models import CustomRole, RolePermission
+        _cache.update(at=time.monotonic(), roles={r.role: r.perms for r in RolePermission.objects.all()},
+                      custom={r.code: r for r in CustomRole.objects.all()})
+    return _cache
+
+
+def custom_roles():
+    """{mã: CustomRole}"""
+    return _load()['custom']
+
+
+def base_role(role):
+    custom = custom_roles().get(role)
+    return custom.base if custom else role
 
 
 def role_perms(role):
     if role == OWNER:
         return {code: 'all' if p.scoped else True for code, p in PERMS.items()}
-    if _cache['at'] is None or time.monotonic() - _cache['at'] > _TTL:
-        from .models import RolePermission
-        _cache.update(at=time.monotonic(), roles={r.role: r.perms for r in RolePermission.objects.all()})
-    saved = _cache['roles'].get(role) or {}
-    return {code: saved.get(code, v) for code, v in default_perms(role).items()}
+    saved = _load()['roles'].get(role) or {}
+    return {code: saved.get(code, v) for code, v in default_perms(base_role(role)).items()}
 
 
 def scope(user, code):
@@ -47,17 +62,19 @@ def scope(user, code):
         return None
     if user.role == OWNER:
         return 'all' if PERMS[code].scoped else True
-    return role_perms(user.role)[code] or None
+    return role_perms(user.role_key)[code] or None
 
 
 def can(user, code):
     return scope(user, code) is not None
 
 
-def roles_with(code):
-    """Các vai đang có quyền này (để gửi thông báo đúng người)."""
+def users_with_q(code):
+    """Điều kiện lọc nhân sự đang có quyền này (để gửi thông báo đúng người)."""
     from apps.accounts.models import ROLE_CHOICES
-    return [r for r, _ in ROLE_CHOICES if role_perms(r)[code]]
+    custom = custom_roles()
+    return (Q(role__in=[r for r, _ in ROLE_CHOICES if role_perms(r)[code]]) & ~Q(custom_role__in=list(custom))
+            | Q(custom_role__in=[c for c in custom if role_perms(c)[code]]))
 
 
 # ---- phạm vi trên dữ liệu khách ----

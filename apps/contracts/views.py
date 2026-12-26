@@ -15,7 +15,7 @@ from .payment_api import build_installment
 from apps.audit.services import log
 from .verify import initial_status
 from apps.quyen.services import can, contract_q, customer_q, scope
-from apps.chat.notifications import send_notification, send_notification_to_roles
+from apps.chat.notifications import notify_event
 from apps.accounts.scoping import scope_by_clinic
 from apps.inventory.models import Product, StockMovement
 
@@ -99,13 +99,8 @@ def submit_contract(request, pk):
     contract.customer.status = 'dat_lich'
     contract.customer.save(update_fields=['status', 'updated_at'])
 
-    send_notification_to_roles(
-        ['KE_TOAN'],
-        'hd_pending_kt',
-        f'HĐ {contract.contract_no} cần duyệt',
-        body=f'KH: {contract.customer.full_name} — {contract.final_amount:,.0f} VNĐ',
-        data={'contract_id': contract.id},
-    )
+    notify_event('contract_pending', f'HĐ {contract.contract_no} cần duyệt',
+                 body=f'KH: {contract.customer.full_name}', data={'contract_id': contract.id})
     return Response(ContractDetailSerializer(contract).data)
 
 
@@ -245,18 +240,10 @@ def approve_contract(request, pk):
             contract.items = items
             contract.save(update_fields=['items'])
 
-    send_notification(
-        contract.created_by,
-        'hd_approved',
-        f'HĐ {contract.contract_no} đã được duyệt',
-        body=f'KH: {contract.customer.full_name}',
-        data={'contract_id': contract.id},
-    )
-    send_notification_to_roles(
-        ['LEAD_CSKH'], 'hd_approved_cskh',
-        f'HĐ {contract.contract_no} đã duyệt — KH {contract.customer.full_name} sẵn sàng chăm sóc',
-        data={'contract_id': contract.id, 'customer_id': contract.customer.id},
-    )
+    notify_event('contract_approved', f'HĐ {contract.contract_no} đã được duyệt', people=[contract.created_by],
+                 body=f'KH: {contract.customer.full_name}', data={'contract_id': contract.id})
+    notify_event('contract_care', f'HĐ {contract.contract_no} đã duyệt — KH {contract.customer.full_name} sẵn sàng chăm sóc',
+                 data={'contract_id': contract.id, 'customer_id': contract.customer.id})
     return Response(ContractDetailSerializer(contract).data)
 
 
@@ -341,13 +328,8 @@ def reject_contract(request, pk):
     contract.notes = (contract.notes + f'\n[Từ chối: {reason}]').strip()
     contract.save()
 
-    send_notification(
-        contract.created_by,
-        'hd_rejected',
-        f'HĐ {contract.contract_no} bị từ chối',
-        body=reason,
-        data={'contract_id': contract.id},
-    )
+    notify_event('contract_rejected', f'HĐ {contract.contract_no} bị từ chối', people=[contract.created_by],
+                 body=reason, data={'contract_id': contract.id})
     return Response(ContractDetailSerializer(contract).data)
 
 

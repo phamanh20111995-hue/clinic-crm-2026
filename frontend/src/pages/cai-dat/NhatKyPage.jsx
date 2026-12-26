@@ -5,7 +5,7 @@ import { Head, Loading, LoadError } from './ui'
 const ACTION = {
   'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.delete': 'Xoá hợp đồng nháp', 'appointment.reopen': 'Mở lại lượt đã về',
   'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
-  'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
+  'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'role.create': 'Thêm vai', 'role.rename': 'Đổi tên vai', 'role.delete': 'Xoá vai', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
 }
 const FIELD = {
   total: 'Tổng', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',

@@ -1,3 +1,4 @@
+import { useSetting } from '../../../store/configStore'
 import { useState, useEffect, useRef } from 'react'
 import { IconX, IconCoin, IconSearch, IconUser } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
@@ -12,7 +13,9 @@ export default function CocModal({ onClose, onDone }) {
   const [results, setResults] = useState([])
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
-  const [method, setMethod] = useState('cash')
+  const methods = useSetting('pay.methods', ['cash', 'transfer'])
+  const [picked, setMethod] = useState('cash')
+  const method = methods.includes(picked) ? picked : 'transfer'
   const [reason, setReason] = useState('')
   const [date, setDate] = useState(todayStr())
   const [saving, setSaving] = useState(false)
@@ -103,7 +106,7 @@ export default function CocModal({ onClose, onDone }) {
           <div>
             <label style={lbl}>Hình thức nhận</label>
             <div style={{ display: 'flex', gap: 6 }}>
-              {[['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']].map(([v, t]) => (
+              {[['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']].filter(([v]) => methods.includes(v)).map(([v, t]) => (
                 <button key={v} onClick={() => setMethod(v)} style={{ flex: 1, padding: '8px 0', borderRadius: 7, border: `1px solid ${method === v ? '#0891b2' : '#dde3ef'}`, background: method === v ? '#f0f9ff' : '#fff', color: method === v ? '#0891b2' : '#64748b', fontWeight: method === v ? 700 : 500, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>{t}</button>
               ))}
             </div>

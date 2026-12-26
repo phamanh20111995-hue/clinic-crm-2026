@@ -1,4 +1,4 @@
-import { useCatalog, catalogOptions } from '../../../store/configStore'
+import { useCatalog, useSetting, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconCheck } from '@tabler/icons-react'
 import { createPayment } from '../../../api/payments'
@@ -19,6 +19,7 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
   // Chi tiết trả góp
   const [provider, setProvider] = useState('')
   const partners = useCatalog('instal_partner')
+  const methods = useSetting('pay.methods', ['cash', 'transfer', 'installment'])
   const providerType = partners.find(p => p.name === provider)?.data.type ?? 'vay_tieu_dung'
   const [conversionFee, setConversionFee] = useState('')
   const [feeBearer, setFeeBearer] = useState('khach')
@@ -91,18 +92,18 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              {label('Tiền mặt (đ)')}
-              <input type="number" value={cash} onChange={e => setCash(e.target.value)} placeholder="0" style={inputStyle} />
+              {label(methods.includes('cash') ? 'Tiền mặt (đ)' : 'Tiền mặt (đang tắt)')}
+              <input type="number" disabled={!methods.includes('cash')} value={cash} onChange={e => setCash(e.target.value)} placeholder="0" style={inputStyle} />
             </div>
             <div>
-              {label('Chuyển khoản (đ)')}
-              <input type="number" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="0" style={inputStyle} />
+              {label(methods.includes('transfer') ? 'Chuyển khoản (đ)' : 'Chuyển khoản (đang tắt)')}
+              <input type="number" disabled={!methods.includes('transfer')} value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="0" style={inputStyle} />
             </div>
           </div>
 
           <div>
-            {label('Trả góp qua đơn vị tài chính (đ)')}
-            <input type="number" value={installment} onChange={e => setInstallment(e.target.value)} placeholder="0" style={inputStyle} />
+            {label(methods.includes('installment') ? 'Trả góp qua đơn vị tài chính (đ)' : 'Trả góp (đang tắt)')}
+            <input type="number" disabled={!methods.includes('installment')} value={installment} onChange={e => setInstallment(e.target.value)} placeholder="0" style={inputStyle} />
           </div>
 
           {hasInst && (

@@ -66,11 +66,10 @@ def _log(alloc, event, reason=''):
     _after_commit(send)
 
 
-def _notify_mgrs(title, body, data=None):
-    """Chuông nổi bật cho Quản lý + Kế toán (việc cần chú ý)."""
+def _notify_changed(alloc, body, role_body, data):
     def send():
-        from apps.chat.notifications import send_notification_to_roles
-        send_notification_to_roles(['QUAN_LY', 'CHU_DN', 'KE_TOAN'], 'general', title, body=body, data=data or {})
+        from apps.chat.notifications import notify_event
+        notify_event('tua_changed', 'Tua đã hủy', body=body, data=data, people=[alloc.user], role_title='Tua bị thu hồi', role_body=role_body)
     _after_commit(send)
 
 
@@ -111,12 +110,9 @@ def sync_tua_allocations(appt, actor=None):
                 cancelled += 1
                 _recall_msg(a)
                 _log(a, 'thu_hoi')
-                _notify_mgrs('Tua bị thu hồi',
-                             f'Phần tua {role_label} buổi "{khach}" đã được điều chỉnh/chia lại.',
-                             {'appointment': appt.id, 'tua_id': a.id})
-                _notify(a.user, 'Tua đã hủy',
-                        f'Phần tua {role_label} buổi "{khach}" đã được điều chỉnh/hủy.',
-                        {'appointment': appt.id})
+                _notify_changed(a, f'Phần tua {role_label} buổi "{khach}" đã được điều chỉnh/hủy.',
+                                f'Phần tua {role_label} buổi "{khach}" đã được điều chỉnh/chia lại.',
+                                {'appointment': appt.id, 'tua_id': a.id})
             # Dong cho nguoi hien tai
             amt = 0 if role == 'SALE' and not get_setting('comm.sale_tua', appt.clinic_id) else default_amount
             alloc = qs.filter(user_id=uid).first()
@@ -149,11 +145,8 @@ def sync_tua_allocations(appt, actor=None):
                 cancelled += 1
                 _recall_msg(a)
                 _log(a, 'thu_hoi')
-                _notify_mgrs('Tua bị thu hồi',
-                             f'Phần tua {role_label} buổi "{khach}" của {(a.user.get_full_name() or a.user.email) if a.user_id else "—"} đã bị gỡ.',
-                             {'appointment': appt.id, 'tua_id': a.id})
-                _notify(a.user, 'Tua đã hủy',
-                        f'Phần tua {role_label} buổi "{khach}" đã bị gỡ.',
-                        {'appointment': appt.id})
+                _notify_changed(a, f'Phần tua {role_label} buổi "{khach}" đã bị gỡ.',
+                                f'Phần tua {role_label} buổi "{khach}" của {a.user.display_name if a.user_id else "—"} đã bị gỡ.',
+                                {'appointment': appt.id, 'tua_id': a.id})
 
     return {'created': created, 'cancelled': cancelled}

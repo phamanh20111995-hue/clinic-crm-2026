@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
-from apps.cauhinh.services import catalog_items
+from apps.cauhinh.services import catalog_items, check_methods
 from apps.quyen.services import can, contract_q, scope
 from .verify import SELF_VERIFY, can_verify, initial_status
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
@@ -175,6 +175,8 @@ def contract_payments(request, pk):
     total = cash + transfer + card + inst_amount
     if total <= 0:
         return Response({'detail': 'Tong tien thu phai lon hon 0.'}, status=400)
+
+    check_methods(contract.clinic_id, {'cash': cash, 'transfer': transfer, 'card': card, 'installment': inst_amount})
 
     received_at = data.get('received_at') or timezone.localdate().isoformat()
     try:

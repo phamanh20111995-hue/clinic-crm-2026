@@ -369,3 +369,65 @@ class DanhMucDot5Tests(APITestCase):
         self.assertEqual((get_setting('appt.hours', self.sg.id), get_setting('appt.hours', self.hn.id)), ([8, 21], [7, 20]))
         for bad in ([20, 7], [7], [7, 25], ['7', 20]):
             self.assertEqual(self.api5().patch(url, {'values': {'appt.hours': bad}}, format='json').status_code, 400)
+
+
+class ThongBaoThanhToanTests(APITestCase):
+    setUp, tearDown = CauHinhTests.setUp, CauHinhTests.tearDown
+    api5 = DanhMucDot5Tests.api5
+
+    def rules(self, who='CHU_DN', **rules):
+        return self.api5(who).patch('/api/cauhinh/settings/', {'values': {'notify.rules': rules}}, format='json')
+
+    def got(self, type_):
+        from apps.chat.models import Notification
+        return sorted(Notification.objects.filter(notif_type=type_).values_list('recipient__username', flat=True))
+
+    def test_defaults_then_changed(self):
+        from apps.chat.notifications import notify_event
+        fire = lambda: notify_event('walkin', 'x', people=[self.u['SALE'], None, self.u['SALE']])
+        fire()
+        self.assertEqual(self.got('walkin_arrived'), ['CHU_DN', 'QUAN_LY', 'SALE'])
+        self.assertEqual(self.rules(walkin={'person': False, 'roles': ['LE_TAN', 'SALE']}).status_code, 200)
+        fire()
+        self.assertEqual(self.got('walkin_arrived'), ['CHU_DN', 'LE_TAN', 'QUAN_LY', 'SALE', 'SALE'])
+        self.rules(walkin={'person': False, 'roles': []})
+        fire()
+        self.assertEqual(len(self.got('walkin_arrived')), 5)
+
+    def test_bad_rules(self):
+        self.assertEqual(self.rules(la={'person': True, 'roles': []}).status_code, 400)
+        self.assertEqual(self.rules(walkin={'person': True, 'roles': ['X']}).status_code, 400)
+        self.assertEqual(self.rules('SALE', walkin={'person': True, 'roles': []}).status_code, 403)
+
+    def test_contract_notice_has_no_money(self):
+        from apps.chat.models import Notification
+        c = Contract.objects.create(contract_no='N1', customer=self.customer, total_amount=5000000, final_amount=5000000, payment_method='cash',
+                                    approval_status='draft', created_by=self.u['SALE'])
+        r = self.api5('SALE').post(f'/api/contracts/{c.id}/submit/', {}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        n = Notification.objects.get(notif_type='hd_pending_kt')
+        self.assertEqual(n.recipient, self.u['KE_TOAN'])
+        self.assertNotIn('5,000', n.body)
+
+    def test_methods(self):
+        url = '/api/cauhinh/settings/'
+        c = Contract.objects.create(contract_no='M1', customer=self.customer, total_amount=1000, final_amount=1000, payment_method='cash',
+                                    approval_status='approved', created_by=self.u['SALE'], clinic=self.hn)
+        pay = lambda **kw: self.api5('KE_TOAN').post(f'/api/contracts/{c.id}/payments/', kw, format='json').status_code
+        self.assertEqual(self.api5().patch(url, {'values': {'pay.methods': []}}, format='json').status_code, 400)
+        self.assertEqual(self.api5().patch(url, {'values': {'pay.methods': ['transfer']}, 'clinic': self.hn.id}, format='json').status_code, 200)
+        self.assertEqual(pay(cash_amount=100), 400)
+        self.assertEqual(pay(transfer_amount=100), 201)
+        body = {'customer': self.customer.id, 'items': [{'service_id': self.service.id, 'sessions': 1}], 'total_amount': 100, 'final_amount': 100}
+        self.assertEqual(self.api5('SALE').post('/api/contracts/', {**body, 'payment_method': 'cash'}, format='json').status_code, 400)
+        self.assertEqual(self.api5('SALE').post('/api/contracts/', {**body, 'payment_method': 'transfer'}, format='json').status_code, 201)
+        dep = {'customer': self.customer.id, 'amount': 50, 'method': 'cash'}
+        self.assertEqual(self.api5('SALE').post('/api/contracts/deposits/', dep, format='json').status_code, 400)
+        self.assertEqual(self.api5('SALE').post('/api/contracts/deposits/', {**dep, 'method': 'transfer'}, format='json').status_code, 201)
+
+    def test_bank(self):
+        save = lambda **v: self.api5().patch('/api/cauhinh/settings/', {'values': {'pay.bank': v}}, format='json').status_code
+        self.assertEqual(save(bank='VCB'), 400)
+        self.assertEqual(save(bank='VCB', number='01<b>', owner='A'), 400)
+        self.assertEqual(save(bank='VCB', number='0123 456', owner='Cong ty A'), 200)
+        self.assertEqual(save(), 200)

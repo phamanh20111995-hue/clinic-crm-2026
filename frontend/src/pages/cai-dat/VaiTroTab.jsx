@@ -2,16 +2,16 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
 import {
   IconSearch, IconLock, IconChevronRight, IconCalendarEvent, IconUsers, IconUserCheck, IconPhone, IconFileText, IconCash,
-  IconBuildingBank, IconCoin, IconNotes, IconPackage, IconChartBar, IconShieldLock, IconLayoutDashboard,
+  IconBuildingBank, IconCoin, IconColumns3, IconNotes, IconPackage, IconPencil, IconPlus, IconTrash, IconChartBar, IconShieldLock, IconLayoutDashboard,
 } from '@tabler/icons-react'
-import { getRolePerms, saveRolePerms, resetRolePerms } from '../../api/cauhinh'
+import { createRole, deleteRole, getRolePerms, renameRole, resetRolePerms, saveRolePerms } from '../../api/cauhinh'
 import useConfigStore from '../../store/configStore'
-import { Dialog, Loading, LoadError, Switch, showErr } from './ui'
+import { Dialog, Field, Loading, LoadError, Switch, showErr } from './ui'
 import SaveBar from './SaveBar'
 
 const ICONS = {
   screen: IconLayoutDashboard, appointments: IconCalendarEvent, customers: IconUsers, assign: IconUserCheck, leads: IconPhone, contracts: IconFileText,
-  payments: IconCash, cashbook: IconBuildingBank, hr: IconCoin, clinical: IconNotes, inventory: IconPackage, reports: IconChartBar, admin: IconShieldLock,
+  columns: IconColumns3, payments: IconCash, cashbook: IconBuildingBank, hr: IconCoin, clinical: IconNotes, inventory: IconPackage, reports: IconChartBar, admin: IconShieldLock,
 }
 const SCOPES = [['mine', 'Của mình'], ['team', 'Nhóm mình'], ['all', 'Tất cả']]
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
@@ -26,11 +26,11 @@ export default function VaiTroTab({ onDirty }) {
   const [q, setQ] = useState('')
   const [show, setShow] = useState('all')
   const [busy, setBusy] = useState(false)
-  const [ask, setAsk] = useState(null)          // { role } khi đổi vai mà còn thay đổi, { reset } khi về mặc định
+  const [ask, setAsk] = useState(null)          // { role } khi đổi vai mà còn thay đổi, { reset } khi về mặc định, { create | rename | remove } với vai tự tạo
 
   const load = useCallback(() => {
     setFailed(false)
-    getRolePerms().then(r => { setData(r.data); setRole(cur => cur ?? r.data.roles.find(x => !x.locked).role) }).catch(() => setFailed(true))
+    getRolePerms().then(r => { setData(r.data); setRole(cur => (r.data.roles.some(x => x.role === cur) ? cur : r.data.roles.find(x => !x.locked).role)) }).catch(() => setFailed(true))
   }, [])
   useEffect(load, [load])
 
@@ -63,6 +63,12 @@ export default function VaiTroTab({ onDirty }) {
   }
   const save = () => apply(() => saveRolePerms(role, Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== row.perms[k]))), 'Đã lưu phân quyền')
 
+  const change = async (run, msg, next) => {
+    setBusy(true)
+    try { const r = await run(); setAsk(null); setDraft({}); toast.success(msg); if (next) setRole(next(r)); load() } catch (e) { showErr(e) } finally { setBusy(false) }
+  }
+  const baseLabel = (code) => data.bases.find(b => b.value === code)?.label
+
   const words = plain(q.trim()).split(/\s+/).filter(Boolean)
   const match = (g) => (p) => words.every(w => plain(`${p.label} ${p.code} ${g.label}`).includes(w))
     && (show === 'all' || (show === 'on') === !!value(p.code))
@@ -86,10 +92,11 @@ export default function VaiTroTab({ onDirty }) {
     <>
       <div className="cd-pq">
         <nav className="cd-pr" aria-label="Vai trò">
-          <h2>Vai trò hệ thống</h2>
-          {data.roles.filter(r => r.locked).map(roleBtn)}
-          <h2>Vai trò tuỳ chỉnh</h2>
-          {data.roles.filter(r => !r.locked).map(roleBtn)}
+          <h2>Vai có sẵn</h2>
+          {data.roles.filter(r => !r.base).map(roleBtn)}
+          <h2>Vai tự tạo</h2>
+          {data.roles.filter(r => r.base).map(roleBtn)}
+          <button className="add" disabled={dirty || busy} title={dirty ? 'Lưu hoặc bỏ thay đổi trước' : undefined} onClick={() => setAsk({ create: true, name: '', base: 'KHAC' })}><IconPlus size={16} />Thêm vai</button>
         </nav>
 
         <section className="cd-pm" aria-label={`Quyền của ${row.label}`}>
@@ -97,6 +104,11 @@ export default function VaiTroTab({ onDirty }) {
             <b style={{ fontWeight: 600, fontSize: 14.5 }}>{row.label}</b>
             <span className="cd-tag">{count(now)}/{Object.keys(row.perms).length} quyền</span>
             <span className="cd-tag">{row.users} người dùng</span>
+            {row.base && <>
+              <span className="cd-tag vi">Dựa trên {baseLabel(row.base)}</span>
+              <button className="cd-ib" aria-label="Đổi tên vai" title="Đổi tên" disabled={dirty || busy} onClick={() => setAsk({ rename: true, name: row.label })}><IconPencil size={16} /></button>
+              <button className="cd-ib" aria-label="Xoá vai" title={row.users ? 'Còn người giữ vai này' : 'Xoá vai'} disabled={dirty || busy} onClick={() => setAsk({ remove: true })}><IconTrash size={16} /></button>
+            </>}
             {!row.locked && <span className="cd-r" style={{ display: 'flex', gap: 8 }}>
               <select className="cd-in" style={{ width: 'auto' }} aria-label="Chép quyền từ vai khác" value="" disabled={busy}
                 onChange={e => setDraft({ ...data.roles.find(r => r.role === e.target.value).perms })}>
@@ -157,6 +169,21 @@ export default function VaiTroTab({ onDirty }) {
       </div>
       <SaveBar form={{ dirty, busy, discard: () => setDraft({}), save }} />
 
+      {(ask?.create || ask?.rename) && (
+        <Dialog title={ask.create ? 'Thêm vai' : 'Đổi tên vai'} busy={busy} onClose={() => setAsk(null)}
+          onSubmit={() => (ask.create
+            ? change(() => createRole({ name: ask.name, base: ask.base }), 'Đã thêm vai', r => r.data.role)
+            : change(() => renameRole(role, ask.name), 'Đã đổi tên'))}>
+          <Field label="Tên vai"><input autoFocus maxLength={60} className="cd-in" placeholder="Ví dụ: Trợ lý bác sĩ" value={ask.name} onChange={e => setAsk({ ...ask, name: e.target.value })} /></Field>
+          {ask.create && <Field label="Dựa trên vai" help="Vai mới chép quyền của vai này, sau đó chỉnh riêng được. Chia khách, duyệt phiếu và thông báo cũng theo vai này. Không giống vai nào thì chọn Nhân viên khác.">
+            <select className="cd-in" value={ask.base} onChange={e => setAsk({ ...ask, base: e.target.value })}>{data.bases.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}</select></Field>}
+        </Dialog>
+      )}
+      {ask?.remove && (
+        <Dialog title={`Xoá vai "${row.label}"?`} submitText="Xoá" danger busy={busy} onClose={() => setAsk(null)} onSubmit={() => change(() => deleteRole(role), 'Đã xoá vai')}>
+          <div>Bộ quyền riêng của vai này mất theo, không lấy lại được.</div>
+        </Dialog>
+      )}
       {ask?.role && (
         <Dialog title="Bỏ thay đổi chưa lưu?" submitText="Bỏ thay đổi" danger onClose={() => setAsk(null)}
           onSubmit={() => { setDraft({}); setRole(ask.role); setAsk(null) }}>
@@ -164,7 +191,7 @@ export default function VaiTroTab({ onDirty }) {
         </Dialog>
       )}
       {ask?.reset && (
-        <Dialog title={`Đưa ${row.label} về quyền mặc định?`} submitText="Về mặc định" busy={busy} onClose={() => setAsk(null)}
+        <Dialog title={`Đưa ${row.label} về quyền mặc định${row.base ? ` của ${baseLabel(row.base)}` : ''}?`} submitText="Về mặc định" busy={busy} onClose={() => setAsk(null)}
           onSubmit={async () => { await apply(() => resetRolePerms(role), 'Đã về quyền mặc định'); setAsk(null) }}>
           <div>Mọi chỗ đã chỉnh cho vai này sẽ mất, áp dụng ngay cho {row.users} người dùng.</div>
         </Dialog>

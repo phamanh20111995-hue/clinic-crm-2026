@@ -83,6 +83,16 @@ def save_settings(user, values, clinic_id=None):
     transaction.on_commit(clear_cache)
 
 
+def check_methods(clinic_id, amounts):
+    """amounts: {hình thức: số tiền}. Có tiền ở hình thức đang tắt thì báo lỗi."""
+    from rest_framework.exceptions import ValidationError
+    from .registry import METHODS
+    allowed = get_setting('pay.methods', clinic_id)
+    for m, amount in amounts.items():
+        if amount and m not in allowed:
+            raise ValidationError({'detail': f'Cơ sở đang tắt hình thức "{METHODS[m]}".'})
+
+
 # ---- danh mục (đọc) ----
 def catalog_items(kind):
     return _cached(f'cat:{kind}', lambda: list(CatalogItem.objects.filter(kind=kind)))

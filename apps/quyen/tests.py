@@ -144,7 +144,7 @@ class EachPermissionTests(Base):
         code = '\n'.join(p.read_text(encoding='utf-8-sig') for p in root.rglob('*.py')
                          if 'test' not in p.name and p.name != 'registry.py')
         for c in PERMS:
-            if not c.startswith(('screen.', 'assign.')):
+            if not c.startswith(('screen.', 'assign.', 'col.')):
                 self.assertIn(f"'{c}'", code, c)
 
 
@@ -275,3 +275,74 @@ class SmokeTests(Base):
             d = rows(who, '/api/kpi/sale/')
             d = next((v for v in d.values() if isinstance(v, list)), []) if isinstance(d, dict) else d
             self.assertEqual(len(d), n, who)
+
+
+class CustomRoleTests(Base):
+    """Vai tự tạo: tên và quyền riêng, còn lại theo vai gốc."""
+
+    def make(self, who='CHU_DN', **kw):
+        return self.call(who, 'post', '/api/quyen/custom/', {'name': 'Trợ lý bác sĩ', 'base': 'KTV', **kw})
+
+    def test_lifecycle(self):
+        r = self.make()
+        self.assertEqual((r.status_code, r.data['base'], r.data['users']), (201, 'KTV', 0))
+        code, ktv = r.data['role'], self.u['KTV']
+        self.assertEqual(self.make(name='trợ lý  bác sĩ').status_code, 400)
+        self.assertEqual(self.make(name='Kế toán').status_code, 400)
+        self.assertEqual(self.make(name='X', base='CHU_DN').status_code, 400)
+        # gán cho người dùng: role giữ vai gốc
+        r = self.call('CHU_DN', 'patch', f'/api/auth/users/{ktv.id}/', {'role': code})
+        self.assertEqual(r.status_code, 200, r.data)
+        ktv.refresh_from_db()
+        self.assertEqual((ktv.role, ktv.custom_role, ktv.get_role_display()), ('KTV', code, 'Trợ lý bác sĩ'))
+        me = [u for u in self.rows_of('/api/auth/users/') if u['id'] == ktv.id][0]
+        self.assertEqual((me['role_key'], me['role_display']), (code, 'Trợ lý bác sĩ'))
+        # quyền riêng, không ảnh hưởng vai gốc
+        self.call('CHU_DN', 'put', f'/api/quyen/roles/{code}/', {'perms': {'charts.update': True, 'screen.bskt': False}})
+        self.assertTrue(can(ktv, 'charts.update'))
+        self.assertFalse(can(ktv, 'screen.bskt'))
+        self.assertFalse(role_perms('KTV')['charts.update'])
+        self.assertEqual(self.call('KTV', 'get', '/api/cauhinh/bootstrap/').data['role_name'], 'Trợ lý bác sĩ')
+        rows = {x['role']: x for x in self.call('CHU_DN', 'get', '/api/quyen/roles/').data['roles']}
+        self.assertEqual((rows[code]['users'], rows['KTV']['users']), (1, 0))
+        # đổi tên; đang có người giữ thì không xoá
+        self.assertEqual(self.call('CHU_DN', 'patch', f'/api/quyen/custom/{code}/', {'name': 'Phụ tá'}).data['label'], 'Phụ tá')
+        self.assertEqual(self.call('CHU_DN', 'delete', f'/api/quyen/custom/{code}/').status_code, 400)
+        self.call('CHU_DN', 'patch', f'/api/auth/users/{ktv.id}/', {'role': 'KTV'})
+        ktv.refresh_from_db()
+        self.assertEqual((ktv.role, ktv.custom_role), ('KTV', ''))
+        self.assertEqual(self.call('CHU_DN', 'delete', f'/api/quyen/custom/{code}/').status_code, 204)
+        self.assertFalse(RolePermission.objects.filter(role=code).exists())
+        self.assertEqual(set(ActivityLog.objects.values_list('action', flat=True)) & {'role.create', 'role.rename', 'role.delete'},
+                         {'role.create', 'role.rename', 'role.delete'})
+
+    def rows_of(self, url):
+        d = self.call('CHU_DN', 'get', url).data
+        return d.get('results', d) if isinstance(d, dict) else d
+
+    def test_cannot_escalate(self):
+        self.set('MKT', **{'users.manage': False})
+        RolePermission.objects.filter(role='MKT').update(perms={**default_perms('MKT'), 'roles.update': True})
+        clear_cache()
+        self.assertEqual(self.make('MKT', base='QUAN_LY').status_code, 403)
+        self.assertEqual(self.make('MKT', base='KHAC').status_code, 201)
+        self.assertEqual(self.make('SALE').status_code, 403)
+
+    def test_other_role_has_nothing(self):
+        from apps.duyet.services import build_chain
+        self.assertFalse(any(default_perms('KHAC').values()))
+        self.assertEqual([s['role'] for s in build_chain('leave', 'KHAC')], ['QUAN_LY'])
+
+    def test_users_with(self):
+        from .services import users_with_q
+        code = self.make(name='IT', base='KHAC').data['role']
+        self.call('CHU_DN', 'put', f'/api/quyen/roles/{code}/', {'perms': {'support.manage': True}})
+        User.objects.filter(pk=self.u['MKT'].pk).update(role='KHAC', custom_role=code)
+        got = set(User.objects.filter(users_with_q('support.manage')).values_list('username', flat=True))
+        self.assertEqual(got, {'CHU_DN', 'QUAN_LY', 'MKT'})
+
+    def test_columns_follow_old_table(self):
+        self.assertTrue(role_perms('CSKH')['col.can_lien_he'])
+        self.assertFalse(role_perms('TELE')['col.can_lien_he'])
+        self.assertFalse(role_perms('SALE')['col.tele_name'])
+        self.assertTrue(role_perms('LE_TAN')['col.last_bs_name'])

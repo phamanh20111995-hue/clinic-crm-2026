@@ -19,6 +19,12 @@ export const getRolePerms = () => api.get('/api/quyen/roles/')
 export const saveRolePerms = (role, perms) => api.put(`/api/quyen/roles/${role}/`, { perms })
 export const resetRolePerms = (role) => api.delete(`/api/quyen/roles/${role}/`)
 
+export const createRole = (data) => api.post('/api/quyen/custom/', data)
+export const renameRole = (role, name) => api.patch(`/api/quyen/custom/${role}/`, { name })
+export const deleteRole = (role) => api.delete(`/api/quyen/custom/${role}/`)
+
+export const getEvents = () => api.get(`${B}/events/`)
+
 export const getFlows = () => api.get('/api/duyet/flows/')
 export const saveFlow = (code, data) => api.put(`/api/duyet/flows/${code}/`, data)
 export const previewFlow = (params) => api.get('/api/duyet/preview/', { params })

@@ -32,7 +32,7 @@ export default function PhanQuyenTab() {
   useEffect(load, [])
 
   const open = (u) => {
-    setEditing(u); setRole(u.role || '')
+    setEditing(u); setRole(u.role_key || u.role || '')
     const ids = (u.assigned_clinics || []).map((c) => c.id)
     setClinicIds(ids); setHomeId(u.home_clinic ? String(u.home_clinic) : (ids[0] ? String(ids[0]) : ''))
   }
@@ -81,7 +81,7 @@ export default function PhanQuyenTab() {
                   <div style={{ fontWeight: 600, color: '#0f2044' }}>{u.display_name}</div>
                   <div style={{ fontSize: 11.5, color: '#94a3b8' }}>{u.email}</div>
                 </td>
-                <td style={{ padding: '9px 12px', color: '#334155' }}>{roleLabel(u.role)}</td>
+                <td style={{ padding: '9px 12px', color: '#334155' }}>{roleLabel(u.role_key)}</td>
                 <td style={{ padding: '9px 12px' }}>
                   {u.role === 'CHU_DN'
                     ? <span style={{ fontSize: 12, color: '#6d28d9', fontWeight: 600 }}>Tất cả cơ sở</span>

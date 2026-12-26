@@ -1,5 +1,5 @@
 import {
-  IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
+  IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
@@ -24,6 +24,7 @@ export const GROUPS = [
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
+    { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },
     { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
     { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },
     { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
@@ -35,7 +36,8 @@ export const GROUPS = [
     { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
-    { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },
+    { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'cột bảng khách thêm vai mới vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },
+    { key: 'thong-bao', label: 'Thông báo', Icon: IconBell, find: 'chuông báo cho ai vai nhận tin' },
     { key: 'nhat-ky', perm: ['audit.read'], label: 'Nhật ký thao tác', Icon: IconHistory, find: 'lịch sử ai sửa tiền' },
   ] },
 ]

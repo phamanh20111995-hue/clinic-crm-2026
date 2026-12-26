@@ -108,6 +108,8 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
   // Khung giờ = giờ mở cửa, nới ra nếu có lịch nằm ngoài để không lịch nào bị khuất
   const DAY_START = Math.min(open, ...shown.map(a => Math.floor(apptMin(a) / 60)))
   const DAY_END = Math.max(close, ...shown.map(a => Math.min(24, Math.ceil((apptMin(a) + durOf(a)) / 60))))
+  const openTop = (open - DAY_START) * 60 * PXMIN
+  useEffect(() => { scrollRef.current?.scrollTo({ top: Math.max(0, openTop - 8) }) }, [openTop, calView, loading])
   const gridH = (DAY_END - DAY_START) * 60 * PXMIN
 
   const Block = (a, { left, width, top, height, compact }) => {
@@ -170,7 +172,7 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
           {days.map((d, i) => { const tod = sameDay(d, today)
             return <div key={i} style={{ padding: '6px 4px', textAlign: 'center', fontSize: 11, fontWeight: 700, borderLeft: '1px solid #eef2f7', color: tod ? '#6d28d9' : '#475569' }}>{WD[i]}<span style={{ fontSize: 14, marginLeft: 4, color: tod ? '#fff' : '#0f2044', background: tod ? '#16a34a' : 'transparent', borderRadius: 6, padding: tod ? '0 6px' : 0 }}>{d.getDate()}</span></div> })}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '52px repeat(7,1fr)', maxHeight: 560, overflowY: 'auto' }}>
+        <div ref={scrollRef} style={{ display: 'grid', gridTemplateColumns: '52px repeat(7,1fr)', maxHeight: 560, overflowY: 'auto' }}>
           <div>{rows.map(h => <div key={h} style={{ height: 60 * PXMIN, borderTop: '1px solid #eef2f7', position: 'relative' }}><span style={{ position: 'absolute', top: -7, right: 6, fontSize: 10, color: '#94a3b8', background: '#fff', padding: '0 2px' }}>{nn(h)}</span></div>)}</div>
           {days.map((d, i) => {
             const dayAppts = shown.filter(a => sameDay(new Date(a.scheduled_at), d))

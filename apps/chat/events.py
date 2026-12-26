@@ -1,0 +1,52 @@
+"""Việc nào báo cho ai. Mặc định ở đây = cách đang chạy; phòng khám chỉnh ở Cài đặt > Thông báo.
+
+Không nằm ở đây: tin xác nhận tua (phải có mới bấm được) và phiếu chờ duyệt (đi theo Luồng duyệt)."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Event:
+    label: str
+    person: str = ''         # người liên quan trực tiếp; rỗng = việc này không gắn với ai
+    roles: tuple = ()        # các vai được báo thêm
+    type: str = 'general'    # quyết định bấm vào chuông thì mở màn nào
+
+
+EVENTS = {
+    'lead_new': Event('Trực page thêm khách mới', roles=('LEAD_TELE',), type='new_lead_from_page'),
+    'customer_assigned': Event('Khách được giao', 'Tele, Sale được giao', type='customer_assigned'),
+    'cskh_assigned': Event('Khách được giao chăm sóc', 'CSKH được giao', type='cskh_assigned'),
+    'checkin': Event('Khách có hẹn đã đến', roles=('QUAN_LY', 'CHU_DN', 'LEAD_CSKH'), type='kh_checkin'),
+    'walkin': Event('Khách vãng lai đến', 'Sale, CSKH của khách', ('QUAN_LY', 'CHU_DN', 'LEAD_CSKH'), 'walkin_arrived'),
+    'room_assigned': Event('Khách được phân phòng', 'Bác sĩ, KTV, Sale được phân', ('LEAD_SALE', 'QUAN_LY', 'CHU_DN'), 'room_assigned'),
+    'contract_pending': Event('Hợp đồng chờ duyệt', roles=('KE_TOAN',), type='hd_pending_kt'),
+    'contract_approved': Event('Hợp đồng được duyệt', 'Người lập hợp đồng', type='hd_approved'),
+    'contract_care': Event('Khách sẵn sàng chăm sóc sau khi duyệt hợp đồng', roles=('LEAD_CSKH',), type='hd_approved_cskh'),
+    'contract_rejected': Event('Hợp đồng bị từ chối', 'Người lập hợp đồng', type='hd_rejected'),
+    'tua_changed': Event('Tua bị thu hồi hoặc chia lại', 'Người bị thu hồi', ('QUAN_LY', 'CHU_DN', 'KE_TOAN')),
+    'tua_rejected': Event('Tua bị từ chối', 'Người chia tua', ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN')),
+    'expense_ready': Event('Đề xuất chi duyệt xong, chờ ghi chi', 'Người đề xuất', ('KE_TOAN',)),
+    'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
+}
+
+
+def rule(code):
+    """{'person': có báo người liên quan không, 'roles': [vai]}"""
+    from apps.cauhinh.services import get_setting
+    e = EVENTS[code]
+    return {'person': bool(e.person), 'roles': list(e.roles), **get_setting('notify.rules').get(code, {})}
+
+
+def check_rules(v):
+    from apps.accounts.models import ROLE_CHOICES
+    if not isinstance(v, dict):
+        raise ValueError('Dữ liệu không hợp lệ.')
+    out = {}
+    for code, r in v.items():
+        if code not in EVENTS or not isinstance(r, dict) or not isinstance(r.get('person'), bool) or not isinstance(r.get('roles'), list):
+            raise ValueError('Dữ liệu không hợp lệ.')
+        fixed = dict(ROLE_CHOICES)
+        if any(x not in fixed for x in r['roles']):
+            raise ValueError('Có vai không tồn tại.')
+        out[code] = {'person': r['person'] and bool(EVENTS[code].person), 'roles': [x for x in fixed if x in r['roles']]}
+    return out

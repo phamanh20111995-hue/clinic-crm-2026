@@ -87,10 +87,14 @@ textarea.cd-in{height:auto;min-height:70px;padding:8px 10px;resize:vertical}
 @media(max-width:820px){.cd{flex-direction:column;height:auto;padding-bottom:70px}.cd-nav{width:100%;max-height:250px}.cd-main{overflow:visible}.cd-og{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.cd *{transition:none!important}}
 .cd-days { display: flex; gap: 5px; flex-wrap: wrap; }
-.cd .cd-days button { min-width: 36px; height: 30px; border-radius: 7px; border: 1px solid #cfd7e5; text-align: center; }
+.cd .cd-days button { min-width: 36px; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid #cfd7e5; text-align: center; }
 .cd .cd-days .on { background: #ede9fe; border-color: #6d28d9; color: #5b21b6; font-weight: 600; }
 .cd-unit { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: none; }
 .cd-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .cd-dl .cd-f { align-content: end; }
 @media (max-width: 820px) { .cd-two { grid-template-columns: 1fr; } }
+.cd-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
+.cd-checks label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.cd-checks input { accent-color: #6d28d9; width: 16px; height: 16px; }
+.cd .cd-pr .add { color: #5b21b6; font-weight: 500; }

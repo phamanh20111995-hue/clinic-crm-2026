@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { getBootstrap } from '../api/cauhinh'
+import { getRoleLabel, getUserRole } from '../utils/rolesV2'
 import useAuthStore from './authStore'
 
 // Cài đặt + danh mục dùng chung cho mọi màn. Tải 1 lần khi màn đầu tiên cần, tải lại sau khi sửa Cài đặt.
@@ -10,12 +11,13 @@ const useConfigStore = create((set) => ({
   settings: null,
   catalogs: {},
   canEdit: false,
+  roleName: null,   // tên vai tự tạo của người đang đăng nhập, null = vai có sẵn
   approver: {},     // { mã luồng duyệt: có thể phải duyệt không }
   perms: null,      // { mã quyền: true | 'mine' | 'team' | 'all' }, null = chưa tải
   failed: false,
   reload: () => {
     const run = getBootstrap()
-      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, approver: data.approver, failed: false }))
+      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, approver: data.approver, roleName: data.role_name, failed: false }))
       .catch((e) => { set({ failed: true }); throw e })
       .finally(() => { if (pending === run) pending = null })
     pending = run
@@ -50,6 +52,13 @@ export function useScope(code) {
   return useConfigStore(s => s.perms?.[code])
 }
 
+/** Tên vai của người đang đăng nhập. */
+export function useRoleLabel() {
+  useLoaded()
+  const role = getUserRole(useAuthStore(s => s.user))
+  return useConfigStore(s => s.roleName) ?? getRoleLabel(role)
+}
+
 const EMPTY = []
 /** Mọi mục của một danh mục, gồm cả mục đã ngưng. */
 export function useCatalog(kind) {
@@ -80,7 +89,7 @@ export function useVisitTypes() {
 
 // Đăng nhập người khác trên cùng máy -> bỏ cấu hình cũ, màn kế tiếp tự tải lại
 useAuthStore.subscribe((now, before) => {
-  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false, perms: null, approver: {}, failed: false })
+  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false, perms: null, approver: {}, roleName: null, failed: false })
 })
 
 // Quyền hoặc cài đặt có thể vừa được đổi ở máy khác: quay lại tab thì tải lại, tối đa 1 lần mỗi phút

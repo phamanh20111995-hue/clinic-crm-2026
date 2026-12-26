@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from rest_framework.exceptions import ValidationError
 
+from apps.chat.events import check_rules
 from apps.salary.rules import check_insurance, check_late_tiers, check_tax
 
 DATE_PARTS = {'': '', 'YY': '%y', 'YYYY': '%Y', 'YYMM': '%y%m', 'YYYYMM': '%Y%m', 'YYMMDD': '%y%m%d', 'YYYYMMDD': '%Y%m%d'}
@@ -37,6 +38,26 @@ def _hours(v):
     if not isinstance(v, list) or len(v) != 2 or any(isinstance(h, bool) or not isinstance(h, int) for h in v) or not 0 <= v[0] < v[1] <= 24:
         raise ValueError('Giờ đóng cửa phải sau giờ mở cửa.')
     return v
+
+
+METHODS = {'cash': 'Tiền mặt', 'transfer': 'Chuyển khoản', 'card': 'Thẻ, QR', 'installment': 'Trả góp'}
+
+
+def _methods(v):
+    if not isinstance(v, list) or any(m not in METHODS for m in v) or not v:
+        raise ValueError('Chọn ít nhất một hình thức.')
+    return [m for m in METHODS if m in v]
+
+
+def _bank(v):
+    if not isinstance(v, dict):
+        raise ValueError('Dữ liệu không hợp lệ.')
+    out = {k: ' '.join(str(v.get(k) or '').split())[:80] for k in ('bank', 'number', 'owner')}
+    if any(out.values()) and not all(out.values()):
+        raise ValueError('Nhập đủ ngân hàng, số tài khoản và chủ tài khoản, hoặc để trống cả ba.')
+    if not all(c.isalnum() or c in ' .-' for c in out['number']):
+        raise ValueError('Số tài khoản chỉ gồm chữ và số.')
+    return out
 
 
 def _choice(*allowed):
@@ -88,6 +109,8 @@ SETTINGS = {
     'appt.walkin_edit_only': Def(True, _bool, 'Lễ tân chỉ sửa giờ được lịch khách vãng lai'),
     'appt.hours': Def([7, 20], _hours, 'Giờ mở cửa'),
     # Thu tiền
+    'pay.methods': Def(list(METHODS), _methods, 'Hình thức thanh toán đang nhận'),
+    'pay.bank': Def({'bank': '', 'number': '', 'owner': ''}, _bank, 'Tài khoản nhận chuyển khoản'),
     'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
     # Lý do kết thúc lượt
     'end.require_huy': Def(True, _bool, 'Bắt buộc có lý do khi huỷ', per_clinic=False),
@@ -95,6 +118,8 @@ SETTINGS = {
     'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
+    'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)
     'salary.tax': Def([], check_tax, 'Thuế TNCN', per_clinic=False),
     'salary.insurance': Def([], check_insurance, 'Bảo hiểm bắt buộc', per_clinic=False),

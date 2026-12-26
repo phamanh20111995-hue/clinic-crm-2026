@@ -42,6 +42,8 @@ export const ROLES = {
   BS:        { label: 'Bác sĩ',     short: 'BS',  accent: '#991b1b' },
   KTV:       { label: 'KTV',        short: 'KTV', accent: '#0369a1' },
   HCNS:      { label: 'HCNS',       short: 'HC',  accent: '#0891b2' },
+  LEAD_TRUC_PAGE: { label: 'Lead Trực page', short: 'LTP', accent: '#6d28d9' },
+  KHAC:      { label: 'Nhân viên khác', short: 'NV', accent: '#475569' },
 }
 
 export const getRoleInfo   = (role) => ROLES[role] ?? { label: role, short: '?', accent: '#6b7280' }
@@ -84,6 +86,7 @@ export const getHomeRoute = (role) => {
     CSKH:      '/cskh',
     LEAD_CSKH: '/cskh',
     HCNS:      '/hcns',
+    KHAC:      '/me',
     BS:        '/kpi',
     KTV:       '/kpi',
     QUAN_LY:   '/kpi',
@@ -101,7 +104,7 @@ export const NAV_GROUPS = [
   {
     header: 'Tổng quan',
     items: [
-      { key: 'tongquan', path: '/kpi', label: 'Tổng quan', Icon: IconLayoutDashboard, perm: null, st: 'ok' },
+      { key: 'tongquan', path: '/kpi', label: 'Tổng quan', Icon: IconLayoutDashboard, perm: 'reports.read', st: 'ok' },
     ],
   },
   {

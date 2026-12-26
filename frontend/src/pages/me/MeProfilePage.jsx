@@ -1,3 +1,4 @@
+import { useRoleLabel } from '../../store/configStore'
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -5,7 +6,7 @@ import {
   IconCoin, IconCalendarOff, IconDeviceLaptop, IconId, IconCalendarStats,
 } from '@tabler/icons-react'
 import useAuthStore from '../../store/authStore'
-import { getUserRole, getRoleLabel } from '../../utils/rolesV2'
+import { getUserRole } from '../../utils/rolesV2'
 import AppLayout from '../../components/layout/AppLayout'
 import { getSalaryMonthly } from '../../api/ketoan'
 import { getMe, updateMe, changePassword } from '../../api/auth'
@@ -97,6 +98,7 @@ function Shell({ label, note }) {
 export default function MeProfilePage() {
   const user = useAuthStore(s => s.user)
   const role = getUserRole(user)
+  const roleLabel = useRoleLabel()
   const [searchParams, setSearchParams] = useSearchParams()
   const VALID = TABS.map(t => t.k)
   const tab = VALID.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'luong'
@@ -208,7 +210,7 @@ export default function MeProfilePage() {
               </div>
               <div>
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#0f2044' }}>{profile?.display_name || user?.display_name || 'Tôi'}</div>
-                <div style={{ fontSize: 12.5, color: '#64748b' }}>{getRoleLabel(role)}</div>
+                <div style={{ fontSize: 12.5, color: '#64748b' }}>{roleLabel}</div>
               </div>
               <div style={{ marginLeft: 'auto' }}>
                 {!editing
@@ -224,7 +226,7 @@ export default function MeProfilePage() {
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.4px', color: '#64748b', textTransform: 'uppercase', margin: '14px 0 4px', display: 'flex', alignItems: 'center', gap: 7 }}>
               Thông tin do HCNS quản lý <span style={{ fontSize: 10, fontWeight: 600, background: '#f1f5f9', color: '#94a3b8', borderRadius: 99, padding: '1px 7px', textTransform: 'none' }}>🔒 khóa</span>
             </div>
-            {field('Vai trò / Chức danh', getRoleLabel(role))}
+            {field('Vai trò / Chức danh', roleLabel)}
             {field('Email', profile?.email || user?.email)}
             {field('Mã nhân viên', profile?.id || user?.id)}
             {field('Ngày vào làm', profile?.date_joined ? new Date(profile.date_joined).toLocaleDateString('vi-VN') : '—')}

@@ -10,6 +10,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 import calendar
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_catalog_code
+from apps.chat.notifications import notify_event
 from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
 from .models import (
@@ -283,11 +284,8 @@ def expense_approve(request, pk):
             generate_expense_payouts(e)  # tra gop: sinh lich khi duyet xong
     e.refresh_from_db()
     if e.status == 'da_duyet':
-        _notify_user(e.requested_by, f'Đề xuất chi {e.code} đã duyệt xong — chờ chi', body=e.title,
-                     data={'kind': 'expense', 'expense_id': e.id})
-        from apps.chat.notifications import send_notification_to_role
-        send_notification_to_role('KE_TOAN', 'general', f'Đề xuất chi {e.code} đã duyệt — chờ ghi chi',
-                                  body=e.title, data={'kind': 'expense', 'expense_id': e.id})
+        notify_event('expense_ready', f'Đề xuất chi {e.code} đã duyệt xong — chờ chi', body=e.title, people=[e.requested_by],
+                     data={'kind': 'expense', 'expense_id': e.id}, role_title=f'Đề xuất chi {e.code} đã duyệt — chờ ghi chi')
     else:
         _notify_step(e)  # bao nguoi duyet buoc tiep theo
     return Response(_expense_row(e, request.user))

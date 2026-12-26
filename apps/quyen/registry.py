@@ -30,6 +30,9 @@ def _sc(all=(), team=(), mine=()):
 
 
 _FRONT = (QL, KT, LT, LS, S, LTE, T, LC, C, LTP, TP)          # các vai làm việc trực tiếp với hồ sơ khách
+_STAFF = (QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, BS, KTV)
+_DESK = (QL, KT, LS, S, LTE, T, LC, C, TP)
+_CARE = (QL, LC, C)
 _MONEY = _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, C))   # xem tiền: quản lý/kế toán, lead xem bộ phận, nhân viên xem khách mình
 
 GROUPS = [
@@ -69,6 +72,35 @@ GROUPS = [
         P('customers.view_money', 'Xem tiền của khách', _MONEY, True, 'Tổng giá trị, đã thu, upsale. Còn nợ là quyền riêng ở dưới.'),
         P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all'}, True),
         P('customers.view_round1', 'Xem tiền vòng 1', _sc(all=(QL,), team=(LTE,), mine=(T,)), True),
+    ]),
+    # Chỉ ẩn, hiện cột trên màn hình. Cột tiền do quyền xem tiền ở nhóm Khách hàng quyết định.
+    ('Cột trong bảng khách', 'columns', [
+        P('col.phone', 'Số điện thoại', _on(*_STAFF)),
+        P('col.source', 'Nguồn', _on(*_STAFF)),
+        P('col.customer_group', 'Nhóm khách', _on(*_STAFF)),
+        P('col.province', 'Tỉnh, thành', _on(*_STAFF)),
+        P('col.gender', 'Giới tính', _on(*_STAFF)),
+        P('col.services_interest_names', 'Dịch vụ quan tâm', _on(*_DESK)),
+        P('col.services_bought_names', 'Dịch vụ đã mua', _on(*_CARE)),
+        P('col.data_type', 'Loại data', _on(*_DESK)),
+        P('col.status', 'Trạng thái data', _on(*_STAFF)),
+        P('col.care_status', 'Trạng thái chăm sóc', _on(*_CARE)),
+        P('col.buoi_con_lai', 'Buổi còn lại', _on(*_CARE)),
+        P('col.can_lien_he', 'Cần liên hệ', _on(*_CARE)),
+        P('col.last_treat_date', 'Điều trị gần nhất', _on(*_CARE)),
+        P('col.last_care_date', 'Chăm sóc gần nhất', _on(*_CARE)),
+        P('col.next_course', 'Dịch vụ buổi tới', _on(*_CARE)),
+        P('col.created_at', 'Ngày tạo', _on(*_STAFF)),
+        P('col.appointment_date', 'Ngày hẹn', _on(*_DESK)),
+        P('col.appointment_time', 'Giờ hẹn', _on(*_DESK)),
+        P('col.tele_name', 'Tele phụ trách', _on(QL, KT, LTE, T, TP)),
+        P('col.sale_name', 'Sale phụ trách', _on(QL, KT, LS, S, LC, C, TP)),
+        P('col.cskh_name', 'CSKH phụ trách', _on(QL, KT, LC, C, TP)),
+        P('col.ads_name', 'Ads phụ trách', _on(QL, KT, LM, M, TP)),
+        P('col.last_bs_name', 'Bác sĩ gần nhất', _on(QL, KT, LT, LC, C, TP, BS, KTV)),
+        P('col.last_ktv_name', 'KTV gần nhất', _on(QL, KT, LT, LC, C, TP, BS, KTV)),
+        P('col.hd_status', 'Tình trạng hợp đồng', _on(QL, KT, LS, S, LTE, T, LC, C)),
+        P('col.created_by_name', 'Người tạo', _on(QL, KT)),
     ]),
     ('Gán người phụ trách', 'assign', [
         P('assign.tele', 'Gán Tele', _on(QL, LTE, TP)),

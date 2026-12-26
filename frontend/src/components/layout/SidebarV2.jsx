@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAuthStore from '../../store/authStore'
-import { getNavGroups, getUserRole, getRoleLabel } from '../../utils/rolesV2'
-import { useCan } from '../../store/configStore'
+import { getNavGroups } from '../../utils/rolesV2'
+import { useCan, useRoleLabel } from '../../store/configStore'
 import { logout as apiLogout } from '../../api/auth'
 
 // ── Sidebar v2 — nhóm + menu "Công việc theo bộ phận" xổ + hồ sơ ở đáy ──
@@ -10,7 +10,7 @@ export default function SidebarV2() {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
-  const role = getUserRole(user)
+  const roleLabel = useRoleLabel()
   const groups = getNavGroups(useCan())
   const [openDept, setOpenDept] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -136,7 +136,7 @@ export default function SidebarV2() {
               <div style={{ width: 30, height: 30, borderRadius: '50%', background: '#5b4b9e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, flexShrink: 0 }}>{initials(user?.display_name)}</div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.display_name ?? 'Tôi'}</div>
-                <div style={{ fontSize: 10, color: '#8294b4' }}>{getRoleLabel(role)}</div>
+                <div style={{ fontSize: 10, color: '#8294b4' }}>{roleLabel}</div>
               </div>
             </div>
             <MenuItem ic="👤" label="Thông tin của tôi" onClick={() => go('/me')} />
@@ -157,7 +157,7 @@ export default function SidebarV2() {
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.display_name ?? 'Tôi'}</div>
-            <div style={{ fontSize: 10.5, color: '#8294b4', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getRoleLabel(role)}</div>
+            <div style={{ fontSize: 10.5, color: '#8294b4', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{roleLabel}</div>
           </div>
           <span style={{ color: '#8294b4', flexShrink: 0, transition: 'transform .15s', transform: menuOpen ? 'rotate(180deg)' : 'none' }}>▴</span>
         </button>

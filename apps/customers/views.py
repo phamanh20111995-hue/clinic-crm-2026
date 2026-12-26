@@ -20,7 +20,7 @@ from .serializers import (
 from .access import get_viewable_customer
 from .pagination import CustomerPagination
 from apps.quyen.services import appointment_q, can, customer_q, department, scope
-from apps.chat.notifications import send_notification, send_notification_to_roles
+from apps.chat.notifications import notify_event
 
 
 def _customer_queryset(user, detail=False):
@@ -91,15 +91,8 @@ class CustomerListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         customer = serializer.save()
-        try:
-            if self.request.user.role == 'TRUC_PAGE':
-                send_notification_to_roles(
-                    ['LEAD_TELE'], 'new_lead_from_page',
-                    f'KH mới từ Trực page: {customer.full_name}',
-                    data={'customer_id': customer.id},
-                )
-        except Exception:
-            pass
+        if self.request.user.role == 'TRUC_PAGE':
+            notify_event('lead_new', f'KH mới từ Trực page: {customer.full_name}', data={'customer_id': customer.id})
 
     def get_queryset(self):
         return _customer_queryset(self.request.user)
@@ -157,15 +150,8 @@ def assign_customer(request, pk):
     s.is_valid(raise_exception=True)
     s.save()
     customer.refresh_from_db()
-    try:
-        notif_data = {'customer_id': customer.id}
-        notif_title = f'Bạn được giao KH {customer.full_name}'
-        if customer.tele:
-            send_notification(customer.tele, 'customer_assigned', notif_title, data=notif_data)
-        if customer.sale:
-            send_notification(customer.sale, 'customer_assigned', notif_title, data=notif_data)
-    except Exception:
-        pass
+    notify_event('customer_assigned', f'Bạn được giao KH {customer.full_name}', data={'customer_id': customer.id},
+                 people=[customer.tele, customer.sale], role_title=f'KH {customer.full_name} vừa được giao')
     return Response(s.data)
 
 
@@ -185,15 +171,9 @@ def assign_cskh(request, pk):
     if customer.cskh_id and customer.status == 'cho_phan_cskh':
         customer.status = 'dang_cham_soc'
         customer.save(update_fields=['status', 'updated_at'])
-    try:
-        if customer.cskh:
-            send_notification(
-                customer.cskh, 'cskh_assigned',
-                f'Bạn được giao chăm sóc KH {customer.full_name}',
-                data={'customer_id': customer.id},
-            )
-    except Exception:
-        pass
+    if customer.cskh:
+        notify_event('cskh_assigned', f'Bạn được giao chăm sóc KH {customer.full_name}', data={'customer_id': customer.id},
+                     people=[customer.cskh], role_title=f'KH {customer.full_name} vừa được giao cho {customer.cskh.display_name} chăm sóc')
     return Response(CustomerDetailSerializer(customer, context={'request': request}).data)
 
 

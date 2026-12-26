@@ -80,7 +80,9 @@ def ui_prefs_view(request):
 @permission_classes([IsAuthenticated])
 def roles_view(request):
     """GET /api/auth/roles/ — danh sách roles."""
-    return Response([{'value': v, 'label': l} for v, l in ROLE_CHOICES])
+    from apps.quyen.services import custom_roles
+    return Response([{'value': v, 'label': l} for v, l in ROLE_CHOICES]
+                    + [{'value': c, 'label': x.name, 'base': x.base} for c, x in custom_roles().items()])
 
 
 @api_view(['GET'])

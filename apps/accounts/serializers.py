@@ -23,6 +23,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'email': self.user.email,
             'display_name': self.user.display_name,
             'role': self.user.role,
+            'custom_role': self.user.custom_role,
             'role_display': self.user.get_role_display(),
             'avatar': self.user.avatar.url if self.user.avatar else None,
         }
@@ -31,6 +32,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class UserListSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source='get_role_display', read_only=True)
+    role_key = serializers.CharField(read_only=True)
     display_name = serializers.CharField(read_only=True)
     home_clinic = serializers.PrimaryKeyRelatedField(read_only=True)
     assigned_clinics = serializers.SerializerMethodField()
@@ -43,13 +45,14 @@ class UserListSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'email', 'display_name', 'first_name', 'last_name',
-            'phone', 'role', 'role_display', 'avatar', 'is_active', 'created_at',
+            'phone', 'role', 'role_key', 'role_display', 'avatar', 'is_active', 'created_at',
             'home_clinic', 'assigned_clinics',
         ]
 
 
 class UserDetailSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source='get_role_display', read_only=True)
+    role_key = serializers.CharField(read_only=True)
     display_name = serializers.CharField(read_only=True)
     my_clinics = serializers.SerializerMethodField()
     is_all_clinics = serializers.SerializerMethodField()
@@ -69,7 +72,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'email', 'display_name', 'first_name', 'last_name',
-            'phone', 'role', 'role_display', 'avatar', 'is_active',
+            'phone', 'role', 'role_key', 'role_display', 'avatar', 'is_active',
             'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact',
             'home_clinic', 'my_clinics', 'is_all_clinics',
             'is_staff', 'date_joined', 'created_at',
@@ -93,7 +96,21 @@ def _guard_owner(serializer, attrs):
         raise serializers.ValidationError({'detail': 'Chỉ Chủ doanh nghiệp mới sửa được tài khoản Chủ doanh nghiệp.'})
 
 
-class UserCreateSerializer(serializers.ModelSerializer):
+class RoleKeyMixin:
+    """Ô role nhận cả mã vai tự tạo: tách thành role (vai gốc) + custom_role."""
+    def to_internal_value(self, data):
+        from apps.quyen.services import clear_cache, custom_roles
+        clear_cache()
+        picked = custom_roles().get(data.get('role'))
+        if picked:
+            data = {**{k: data[k] for k in data}, 'role': picked.base}
+        value = super().to_internal_value(data)
+        if 'role' in value:
+            value['custom_role'] = picked.code if picked else ''
+        return value
+
+
+class UserCreateSerializer(RoleKeyMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
     password_confirm = serializers.CharField(write_only=True)
 
@@ -114,7 +131,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return User.objects.create_user(**validated_data)
 
 
-class UserUpdateSerializer(serializers.ModelSerializer):
+class UserUpdateSerializer(RoleKeyMixin, serializers.ModelSerializer):
     clinic_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False)
 
     class Meta:

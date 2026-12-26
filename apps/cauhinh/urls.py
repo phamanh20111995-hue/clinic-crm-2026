@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path('bootstrap/', views.bootstrap, name='config-bootstrap'),
     path('settings/', views.settings_view, name='config-settings'),
+    path('events/', views.events_view, name='config-events'),
     path('codes/', views.codes_view, name='config-codes'),
     path('care-rules/', views.care_rules, name='config-care-rules'),
     path('catalog/<str:kind>/', views.catalog_list, name='config-catalog'),

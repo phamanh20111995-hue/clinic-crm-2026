@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from apps.cauhinh.services import get_setting
+from apps.chat.notifications import notify_event
 from apps.quyen.services import can
 from apps.quyen.views import needs
 from . import rules
@@ -335,18 +336,9 @@ def tua_alloc_confirm(request, pk):
 
     # Tu choi -> bao nguoc cho le tan da chia + QL/CDN/KT (chuong noi bat) de chia lai
     if action == 'reject':
-        try:
-            from apps.contracts.tua_sync import _notify
-            khach = a.appointment.customer.full_name if (a.appointment and a.appointment.customer_id) else ''
-            who = a.user.get_full_name() or a.user.email
-            msg = f'{who} TỪ CHỐI tua {a.get_role_display()} buổi "{khach}". Lý do: {a.reject_reason or "—"}. Cần chia lại.'
-            if a.created_by_id:
-                _notify(a.created_by, 'Tua bị từ chối', msg, {'appointment': a.appointment_id, 'tua_id': a.id})
-            from apps.chat.notifications import send_notification_to_roles
-            send_notification_to_roles(['LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN'], 'general', 'Tua bị từ chối', body=msg,
-                                       data={'appointment': a.appointment_id, 'tua_id': a.id})
-        except Exception:
-            pass
+        khach = a.appointment.customer.full_name if (a.appointment and a.appointment.customer_id) else ''
+        notify_event('tua_rejected', 'Tua bị từ chối', people=[a.created_by], data={'appointment': a.appointment_id, 'tua_id': a.id},
+                     body=f'{a.user.display_name} TỪ CHỐI tua {a.get_role_display()} buổi "{khach}". Lý do: {a.reject_reason or "—"}. Cần chia lại.')
 
     return Response(_tua_alloc_row(a, request.user))
 
@@ -645,16 +637,9 @@ def approve_salary(request, pk):
         salary.notes = s.validated_data['notes']
     salary.save()
 
-    try:
-        from apps.chat.notifications import send_notification
-        label = 'đã được duyệt' if action == 'approve' else 'đã được thanh toán'
-        send_notification(
-            salary.user, 'general',
-            f'Lương {salary.month}/{salary.year} {label}',
-            body='Mở Hồ sơ của tôi, tab Thu nhập & Bảng lương để xem.',   # không gửi số tiền qua thông báo
-            data={'salary_id': salary.id},
-        )
-    except Exception:
-        pass
+    label = 'đã được duyệt' if action == 'approve' else 'đã được thanh toán'
+    notify_event('salary_done', f'Lương {salary.month}/{salary.year} {label}', people=[salary.user], data={'salary_id': salary.id},
+                 role_title=f'Lương {salary.month}/{salary.year} của {salary.user.display_name} {label}', role_body='',
+                 body='Mở Hồ sơ của tôi, tab Thu nhập & Bảng lương để xem.')   # không gửi số tiền qua thông báo
 
     return Response(MonthlySalarySerializer(salary).data)

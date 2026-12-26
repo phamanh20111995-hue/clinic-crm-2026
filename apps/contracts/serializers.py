@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 from apps.cauhinh.codes import next_code
+from apps.cauhinh.services import check_methods
 from apps.quyen.services import customer_in_scope, scope
 from .models import Contract, TreatmentCourse, TreatmentSession
 
@@ -111,6 +112,13 @@ class ContractDetailSerializer(ContractListSerializer):
         ]
 
 
+def _check_methods(attrs, clinic_id):
+    pm = attrs.get('payment_method')
+    check_methods(clinic_id, {
+        'cash': pm in ('cash', 'combined') or attrs.get('cash_amount'), 'transfer': pm in ('transfer', 'combined') or attrs.get('transfer_amount'),
+        'card': pm == 'card' or attrs.get('card_amount'), 'installment': pm == 'installment' or attrs.get('installment_amount')})
+
+
 class ContractCreateSerializer(serializers.ModelSerializer):
     """Tạo HĐ nháp — Sale/CSKH."""
     items = serializers.ListField(child=serializers.DictField(), min_length=1)
@@ -131,6 +139,7 @@ class ContractCreateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         pm = attrs.get('payment_method')
+        _check_methods(attrs, self.context['request'].user.home_clinic_id)
         if pm == 'cash' and attrs.get('transfer_amount', 0) > 0:
             raise serializers.ValidationError('Thanh toán tiền mặt không có chuyển khoản.')
         if pm == 'transfer' and attrs.get('cash_amount', 0) > 0:
@@ -187,6 +196,8 @@ class ContractUpdateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance and self.instance.approval_status != 'draft':
             raise serializers.ValidationError('Chỉ cập nhật được HĐ ở trạng thái Nháp.')
+        if attrs.get('payment_method', self.instance.payment_method) != self.instance.payment_method:
+            _check_methods(attrs, self.instance.clinic_id)
         return attrs
 
     def update(self, instance, validated_data):

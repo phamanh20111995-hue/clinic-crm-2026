@@ -16,7 +16,9 @@ import LuongDuyetPage from './LuongDuyetPage'
 import ThuePage from './ThuePage'
 import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
-import { DI_MUON, HOA_HONG, LICH_HEN, TINH_CONG } from './quyDinh'
+import ThongBaoPage from './ThongBaoPage'
+import TaiKhoanNhan from './TaiKhoanNhan'
+import { DI_MUON, HINH_THUC, HOA_HONG, LICH_HEN, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import './caidat.css'
 
@@ -43,6 +45,11 @@ const VIEWS = {
   'loai-luot': () => <DanhMucPage kind="visit_type" />,
   'trang-thai-data': () => <DanhMucPage kind="lead_status" />,
   'loai-chi': () => <DanhMucPage kind="expense" />,
+  'thong-bao': (p) => <ThongBaoPage {...p} />,
+  'hinh-thuc': (p) => <QuyDinhPage key="httt" title="Hình thức thanh toán" blocks={HINH_THUC} extraKeys={['pay.bank']} {...p}>
+    {f => <TaiKhoanNhan value={f.value('pay.bank')} onChange={v => f.set('pay.bank', v)}
+      onReset={f.info['pay.bank'].overridden && !f.dirty && !f.busy ? () => f.reset('pay.bank') : undefined} />}
+  </QuyDinhPage>,
   'tra-gop': () => <DanhMucPage kind="instal_partner" />,
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,

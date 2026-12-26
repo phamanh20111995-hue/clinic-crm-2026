@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
+from apps.cauhinh.services import check_methods
 from apps.customers.access import get_viewable_customer
 from apps.quyen.services import can, contract_q, customer_q, scope
 from .verify import SELF_VERIFY, can_verify
@@ -97,6 +98,7 @@ def deposit_list_create(request):
         amount, cash, trans, method = _split_amounts(d)
         if amount <= 0:
             return Response({'detail': 'So tien coc phai lon hon 0.'}, status=400)
+        check_methods(_num(d.get('clinic_id')) or request.user.home_clinic_id, {'cash': cash, 'transfer': trans})
         if not d.get('customer'):
             return Response({'detail': 'Thieu khach hang.'}, status=400)
         if not get_viewable_customer(request.user, d['customer']):

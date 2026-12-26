@@ -6,7 +6,7 @@ import VaiTroTab from './VaiTroTab'
 import PhanQuyenTab from './PhanQuyenTab'
 
 const TABS = [
-  { key: 'vai-tro', label: 'Vai trò và quyền', perm: 'roles.update' },
+  { key: 'vai-tro', label: 'Vai trò, quyền, cột', perm: 'roles.update' },
   { key: 'nguoi-dung', label: 'Người dùng và cơ sở', perm: 'users.manage' },
 ]
 
