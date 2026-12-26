@@ -1,5 +1,7 @@
 from django.utils import timezone
 
+from apps.cauhinh.services import get_setting
+
 DEFAULT_CARE = (1, 14, 21)
 
 def get_care_rule(service=None):
@@ -86,6 +88,6 @@ def compute_care_flag(customer, today=None):
         return {'kind': 'risk', 'label': f'Qua han {days}d'}
     if remain > 0 and days is not None and days >= book_d:
         return {'kind': 'book', 'label': 'Nhac dat lich'}
-    if 0 < remain <= 2:
+    if 0 < remain <= get_setting('care.low_sessions'):
         return {'kind': 'low', 'label': f'Sap het goi ({remain})'}
     return {'kind': 'ok', 'label': 'OK'}

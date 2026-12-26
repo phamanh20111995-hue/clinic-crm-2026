@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { getTodayAppointments, getUsers } from '../../../api/letan'
 import api from '../../../api/client'
+import { useCatalog } from '../../../store/configStore'
+import { waitAlert } from '../../../utils/waitAlert'
 
 const ACCENT = '#b45309'
 const C = {
@@ -24,11 +26,11 @@ function Kpi({ n, sub, label, color }) {
   )
 }
 
-function RoomCard({ r, occ, machs, busyIds }) {
+function RoomCard({ r, occ, machs, busyIds, rules }) {
   const isTv = occ && occ.status === 'consulting'
   const col = occ ? (isTv ? C.tv : C.dt) : C.free
   const mins = occ ? minsSince(occ.status_changed_at || occ.created_at) : null
-  const late = mins != null && mins > 45
+  const late = !!occ && !!waitAlert(occ, Date.now(), rules)
   const who = occ ? [occ.doctor_name, occ.bs_dieu_tri_name, occ.ktv_name].filter(Boolean).join(' · ') : ''
   return (
     <div style={{ borderRadius: 10, border: `1px solid ${col.bd}`, background: col.bg, padding: '9px 11px', position: 'relative', minHeight: 76 }}>
@@ -66,6 +68,7 @@ function RoomCard({ r, occ, machs, busyIds }) {
 }
 
 export default function PhongNhanSuTab() {
+  const waitRules = useCatalog('wait_rule')
   const [rooms, setRooms]       = useState([])
   const [machines, setMachines] = useState([])
   const [appts, setAppts]       = useState([])
@@ -159,7 +162,7 @@ export default function PhongNhanSuTab() {
             <div key={f}>
               <div style={{ padding: '6px 14px 2px', fontSize: 10.5, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: .5 }}>{f}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 9, padding: '4px 12px 12px' }}>
-                {floorMap[f].map(r => <RoomCard key={r.id} r={r} occ={roomOcc(r)} machs={machinesOf(r)} busyIds={busyIds} />)}
+                {floorMap[f].map(r => <RoomCard key={r.id} r={r} occ={roomOcc(r)} machs={machinesOf(r)} busyIds={busyIds} rules={waitRules} />)}
               </div>
             </div>
           ))}
@@ -179,7 +182,7 @@ export default function PhongNhanSuTab() {
                 const isTv = a.status === 'waiting_consult'
                 const col = isTv ? C.tv : C.dt
                 const mins = minsSince(a.status_changed_at || a.created_at)
-                const late = mins != null && mins > 15
+                const late = !!waitAlert(a, Date.now(), waitRules)
                 return (
                   <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 9px', border: '1px solid #fde68a', background: '#fffbeb', borderRadius: 9, marginBottom: 7 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>

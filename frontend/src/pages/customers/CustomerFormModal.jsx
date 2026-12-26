@@ -2,11 +2,11 @@ import { useState, useEffect, useRef } from 'react'
 import Modal from '../../components/ui/Modal'
 import { createCustomer, updateCustomer, checkPhone } from '../../api/customers'
 import { getMktUsers, getTeleUsers, getServices, getAllUsers } from '../../api/letan'
+import { useCatalog, catalogOptions } from '../../store/configStore'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
 import toast from 'react-hot-toast'
 
-const SOURCES = ['facebook', 'zalo', 'google', 'tiktok', 'referral', 'walkin', 'other']
 const DATA_TYPES = [
   { value: 'nong', label: '🔥 Nóng' },
   { value: 'am',   label: '🌤 Ấm' },
@@ -29,7 +29,6 @@ const STATUS_CHOICES = [
 
 const PROVINCES = ['Hà Nội','TP. Hồ Chí Minh','Hải Phòng','Đà Nẵng','Cần Thơ','Huế','Tuyên Quang','Lào Cai','Thái Nguyên','Phú Thọ','Bắc Ninh','Hưng Yên','Ninh Bình','Quảng Trị','Quảng Ngãi','Gia Lai','Khánh Hòa','Lâm Đồng','Đắk Lắk','Đồng Nai','Tây Ninh','Vĩnh Long','Đồng Tháp','Cà Mau','An Giang','Cao Bằng','Điện Biên','Hà Tĩnh','Lai Châu','Lạng Sơn','Nghệ An','Quảng Ninh','Thanh Hóa','Sơn La']
 
-const CUSTOMER_GROUPS = ['Khách mới','Khách thường','Khách thân thiết','VIP','VVIP','Khách giới thiệu','Khách nội bộ']
 
 const SectionTitle = ({ children }) => (
   <div className="col-span-2">
@@ -39,6 +38,8 @@ const SectionTitle = ({ children }) => (
 
 export default function CustomerFormModal({ onClose, customer, onSaved }) {
   const isEdit = !!customer
+  const sources = useCatalog('source')
+  const groups = useCatalog('group')
   const currentUser = useAuthStore(s => s.user)
   const myRole = getUserRole(currentUser)
   const canAssignCskh = ['LEAD_CSKH', 'QUAN_LY', 'CHU_DN'].includes(myRole)
@@ -206,7 +207,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
             <select className="input" value={form.source}
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
               onChange={(e) => set('source', e.target.value)}>
-              {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {catalogOptions(sources, form.source).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </div>
           <div>
@@ -232,7 +233,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
               onChange={(e) => set('customer_group', e.target.value)}>
               <option value="">— Chọn nhóm —</option>
-              {CUSTOMER_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+              {catalogOptions(groups, form.customer_group, 'name').map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
             </select>
           </div>
 

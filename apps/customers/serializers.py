@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
+from apps.cauhinh.services import catalog_items, check_catalog_code
 from .models import Customer, CustomerImage, CallHistory, ReturnRequest
 from . import care
 from .access import is_clinical
@@ -325,6 +326,16 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
             raise serializers.ValidationError('Số điện thoại đã tồn tại trong hệ thống.')
+        return value
+
+    def validate_source(self, value):
+        return check_catalog_code('source', value, self.instance and self.instance.source)
+
+    def validate_customer_group(self, value):
+        if not value or (self.instance and value == self.instance.customer_group):
+            return value
+        if not any(g.name == value and g.is_active for g in catalog_items('group')):
+            raise serializers.ValidationError('Nhóm khách này không có trong danh mục hoặc đã ngưng dùng.')
         return value
 
     def _sync_appointment(self, customer, appt_time_str):

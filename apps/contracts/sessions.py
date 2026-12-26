@@ -1,6 +1,6 @@
 """MỘT chỗ duy nhất ghi / hoàn buổi liệu trình. Không nơi nào khác được tạo TreatmentSession.
 
-- Chỉ lượt Điều trị mới tính buổi, và phải có người làm (KTV hoặc BS điều trị).
+- Chỉ lượt Điều trị mới tính buổi. Phải có người làm, phải thu tiền trước hay không: theo Cài đặt > Quy định lịch hẹn.
 - Gói của hợp đồng nháp / bị từ chối / đã xoá: không được trừ.
 - Hết buổi: từ chối, không ghi lố.
 - Ghi lại lần nữa cho cùng lịch hẹn + gói: bỏ qua, không trừ hai lần.
@@ -8,6 +8,8 @@
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
+
+from apps.cauhinh.services import get_setting
 
 from .models import TreatmentCourse, TreatmentSession
 
@@ -29,7 +31,7 @@ def record_sessions(appt, course_ids, date=None):
     ids = _ids(course_ids)
     if not ids or appt.visit_type != 'dieu_tri':
         return 0
-    if not (appt.ktv_id or appt.bs_dieu_tri_id):
+    if get_setting('appt.need_operator', appt.clinic_id) and not (appt.ktv_id or appt.bs_dieu_tri_id):
         raise _loi('Chưa chọn KTV hoặc BS điều trị cho buổi này. Chọn người làm rồi cho khách về.')
 
     courses = {c.id: c for c in TreatmentCourse.objects.select_for_update()
@@ -44,8 +46,12 @@ def record_sessions(appt, course_ids, date=None):
             continue
         name, contract = course.service.name, course.contract
         if not course.usable:
-            state = 'đã xoá' if contract.is_deleted else contract.get_approval_status_display().lower()
+            state = ('đã xoá' if contract.is_deleted else
+                     contract.get_approval_status_display().lower() if contract.approval_status not in course.usable_statuses() else
+                     'chưa thu đủ tiền')
             raise _loi(f'Gói "{name}" thuộc hợp đồng {contract.contract_no} ({state}) nên chưa trừ buổi được.')
+        if get_setting('appt.require_payment', appt.clinic_id) and contract.paid_total <= 0:
+            raise _loi(f'Hợp đồng {contract.contract_no} chưa thu tiền nên chưa cho khách về được. Thu tiền trước.')
         if course.buoi_con_lai <= 0:
             raise _loi(f'Gói "{name}" đã dùng hết {course.so_buoi} buổi. Bỏ chọn gói này hoặc làm hợp đồng mới.')
         TreatmentSession.objects.create(

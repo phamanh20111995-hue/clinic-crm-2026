@@ -19,12 +19,7 @@ class Customer(models.Model):
     phuong_xa = models.CharField(max_length=100, blank=True, default='', help_text='Xa / phuong')
     so_nha = models.CharField(max_length=100, blank=True, default='', help_text='So nha')
     duong = models.CharField(max_length=300, blank=True, default='', help_text='Duong')
-    SOURCE_CHOICES = [
-        ('facebook','Facebook'),('tiktok','TikTok'),('zalo','Zalo'),
-        ('google','Google/Maps'),('instagram','Instagram'),
-        ('gioi_thieu','Giới thiệu'),('walkin','Walk-in'),('khac','Không xác định'),
-    ]
-    source = models.CharField(max_length=20, choices=SOURCE_CHOICES)
+    source = models.CharField(max_length=60, help_text="Ma trong danh muc 'source' (Cai dat > Nguon khach)")
     DATA_TYPE_CHOICES = [('nong','Nóng'),('am','Ấm'),('thuong','Thường')]
     data_type = models.CharField(max_length=10, choices=DATA_TYPE_CHOICES, default='thuong')
     sale = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
@@ -74,6 +69,10 @@ class Customer(models.Model):
 
     def __str__(self):
         return f'{self.full_name} – {self.phone}'
+
+    def get_source_display(self):
+        from apps.cauhinh.services import catalog_name
+        return catalog_name('source', self.source)
 
 
 class CustomerImage(models.Model):

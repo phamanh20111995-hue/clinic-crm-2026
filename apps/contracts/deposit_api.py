@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.codes import next_code
 from apps.customers.access import is_clinical
 from .models import Deposit, Contract
 
@@ -28,12 +29,6 @@ def _parse_date(s):
         return timezone.datetime.strptime(s, '%Y-%m-%d').date()
     except (ValueError, TypeError):
         return None
-
-
-def _next_code():
-    last = Deposit.objects.order_by('-id').first()
-    n = (last.id + 1) if last else 1
-    return f'DC-{n:04d}'
 
 
 def _contract_con_no(c):
@@ -102,7 +97,7 @@ def deposit_list_create(request):
         if not d.get('customer'):
             return Response({'detail': 'Thieu khach hang.'}, status=400)
         dep = Deposit.objects.create(
-            code=_next_code(),
+            code=next_code('deposit', _num(d.get('clinic_id')) or None),
             customer_id=d.get('customer'),
             clinic_id=d.get('clinic_id') or None,
             amount=amount,

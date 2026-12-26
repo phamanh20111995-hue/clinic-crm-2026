@@ -1,3 +1,5 @@
+import { useCatalog } from '../../../store/configStore'
+import { waitAlert } from '../../../utils/waitAlert'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getTodayAppointments, getRooms, getUsers, checkinAppointment, toTreatment, getSaleUsers, assignSale, updateAppointment, enqueueAppointment, checkoutAppointment, getDayNote, getUiPrefs, saveUiPrefs } from '../../../api/letan'
@@ -20,13 +22,6 @@ import toast from 'react-hot-toast'
 const REVENUE_ROLES = ['QUAN_LY', 'CHU_DN', 'KE_TOAN']
 
 const ACCENT = '#b45309'
-const TRE_MIN = 15 // nguong tre (phut) — tam hardcode, se dua vao Cai dat sau
-const WAIT_ST = ['confirmed', 'waiting_consult', 'waiting_treat']
-function minutesInStatus(appt, now) {
-  const since = appt.status_changed_at || appt.created_at
-  if (!since) return null
-  return Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000))
-}
 
 function todayStr() {
   const d = new Date()
@@ -55,6 +50,7 @@ function StatCard({ label, value, accent }) {
 }
 
 export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
+  const waitRules = useCatalog('wait_rule')
   const navigate = useNavigate()
   const canSeeRevenue = REVENUE_ROLES.includes(getUserRole(useAuthStore(s => s.user)))
   const [appts, setAppts]         = useState([])
@@ -172,7 +168,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   const daDen      = appts.filter(a => !['pending', 'cancelled'].includes(a.status)).length
   const dangDT     = appts.filter(a => a.status === 'in_progress').length
   const hoanThanh  = appts.filter(a => a.status === 'done').length
-  const dangTre    = appts.filter(a => WAIT_ST.includes(a.status) && (minutesInStatus(a, now) ?? 0) > TRE_MIN).length
+  const dangTre    = appts.filter(a => !['consulting', 'in_progress'].includes(a.status) && waitAlert(a, now, waitRules)).length
   const daThu      = '0 ₫'
 
   // Waiting (dùng cho badge)
@@ -281,12 +277,12 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
 
   // Bat buoc co ly do (cancel_note) — giong Qub-X. reason: 'huy' | 'khong_den' | 'chua_chot'
   // chua_chot KHONG phai huy: status rieng 'chua_chot', khach da tu van nhung chua mua (van hien tren lich/danh sach)
-  const handleCancel = async (appt, reason, note = '') => {
+  const handleCancel = async (appt, reason, note = '', reasonId = null) => {
     const prev = appt
     const isCC = reason === 'chua_chot'
     const payload = isCC
-      ? { status: 'chua_chot', cancel_note: note }
-      : { status: 'cancelled', cancel_reason: reason, cancel_note: note }
+      ? { status: 'chua_chot', cancel_note: note, end_reason: reasonId }
+      : { status: 'cancelled', cancel_reason: reason, cancel_note: note, end_reason: reasonId }
     patchAppt({ ...appt, ...payload })
     try {
       const res = await updateAppointment(appt.id, payload)
@@ -494,7 +490,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
       )}
       {modal === 'cancel' && modalAppt && (
         <CancelApptModal appt={modalAppt} reason={cancelReason} onClose={closeModal}
-          onConfirm={(note) => handleCancel(modalAppt, cancelReason, note)} />
+          onConfirm={(note, reasonId) => handleCancel(modalAppt, cancelReason, note, reasonId)} />
       )}
       {modal === 'datlich' && modalAppt && (
         <DatLichModal appt={modalAppt} onClose={closeModal} onDone={() => { closeModal(); loadAppts() }} />

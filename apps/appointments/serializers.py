@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 from .models import Appointment, DayNote
 from apps.accounts.models import MANAGEMENT_ROLES
+from apps.cauhinh.services import get_setting
 from apps.customers.serializers import CustomerListSerializer
 
 
@@ -30,6 +31,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     machine_names      = serializers.SerializerMethodField()
     service_names      = serializers.SerializerMethodField()
     clinic_name        = serializers.CharField(source='clinic.name', read_only=True, default=None)
+    end_reason_name    = serializers.CharField(source='end_reason.name', read_only=True, default=None)
 
     def get_machine_names(self, obj):
         return [m.name for m in obj.machines.all()]
@@ -72,7 +74,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'room', 'room_name', 'room_floor',
             'treatment_room', 'treatment_room_name', 'treatment_room_floor',
             'machines', 'machine_names',
-            'clinic', 'clinic_name',
+            'end_reason', 'end_reason_name', 'clinic', 'clinic_name',
             'doctor', 'doctor_name',
             'bs_dieu_tri', 'bs_dieu_tri_name',
             'ktv', 'ktv_name',
@@ -110,7 +112,7 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
             'scheduled_at', 'service', 'services', 'status', 'visit_type',
             'room', 'treatment_room', 'machines',
             'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
-            'treatment_course_ids', 'cancel_reason', 'cancel_note',
+            'treatment_course_ids', 'cancel_reason', 'cancel_note', 'end_reason',
         ]
 
     def validate(self, attrs):
@@ -124,6 +126,25 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
             ids = attrs.get('treatment_course_ids')
             if new == 'done' and ids is not None and ids != self.instance.treatment_course_ids:
                 raise serializers.ValidationError({'detail': 'Khách đã về, buổi đã trừ nên không đổi gói được. Nhờ Quản lý mở lại lượt này.'})
+        if ('scheduled_at' in attrs and attrs['scheduled_at'] != self.instance.scheduled_at and not self.instance.is_walkin
+                and self.context['request'].user.role == 'LE_TAN'
+                and get_setting('appt.walkin_edit_only', self.instance.clinic_id)):
+            raise serializers.ValidationError({'detail': 'Lịch này do bộ phận khác đặt. Bộ phận đó đổi giờ, lễ tân chỉ đổi giờ lịch khách vãng lai.'})
+        return self._validate_end(attrs, old, new)
+
+    def _validate_end(self, attrs, old, new):
+        """Ket thuc luot (huy / khong den / chua chot): ly do theo danh muc trong Cai dat."""
+        reason = attrs.get('end_reason', self.instance.end_reason)
+        if new not in ('cancelled', 'chua_chot'):
+            if new != old:                      # luot duoc mo lai -> bo ly do cu
+                attrs.update(end_reason=None, cancel_reason='', cancel_note='')
+            return attrs
+        kind = 'chua_chot' if new == 'chua_chot' else (attrs.get('cancel_reason', self.instance.cancel_reason) or 'huy')
+        if reason and reason.kind != f'end_{kind}':
+            raise serializers.ValidationError({'detail': 'Lý do không thuộc đúng nhóm.'})
+        note = attrs.get('cancel_note', self.instance.cancel_note)
+        if new != old and not reason and not (note or '').strip() and get_setting(f'end.require_{kind}'):
+            raise serializers.ValidationError({'detail': 'Chọn hoặc nhập lý do trước khi kết thúc lượt.'})
         return attrs
 
 

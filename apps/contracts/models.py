@@ -39,6 +39,13 @@ class Contract(models.Model):
     class Meta: verbose_name='Hợp đồng'; ordering=['-created_at']
     def __str__(self): return f'{self.contract_no} — {self.customer}'
 
+    @property
+    def paid_total(self):
+        """Khach da tra (gom coc da tru). HD chua duyet thi chua co phieu thu -> lay so khai luc tao HD."""
+        paid = [p.total for p in self.payments.all()]
+        money = sum(paid) if paid else self.cash_amount + self.transfer_amount + self.card_amount + self.installment_amount
+        return money + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted)
+
 class TreatmentCourse(models.Model):
     """Lieu trinh theo tung dich vu, sinh ra khi chot HD."""
     contract = models.ForeignKey('Contract', on_delete=models.CASCADE, related_name='courses')
@@ -61,12 +68,19 @@ class TreatmentCourse(models.Model):
         return self.sessions.filter(is_deleted=False).count()
 
     # HD o trang thai nay thi goi moi duoc dung (tru buoi, tinh vao 'con lai')
-    USABLE_CONTRACT_STATUSES = ('pending_kt', 'approved')
+    # (Cai dat > Lich hen > Quy dinh: 'appt.session_usable')
+    @staticmethod
+    def usable_statuses():
+        from apps.cauhinh.services import get_setting
+        return ('pending_kt', 'approved') if get_setting('appt.session_usable') == 'submitted' else ('approved',)
 
     @property
     def usable(self):
+        from apps.cauhinh.services import get_setting
         c = self.contract
-        return not self.is_deleted and not c.is_deleted and c.approval_status in self.USABLE_CONTRACT_STATUSES
+        if self.is_deleted or c.is_deleted or c.approval_status not in self.usable_statuses():
+            return False
+        return get_setting('appt.session_usable') != 'approved_paid' or c.paid_total >= c.final_amount
 
     @property
     def buoi_con_lai(self):

@@ -1,5 +1,6 @@
 from django.db import transaction
 from rest_framework import serializers
+from apps.cauhinh.codes import next_code
 from .models import Supplier, Product, StockEntry, StockEntryLine, StockMovement, SupplierPayment
 
 
@@ -75,18 +76,8 @@ class StockEntryCreateSerializer(serializers.ModelSerializer):
         return lines
 
     def create(self, validated_data):
-        from django.utils import timezone
         lines_data = validated_data.pop('lines')
-        today = timezone.now()
-        prefix = f"PN-{today.strftime('%Y%m%d')}-"
-        last = StockEntry.objects.filter(entry_no__startswith=prefix).order_by('-entry_no').first()
-        seq = 1
-        if last:
-            try:
-                seq = int(last.entry_no.split('-')[-1]) + 1
-            except (ValueError, IndexError):
-                seq = 1
-        validated_data['entry_no'] = f"{prefix}{seq:03d}"
+        validated_data['entry_no'] = next_code('stock_entry')
         validated_data['created_by'] = self.context['request'].user
 
         total_cost = 0

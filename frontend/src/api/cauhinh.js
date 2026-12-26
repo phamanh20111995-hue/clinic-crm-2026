@@ -1,0 +1,18 @@
+import api from './client'
+
+const B = '/api/cauhinh'
+export const getBootstrap = () => api.get(`${B}/bootstrap/`)
+export const getSettings = (clinic) => api.get(`${B}/settings/`, { params: { clinic: clinic ?? '' } })
+export const saveSettings = (values, clinic = null) => api.patch(`${B}/settings/`, { clinic, values })
+export const getCodes = () => api.get(`${B}/codes/`)
+
+export const getCatalog = (kind) => api.get(`${B}/catalog/${kind}/`)
+export const createCatalogItem = (kind, data) => api.post(`${B}/catalog/${kind}/`, data)
+export const updateCatalogItem = (kind, id, data) => api.patch(`${B}/catalog/${kind}/${id}/`, data)
+export const deleteCatalogItem = (kind, id) => api.delete(`${B}/catalog/${kind}/${id}/`)
+
+export const getCareRules = () => api.get(`${B}/care-rules/`)
+export const saveCareRule = (data) => api.put(`${B}/care-rules/`, data)
+export const deleteCareRule = (service) => api.delete(`${B}/care-rules/`, { params: { service } })
+
+export const getAuditLog = (params) => api.get('/api/audit/', { params })

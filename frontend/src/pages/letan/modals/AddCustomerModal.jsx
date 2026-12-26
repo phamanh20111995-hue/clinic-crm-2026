@@ -1,3 +1,4 @@
+import { useCatalog, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect, useRef } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { createCustomer, getServices } from '../../../api/letan'
@@ -7,11 +8,6 @@ import toast from 'react-hot-toast'
 // + Khach moi day du (y het Qub-X). Nguon mac dinh = walkin (khach vang lai).
 const BD = '#dde3ef'
 const VIOLET = '#6d28d9'
-const SOURCES = [
-  ['walkin', 'Khách vãng lai (Walk-in)'], ['gioi_thieu', 'Giới thiệu'],
-  ['facebook', 'Facebook'], ['tiktok', 'TikTok'], ['zalo', 'Zalo'],
-  ['google', 'Google/Maps'], ['instagram', 'Instagram'], ['khac', 'Không xác định'],
-]
 const GIAYTO = [['', '—'], ['cccd', 'CCCD'], ['ho_chieu', 'Hộ chiếu']]
 
 const lbl = { fontSize: 11.5, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 5 }
@@ -24,6 +20,7 @@ function Field({ label, req, children }) {
 }
 
 export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated }) {
+  const sources = useCatalog('source')
   const [f, setF] = useState({
     full_name: '', phone: prefillPhone || '', gender: '', dob: '', email: '', source: 'walkin',
     quoc_tich: '', dan_toc: '', loai_giay_to: '', so_giay_to: '', nghe_nghiep: '', noi_lam_viec: '',
@@ -90,7 +87,7 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
           </div>
           <Field label="Nguồn khách">
             <select style={inp} value={f.source} onChange={e => set('source', e.target.value)}>
-              {SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {catalogOptions(sources, f.source).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </Field>
 

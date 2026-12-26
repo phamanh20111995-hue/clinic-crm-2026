@@ -19,6 +19,7 @@ from apps.accounts.permissions import IsLeTan
 from apps.customers.access import clinical_customer_ids, is_clinical
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
+from apps.cauhinh.services import get_setting
 
 LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
 logger = logging.getLogger(__name__)
@@ -530,7 +531,7 @@ def walkin_create(request):
             notes=data.get('notes', ''),
             booked_by=request.user,
             clinic=request.user.home_clinic,  # Dot 2B: dong dau co so
-            status='confirmed',
+            status='confirmed' if get_setting('appt.walkin_confirmed', request.user.home_clinic_id) else 'pending',
             is_walkin=True,
             visit_type=data.get('visit_type', 'tu_van'),
         )

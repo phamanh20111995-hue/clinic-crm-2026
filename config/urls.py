@@ -31,4 +31,5 @@ urlpatterns = [
     path('api/support/',      include('apps.support.urls')),
     path('api/charts/',       include('apps.charts.urls')),
     path('api/audit/',        include('apps.audit.urls')),
+    path('api/cauhinh/',      include('apps.cauhinh.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

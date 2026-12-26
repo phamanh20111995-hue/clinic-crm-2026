@@ -59,6 +59,7 @@ class Appointment(models.Model):
     CANCEL_REASON_CHOICES = [('huy', 'Huỷ lịch hẹn'), ('khong_den', 'Không đến')]
     cancel_reason = models.CharField(max_length=20, blank=True, default='', choices=CANCEL_REASON_CHOICES, help_text='Ly do khi trang thai cancelled: huy / khong_den')
     cancel_note = models.CharField(max_length=500, blank=True, default='', help_text='Ly do chi tiet (free text) khi ket thuc luot: huy / khong den / chua chot — luu vao ho so')
+    end_reason = models.ForeignKey('cauhinh.CatalogItem', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Ly do chon tu danh muc (Cai dat > Ly do ket thuc luot)')
 
     def save(self, *args, **kwargs):
         # Dong ho cho: moi lan doi trang thai thi dong dau lai thoi diem (reset dong ho)

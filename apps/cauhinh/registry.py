@@ -1,0 +1,94 @@
+"""Khai báo mọi cài đặt. Thêm một quy tắc mới = thêm một dòng ở đây rồi gọi get_setting() ở nơi dùng.
+Mặc định luôn bằng cách hệ thống đang chạy, để bật lên không làm ai mất việc."""
+from dataclasses import dataclass
+
+from rest_framework.exceptions import ValidationError
+
+DATE_PARTS = {'': '', 'YY': '%y', 'YYYY': '%Y', 'YYMM': '%y%m', 'YYYYMM': '%Y%m', 'YYMMDD': '%y%m%d', 'YYYYMMDD': '%Y%m%d'}
+RESETS = {'none': '', 'year': '%Y', 'month': '%Y%m', 'day': '%Y%m%d'}
+_NEEDS = {'none': 0, 'year': 1, 'month': 2, 'day': 3}
+_HAS = {'': 0, 'YY': 1, 'YYYY': 1, 'YYMM': 2, 'YYYYMM': 2, 'YYMMDD': 3, 'YYYYMMDD': 3}
+CODE_MAX = 20
+
+
+def _bool(v):
+    if not isinstance(v, bool):
+        raise ValueError('Phải là bật hoặc tắt.')
+    return v
+
+
+def _int(lo, hi):
+    def check(v):
+        if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+            raise ValueError(f'Phải là số từ {lo} đến {hi}.')
+        return v
+    return check
+
+
+def _choice(*allowed):
+    def check(v):
+        if v not in allowed:
+            raise ValueError('Lựa chọn không hợp lệ.')
+        return v
+    return check
+
+
+def _code(v):
+    if not isinstance(v, dict):
+        raise ValueError('Quy tắc mã không hợp lệ.')
+    prefix = str(v.get('prefix', '')).strip().upper()
+    date, reset, digits = v.get('date', ''), v.get('reset', 'none'), v.get('digits')
+    if not 1 <= len(prefix) <= 6 or not prefix.isalnum():
+        raise ValueError('Tiền tố gồm 1–6 chữ hoặc số, không có dấu cách hay gạch.')
+    if date not in DATE_PARTS or reset not in RESETS:
+        raise ValueError('Lựa chọn không hợp lệ.')
+    if isinstance(digits, bool) or not isinstance(digits, int) or not 3 <= digits <= 8:
+        raise ValueError('Số chữ số từ 3 đến 8.')
+    if _HAS[date] < _NEEDS[reset]:
+        raise ValueError('Đếm lại theo kỳ nào thì trong mã phải có thời gian của kỳ đó, nếu không mã sẽ trùng.')
+    if len(prefix) + (len(date) + 1 if date else 0) + 1 + digits > CODE_MAX:
+        raise ValueError(f'Mã dài quá {CODE_MAX} ký tự.')
+    return {'prefix': prefix, 'date': date, 'reset': reset, 'digits': digits}
+
+
+@dataclass(frozen=True)
+class Def:
+    default: object
+    check: object
+    label: str
+    per_clinic: bool = True
+
+
+def _c(prefix, date, reset, digits):
+    return {'prefix': prefix, 'date': date, 'reset': reset, 'digits': digits}
+
+
+SETTINGS = {
+    # Lịch hẹn
+    'appt.need_operator': Def(True, _bool, 'Buổi điều trị phải có KTV hoặc BS mới cho khách về'),
+    'appt.require_payment': Def(False, _bool, 'Bắt buộc có thu tiền mới được hoàn thành lịch'),
+    'appt.session_usable': Def('submitted', _choice('submitted', 'approved', 'approved_paid'),
+                               'Buổi trong gói dùng được khi hợp đồng', per_clinic=False),
+    'appt.walkin_confirmed': Def(True, _bool, 'Khách vãng lai vào thẳng "đã đến"'),
+    'appt.walkin_edit_only': Def(True, _bool, 'Lễ tân chỉ sửa giờ được lịch khách vãng lai'),
+    # Lý do kết thúc lượt
+    'end.require_huy': Def(True, _bool, 'Bắt buộc có lý do khi huỷ', per_clinic=False),
+    'end.require_khong_den': Def(True, _bool, 'Bắt buộc có lý do khi không đến', per_clinic=False),
+    'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
+    # Chăm sóc
+    'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    # Quy tắc đánh mã
+    'code.contract': Def(_c('HĐ', 'YYYY', 'year', 4), _code, 'Mã hợp đồng'),
+    'code.deposit': Def(_c('DC', '', 'none', 4), _code, 'Mã phiếu cọc'),
+    'code.expense': Def(_c('DXC', '', 'none', 4), _code, 'Mã đề xuất chi'),
+    'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
+}
+
+
+def clean(key, value):
+    if key not in SETTINGS:
+        raise ValidationError({'detail': f'Không có cài đặt "{key}".'})
+    try:
+        return SETTINGS[key].check(value)
+    except ValueError as e:
+        raise ValidationError({'detail': f'{SETTINGS[key].label}: {e}'})

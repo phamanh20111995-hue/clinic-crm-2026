@@ -2,28 +2,27 @@ import { useState, useEffect } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { SORT_OPTS, sortAppts, resolveSaleName } from './KanbanView'
 import InlineEditCell from '../../../components/common/InlineEditCell'
+import { useCatalog } from '../../../store/configStore'
+import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
+import { endText } from '../../../utils/endReason'
 import MachineMultiSelect from '../../../components/common/MachineMultiSelect'
 
 const roomLabel = (r) => r.name + (r.floor_name ? ' · ' + r.floor_name : '')
 import InlineCourseCell from '../../../components/common/InlineCourseCell'
 
 const ACCENT = '#b45309'
-const TRE_MIN = 15 // nguong tre (phut)
-function minutesInStatus(appt, now) {
-  const since = appt.status_changed_at || appt.created_at
-  if (!since) return null
-  return Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000))
-}
-function clockInfo(appt, now) {
-  const mins = minutesInStatus(appt, now)
+function clockInfo(appt, now, rules) {
+  const mins = waitMinutes(appt, now)
   if (mins == null) return null
   const s = appt.status
+  const alert = waitAlert(appt, now, rules)
+  const on = (text, color) => ({ text, color: alert?.color ?? color, blink: alert?.level === 'nhay', tip: alert ? [alert.name, alert.message].filter(Boolean).join(': ') : undefined })
+  if (s === 'pending') return alert && on(`⏱ Quá giờ ${mins}′`)
   if (s === 'confirmed' || s === 'waiting_consult' || s === 'waiting_treat') {
-    const late = mins > TRE_MIN
-    return { text: `⏱ Chờ ${mins}′${late ? ' trễ' : ''}`, color: late ? '#dc2626' : '#b45309' }
+    return on(`⏱ Chờ ${mins}′${alert ? ' trễ' : ''}`, '#b45309')
   }
-  if (s === 'consulting')  return { text: `⏱ Tư vấn ${mins}′`, color: '#92400e' }
-  if (s === 'in_progress') return { text: `⏱ Làm ${mins}′`,   color: '#15803d' }
+  if (s === 'consulting')  return on(`⏱ Tư vấn ${mins}′`, '#92400e')
+  if (s === 'in_progress') return on(`⏱ Làm ${mins}′`, '#15803d')
   return null
 }
 
@@ -193,6 +192,7 @@ export default function AppointmentTableView({
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
   // Advanced filter states
+  const waitRules = useCatalog('wait_rule')
   const [sourceF,   setSourceF]   = useState('')
   const [groupF,    setGroupF]    = useState('')
   const [dataTypeF, setDataTypeF] = useState('')
@@ -567,7 +567,7 @@ export default function AppointmentTableView({
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                         <InlineEditCell
                           value={appt.status}
-                          displayValue={<StatusBadge status={appt.status} status_display={appt.status_display} cancel_reason={appt.cancel_reason} cancel_note={appt.cancel_note} />}
+                          displayValue={<StatusBadge status={appt.status} status_display={appt.status_display} cancel_reason={appt.cancel_reason} cancel_note={endText(appt)} />}
                           options={statusOptions}
                           searchable={false}
                           onSave={(v) => {
@@ -577,7 +577,7 @@ export default function AppointmentTableView({
                             else return onUpdateField(appt, 'status', v)
                           }}
                         />
-                        {(() => { const c = clockInfo(appt, now); return c ? <div style={{ fontSize: 10, fontWeight: 700, color: c.color, marginTop: 3 }}>{c.text}</div> : null })()}
+                        {(() => { const c = clockInfo(appt, now, waitRules); return c ? <div title={c.tip} className={c.blink ? 'wait-blink' : undefined} style={{ fontSize: 10, fontWeight: 700, color: c.color, marginTop: 3 }}>{c.text}</div> : null })()}
                       </td>
 
                       {/* 11 Phòng tư vấn — inline edit */}

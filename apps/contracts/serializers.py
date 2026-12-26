@@ -1,5 +1,6 @@
 from django.db import transaction
 from rest_framework import serializers
+from apps.cauhinh.codes import next_code
 from .models import Contract, TreatmentCourse, TreatmentSession
 
 
@@ -147,20 +148,9 @@ class ContractCreateSerializer(serializers.ModelSerializer):
         return customer
 
     def create(self, validated_data):
-        # Auto-generate contract_no: HĐ-YYYY-NNN
-        from django.utils import timezone
-        year = timezone.now().year
-        last = Contract.objects.filter(contract_no__startswith=f'HĐ-{year}-').order_by('-contract_no').first()
-        if last:
-            try:
-                seq = int(last.contract_no.split('-')[-1]) + 1
-            except (ValueError, IndexError):
-                seq = 1
-        else:
-            seq = 1
-        validated_data['contract_no'] = f'HĐ-{year}-{seq:04d}'
         validated_data['created_by'] = self.context['request'].user
         validated_data['clinic'] = self.context['request'].user.home_clinic  # Dot 2C: dong dau co so
+        validated_data['contract_no'] = next_code('contract', self.context['request'].user.home_clinic_id)
         # Nguoi ban mac dinh = nguoi tao neu khong chon
         if not validated_data.get('nguoi_ban'):
             validated_data['nguoi_ban'] = self.context['request'].user

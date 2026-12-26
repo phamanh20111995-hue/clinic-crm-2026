@@ -431,7 +431,7 @@ class TreatmentCourseListCreateView(generics.ListAPIView):
             return qs.filter(contract_id=contract_id)
         # Goi cua HD nhap / tu choi / da xoa: an, tru khi lo da lam buoi (giu lich su)
         used = TreatmentSession.objects.filter(course=OuterRef('pk'), is_deleted=False)
-        return qs.filter(Q(contract__is_deleted=False, contract__approval_status__in=TreatmentCourse.USABLE_CONTRACT_STATUSES)
+        return qs.filter(Q(contract__is_deleted=False, contract__approval_status__in=TreatmentCourse.usable_statuses())
                          | Exists(used))
 
 

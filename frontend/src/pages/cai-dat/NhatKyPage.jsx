@@ -1,0 +1,66 @@
+import { useState, useEffect, useCallback } from 'react'
+import { getAuditLog } from '../../api/cauhinh'
+import { Head, Loading, LoadError } from './ui'
+
+const ACTION = {
+  'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.delete': 'Xoá hợp đồng nháp', 'appointment.reopen': 'Mở lại lượt đã về',
+  'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
+  'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
+}
+const FIELD = {
+  total: 'Tổng', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
+  verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
+  name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
+}
+const VALUE = { cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
+  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
+const SUB = { prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở' }
+
+function show(v) {
+  if (v === null || v === undefined || v === '') return '(trống)'
+  if (v === true) return 'bật'
+  if (v === false) return 'tắt'
+  if (typeof v === 'number') return v.toLocaleString('vi-VN')
+  if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== null && x !== '').map(([k, x]) => `${SUB[k] ?? k} ${show(x)}`).join(', ')
+  return VALUE[v] ?? v
+}
+
+export default function NhatKyPage() {
+  const [filter, setFilter] = useState({ action: '', from: '', to: '' })
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(() => {
+    setFailed(false)
+    const params = Object.fromEntries(Object.entries({ ...filter, page }).filter(([, v]) => v))
+    getAuditLog(params).then(r => setData(r.data)).catch(() => setFailed(true))
+  }, [filter, page])
+  useEffect(load, [load])
+  const change = (p) => { setPage(1); setFilter(f => ({ ...f, ...p })) }
+  const pages = data ? Math.max(1, Math.ceil(data.count / 20)) : 1
+
+  return (
+    <>
+      <Head title="Nhật ký thao tác" />
+      <div className="cd-bar">
+        <select className="cd-in" aria-label="Loại việc" value={filter.action} onChange={e => change({ action: e.target.value })}><option value="">Mọi việc</option>{Object.entries(ACTION).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <input type="date" className="cd-in" aria-label="Từ ngày" value={filter.from} onChange={e => change({ from: e.target.value })} />
+        <input type="date" className="cd-in" aria-label="Đến ngày" value={filter.to} onChange={e => change({ to: e.target.value })} />
+      </div>
+      {failed ? <LoadError onRetry={load} /> : !data ? <Loading /> : <>
+        <div className="cd-tw"><table>
+          <thead><tr><th>Lúc</th><th>Người làm</th><th>Việc</th><th>Chi tiết</th></tr></thead>
+          <tbody>{data.results.map(r => (
+            <tr key={r.id}>
+              <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td>{r.actor_name || 'Hệ thống'}</td><td>{ACTION[r.action] ?? r.action}</td>
+              <td>{r.summary}{Object.entries(r.changes).map(([k, [a, b]]) => <div key={k} className="cd-sm"><span className="cd-mut">{FIELD[k] ? `${FIELD[k]}: ` : ''}{show(a)} → </span>{show(b)}</div>)}</td>
+            </tr>))}</tbody>
+        </table>{!data.results.length && <div className="cd-em">Chưa có thao tác nào khớp.</div>}</div>
+        <div className="cd-save" style={{ marginTop: 10, boxShadow: 'none' }}><span className="cd-mut">{data.count} dòng</span>
+          <button className="cd-btn s cd-r" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Trước</button><span>Trang {page} / {pages}</span>
+          <button className="cd-btn s" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Tiếp</button></div>
+      </>}
+    </>
+  )
+}

@@ -28,6 +28,11 @@
   #root { width: 100%; min-height: 100vh; }
 }
 
+/* Cảnh báo khách chờ mức "nhấp nháy" (Cài đặt > Cảnh báo khách chờ) */
+@keyframes wait-blink { 50% { opacity: .25; } }
+.wait-blink { animation: wait-blink 1s infinite; }
+@media (prefers-reduced-motion: reduce) { .wait-blink { animation: none; text-decoration: underline; } }
+
 /* ── Components (v1 + v2) ────────────────────────────────────────── */
 @layer components {
 

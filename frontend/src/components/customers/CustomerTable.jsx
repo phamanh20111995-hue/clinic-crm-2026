@@ -14,6 +14,7 @@ import InlineTextCell from '../common/InlineTextCell'
 import InlineMultiSelectCell from '../common/InlineMultiSelectCell'
 import InlineCourseCell from '../common/InlineCourseCell'
 import { updateAppointment } from '../../api/appointments'
+import { useCatalog, catalogOptions } from '../../store/configStore'
 
 const STATUS_COLORS = {
   chua_goi: 'gray', da_goi: 'blue', khong_nghe: 'orange', thue_bao: 'orange',
@@ -38,17 +39,6 @@ const CARE_STATUS_COLORS = {
   dang_theo: 'blue', khieu_nai: 'red', tam_dung: 'orange', hen_quay_lai: 'purple', ngung: 'gray', hoan_thanh: 'green',
 }
 
-const SOURCES = [
-  { value: 'facebook', label: 'Facebook' },
-  { value: 'zalo', label: 'Zalo' },
-  { value: 'google', label: 'Google/Maps' },
-  { value: 'tiktok', label: 'TikTok' },
-  { value: 'instagram', label: 'Instagram' },
-  { value: 'gioi_thieu', label: 'Giới thiệu' },
-  { value: 'walkin', label: 'Walk-in' },
-  { value: 'khac', label: 'Khác' },
-]
-const CUSTOMER_GROUPS = ['Khách mới','Khách thường','Khách thân thiết','VIP','VVIP','Khách giới thiệu','Khách nội bộ']
 const PROVINCES = ['Hà Nội','TP. Hồ Chí Minh','Hải Phòng','Đà Nẵng','Cần Thơ','Huế','Tuyên Quang','Lào Cai','Thái Nguyên','Phú Thọ','Bắc Ninh','Hưng Yên','Ninh Bình','Quảng Trị','Quảng Ngãi','Gia Lai','Khánh Hòa','Lâm Đồng','Đắk Lắk','Đồng Nai','Tây Ninh','Vĩnh Long','Đồng Tháp','Cà Mau','An Giang','Cao Bằng','Điện Biên','Hà Tĩnh','Lai Châu','Lạng Sơn','Nghệ An','Quảng Ninh','Thanh Hóa','Sơn La']
 const UNASSIGNED_ROLE_OPTIONS = [
   { value: 'tele', label: 'Chưa có Tele' },
@@ -176,6 +166,8 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const [customTo, setCustomTo] = useState('')
   const [loading, setLoading] = useState(true)
   const [showFilterPanel, setShowFilterPanel] = useState(false)
+  const sources = useCatalog('source')
+  const groups = useCatalog('group')
   const [sourceFilter, setSourceFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
   const [provinceFilter, setProvinceFilter] = useState('')
@@ -289,7 +281,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             <InlineEditCell
               value={c.source || ''}
               displayValue={<span style={{ color: '#64748b' }}>{c.source_display ?? c.source ?? '—'}</span>}
-              options={SOURCES}
+              options={catalogOptions(sources, c.source || '')}
               searchable={false}
               onSave={(v) => handleSaveField(c, 'source', v)}
             />
@@ -302,7 +294,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             <InlineEditCell
               value={c.customer_group || ''}
               displayValue={<span style={{ color: '#64748b' }}>{c.customer_group || '—'}</span>}
-              options={[{ value: '', label: '— Chọn nhóm —' }, ...CUSTOMER_GROUPS.map(g => ({ value: g, label: g }))]}
+              options={[{ value: '', label: '— Chọn nhóm —' }, ...catalogOptions(groups, c.customer_group || '', 'name')]}
               onSave={(v) => handleSaveField(c, 'customer_group', v)}
             />
           )
@@ -652,11 +644,11 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <select value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1) }} style={selectStyle}>
                 <option value="">Tất cả nguồn</option>
-                {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {sources.map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
               </select>
               <select value={groupFilter} onChange={e => { setGroupFilter(e.target.value); setPage(1) }} style={selectStyle}>
                 <option value="">Tất cả nhóm</option>
-                {CUSTOMER_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+                {groups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
               </select>
               <select value={provinceFilter} onChange={e => { setProvinceFilter(e.target.value); setPage(1) }} style={selectStyle}>
                 <option value="">Tất cả tỉnh</option>

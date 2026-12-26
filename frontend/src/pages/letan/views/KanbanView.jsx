@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconSettings, IconAdjustmentsHorizontal } from '@tabler/icons-react'
+import { useCatalog, useSetting } from '../../../store/configStore'
+import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
+import { endText } from '../../../utils/endReason'
 
 const ACCENT = '#b45309'
-const TRE_MIN = 15 // nguong tre (phut) — tam hardcode, se dua vao Cai dat "Canh bao khach cho" sau
 
 const STATUS_CFG = {
   pending:         { label: 'Đã đặt',     bg: '#fef9c3', color: '#854d0e' },
@@ -22,15 +24,6 @@ const VISIT_CFG = {
   tai_kham:  { label: 'Tái khám',  border: '#6d28d9' },
   khieu_nai: { label: 'Khiếu nại', border: '#991b1b' },
 }
-const GROUP_CFG = {
-  'Khách mới':        { bg: '#e0f2fe', color: '#0369a1' },
-  'Khách thường':     { bg: '#f1f5f9', color: '#475569' },
-  'Khách thân thiết': { bg: '#dcfce7', color: '#15803d' },
-  'VIP':              { bg: '#fef3c7', color: '#92400e' },
-  'VVIP':             { bg: '#f3e8ff', color: '#7c3aed' },
-  'Khách giới thiệu': { bg: '#ccfbf1', color: '#0f766e' },
-  'Khách nội bộ':     { bg: '#e2e8f0', color: '#334155' },
-}
 const AVATAR_PALETTE = [
   { bg: '#e0e7ff', color: '#4338ca' }, { bg: '#dcfce7', color: '#15803d' },
   { bg: '#fef3c7', color: '#92400e' }, { bg: '#fce7f3', color: '#9d174d' },
@@ -46,23 +39,20 @@ function fmtTime(iso) {
   const d = new Date(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-function minutesInStatus(appt, now) {
-  const since = appt.status_changed_at || appt.created_at
-  if (!since) return null
-  return Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000))
-}
-function clockInfo(appt, now) {
-  const mins = minutesInStatus(appt, now)
+function clockInfo(appt, now, rules) {
+  const mins = waitMinutes(appt, now)
   if (mins == null) return null
   const s = appt.status
+  const alert = waitAlert(appt, now, rules)
+  const on = (text, bg, color) => (alert
+    ? { text, bg: alert.level === 'cam' ? '#fffbeb' : '#fef2f2', color: alert.color, blink: alert.level === 'nhay', tip: [alert.name, alert.message].filter(Boolean).join(': ') }
+    : { text, bg, color })
+  if (s === 'pending') return alert && on(`⏱ Quá giờ ${mins}′`)
   if (s === 'confirmed' || s === 'waiting_consult' || s === 'waiting_treat') {
-    const late = mins > TRE_MIN
-    return late
-      ? { text: `⏱ Chờ ${mins}′ trễ`, bg: '#fef2f2', color: '#dc2626' }
-      : { text: `⏱ Chờ ${mins}′`, bg: '#fff7ed', color: '#b45309' }
+    return on(`⏱ Chờ ${mins}′${alert ? ' trễ' : ''}`, '#fff7ed', '#b45309')
   }
-  if (s === 'consulting')  return { text: `⏱ Tư vấn ${mins}′`, bg: '#fef3c7', color: '#92400e' }
-  if (s === 'in_progress') return { text: `⏱ Làm ${mins}′`,   bg: '#dcfce7', color: '#15803d' }
+  if (s === 'consulting')  return on(`⏱ Tư vấn ${mins}′`, '#fef3c7', '#92400e')
+  if (s === 'in_progress') return on(`⏱ Làm ${mins}′`, '#dcfce7', '#15803d')
   return null
 }
 
@@ -205,14 +195,14 @@ export function sortAppts(list, by, dir) {
   })
 }
 
-function menuItems(appt) {
+function menuItems(appt, walkinOnly) {
   const s = appt.status
   const isCC = s === 'chua_chot'
   const common = [['view', '🔍  Xem hồ sơ khách'], ['copy', '📋  Sao chép SĐT']]
   const active = s !== 'done' && s !== 'cancelled' && s !== 'chua_chot'   // chua_chot = da ket thuc
   if (active) common.push(['phanlai', '✎  Phân phòng · nhân sự'])
   if (isCC) common.push(['datlai', '📅  Đặt lịch quay lại'])     // khach hen quay lai → tao lich MOI
-  if (appt.is_walkin && !isCC) common.push(['edit', '✎  Sửa / đổi giờ'])  // chua_chot: khach ve roi, khong sua gio luot cu
+  if ((appt.is_walkin || !walkinOnly) && !isCC) common.push(['edit', '✎  Sửa / đổi giờ'])  // chua_chot: khach ve roi, khong sua gio luot cu
   if (!active) return { common, forward: [], lui: [], term: [] }
   let forward = []
   if (s === 'pending') forward = [['den', 'Khách đã đến'], ['tuvan', 'Bắt đầu tư vấn'], ['dieutri', 'Bắt đầu điều trị'], ['hoanthanh', 'Hoàn thành']]
@@ -242,6 +232,9 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
   const [statusFilter, setStatusFilter] = useState('')
   const [visitFilter, setVisitFilter] = useState('')
   const [showFilterPanel, setShowFilterPanel] = useState(false)
+  const waitRules = useCatalog('wait_rule')
+  const groups = useCatalog('group')
+  const walkinOnly = useSetting('appt.walkin_edit_only', true)
   const [sourceF, setSourceF] = useState('')
   const [groupF, setGroupF] = useState('')
   const [dataTypeF, setDataTypeF] = useState('')
@@ -334,10 +327,16 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
     setMenuPos({ top: r.bottom + 4, left: Math.max(8, r.right - 214) })
     setMenuAppt(appt)
   }
+  // Thẻ nằm thấp: đẩy menu lên cho lọt màn hình
+  const menuRef = useRef(null)
+  useLayoutEffect(() => {
+    const h = menuRef.current?.offsetHeight
+    if (h) setMenuPos(p => { const top = Math.max(8, Math.min(p.top, window.innerHeight - h - 8)); return top === p.top ? p : { ...p, top } })
+  }, [menuAppt])
   const closeMenu = () => setMenuAppt(null)
   const runAction = (key) => { const a = menuAppt; closeMenu(); onAction?.(a, key) }
 
-  const mi = menuAppt ? menuItems(menuAppt) : null
+  const mi = menuAppt ? menuItems(menuAppt, walkinOnly) : null
   const miStyle = { display: 'flex', alignItems: 'center', gap: 2, padding: '7px 10px', borderRadius: 7, color: '#334155', cursor: 'pointer', fontSize: 12.5, whiteSpace: 'nowrap' }
   const sep = <div style={{ height: 1, background: '#f1f5f9', margin: '4px 2px' }} />
 
@@ -499,8 +498,8 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                     const cd = appt.customer_detail || {}
                     const phone = appt.customer_phone || cd.phone
                     const grp = cd.customer_group
-                    const gc = GROUP_CFG[grp]
-                    const clk = clockInfo(appt, now)
+                    const gColor = groups.find(g => g.name === grp)?.color || '#475569'
+                    const clk = clockInfo(appt, now, waitRules)
                     const stages = buildStages(appt)
                     const expanded = detailMode === 'day' || expandedIds.has(appt.id)
                     const hasStage = stages.tv.reached || stages.dt.reached
@@ -515,7 +514,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                         <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8, paddingRight: 24 }}>
                           <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: '#1e293b', borderRadius: 5, padding: '1px 6px' }}>{idx + 1}</span>
                           <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044' }}>{fmtTime(appt.scheduled_at)}</span>
-                          {clk && <span style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: clk.bg, color: clk.color }}>{clk.text}</span>}
+                          {clk && <span title={clk.tip} className={clk.blink ? 'wait-blink' : undefined} style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: clk.bg, color: clk.color }}>{clk.text}</span>}
                         </div>
                         {/* Hàng 2: avatar + tên + nhóm KH + SĐT */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -523,7 +522,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 140 }}>{appt.customer_name}</span>
-                              {grp && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: (gc || GROUP_CFG['Khách thường']).bg, color: (gc || GROUP_CFG['Khách thường']).color }}>{grp}</span>}
+                              {grp && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: gColor + '1a', color: gColor }}>{grp}</span>}
                               {appt.is_walkin && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#ffedd5', color: '#b45309' }}>Walk-in</span>}
                             </div>
                             {phone && <div style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace', marginTop: 1 }}>{phone}</div>}
@@ -533,8 +532,8 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                         {appt.service_name && <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, display: 'flex', gap: 6 }}><span>💉</span><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{appt.service_name}</span></div>}
                         {cd.services_interest_names?.length > 0 && <div style={{ fontSize: 10.5, color: '#6d28d9', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>💡 {cd.services_interest_names.join(', ')}</div>}
                         {(cd.source_display || cd.province) && <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 4 }}>📍 {[cd.source_display, cd.province].filter(Boolean).join(' · ')}</div>}
-                        {isCancelled && appt.cancel_note && <div title={appt.cancel_note} style={{ fontSize: 10.5, color: '#b91c1c', marginTop: 5, background: '#fef2f2', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>✕ {appt.cancel_note}</div>}
-                        {isChuaChot && appt.cancel_note && <div title={appt.cancel_note} style={{ fontSize: 10.5, color: '#9a3412', marginTop: 5, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>○ {appt.cancel_note}</div>}
+                        {isCancelled && endText(appt) && <div title={endText(appt)} style={{ fontSize: 10.5, color: '#b91c1c', marginTop: 5, background: '#fef2f2', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>✕ {endText(appt)}</div>}
+                        {isChuaChot && endText(appt) && <div title={endText(appt)} style={{ fontSize: 10.5, color: '#9a3412', marginTop: 5, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>○ {endText(appt)}</div>}
                         {/* Phòng · nhân sự · máy — lịch sử cộng dồn theo chặng */}
                         {!isTerminal && (expanded ? <DayAssign stages={stages} /> : <GonAssign stages={stages} />)}
                         {/* Footer: tiến độ chặng + bung + trạng thái */}
@@ -561,7 +560,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
       {menuAppt && mi && (
         <>
           <div onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-          <div style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 214, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 12px 28px rgba(15,23,42,.18)', padding: 5, zIndex: 41 }}>
+          <div ref={menuRef} style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 214, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 12px 28px rgba(15,23,42,.18)', padding: 5, zIndex: 41 }}>
             {mi.common.map(([k, label]) => <div key={k} onClick={() => runAction(k)} style={k === 'phanlai' ? { ...miStyle, background: '#f5f3ff', color: '#6d28d9', fontWeight: 600 } : miStyle}>{label}</div>)}
             {mi.forward.length > 0 && sep}
             {mi.forward.map(([k, label]) => <div key={k} onClick={() => runAction(k)} style={miStyle}>▶  {label}</div>)}

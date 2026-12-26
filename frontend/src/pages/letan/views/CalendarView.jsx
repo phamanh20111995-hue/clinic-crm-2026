@@ -1,3 +1,4 @@
+import { useCatalog } from '../../../store/configStore'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getAppointmentsRange } from '../../../api/letan'
 
@@ -33,7 +34,6 @@ const WD_FULL = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ N�
 const apptMin = (a) => { const d = new Date(a.scheduled_at); return d.getHours() * 60 + d.getMinutes() }
 const apptHM = (a) => { const d = new Date(a.scheduled_at); return `${nn(d.getHours())}:${nn(d.getMinutes())}` }
 const roomOf = (a) => a.treatment_room_name || a.room_name || ''
-const isNew = (a) => (a.customer_detail?.customer_group === 'Khách mới')
 
 function overlapCols(evs) {
   const s = evs.map(e => ({ e, start: apptMin(e), end: apptMin(e) + durOf(e) })).sort((a, b) => a.start - b.start)
@@ -52,6 +52,8 @@ function overlapCols(evs) {
 const navBtn = { border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', background: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }
 
 export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCreateAt }) {
+  const newGroup = useCatalog('group').find(g => g.code === 'khach_moi')?.name
+  const isNew = (a) => !!newGroup && a.customer_detail?.customer_group === newGroup
   const [calView, setCalView] = useState(() => { try { return localStorage.getItem(CAL_LS) || 'day' } catch { return 'day' } })
   const [appts, setAppts] = useState([])
   const [loading, setLoading] = useState(false)

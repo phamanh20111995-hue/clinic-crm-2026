@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 
 import calendar
+from apps.cauhinh.codes import next_code
 from .models import (
     ExpenseRequest, ExpenseApproval, ExpensePayout, Payment,
     CashReconciliation, CashDeposit, Deposit,
@@ -30,12 +31,6 @@ def _parse_date(s):
         return timezone.datetime.strptime(s, '%Y-%m-%d').date()
     except (ValueError, TypeError):
         return None
-
-
-def _next_code():
-    last = ExpenseRequest.objects.order_by('-id').first()
-    n = (last.id + 1) if last else 1
-    return f'DXC-{n:04d}'
 
 
 @api_view(['POST'])
@@ -194,7 +189,7 @@ def expense_list_create(request):
         chain = build_expense_chain(category, amount, getattr(request.user, 'role', None))
         with transaction.atomic():
             e = ExpenseRequest.objects.create(
-                code=_next_code(),
+                code=next_code('expense', _num(d.get('clinic_id')) or None),
                 clinic_id=d.get('clinic_id') or None,
                 category=category,
                 title=title,

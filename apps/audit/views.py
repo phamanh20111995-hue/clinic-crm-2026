@@ -27,7 +27,8 @@ class ActivityLogListView(generics.ListAPIView):
     serializer_class = ActivityLogSerializer
 
     def get_queryset(self):
-        qs = scope_by_clinic(ActivityLog.objects.all(), self.request.user)
+        # Dang xem 1 co so van phai thay cac thay doi chung toan he (clinic trong)
+        qs = scope_by_clinic(ActivityLog.objects.all(), self.request.user) | ActivityLog.objects.filter(clinic__isnull=True)
         p = self.request.query_params
         for key in ('action', 'target_type'):
             if p.get(key):
