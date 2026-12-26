@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.services import catalog_items
 from apps.quyen.services import can, contract_q, scope
 from .verify import SELF_VERIFY, can_verify, initial_status
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
@@ -22,18 +23,22 @@ def _num(v):
         return 0
 
 
-def _next_disbursement_date(start):
-    """T+1, bo qua Thu 6 (4) / Thu 7 (5) / CN (6)."""
-    d = start + timedelta(days=1)
-    while d.weekday() in (4, 5, 6):
+def _disbursement_date(start, days, skip):
+    """Ngày tiền về: đếm `days` ngày làm việc kể từ hôm sau, không đếm các thứ trong `skip`."""
+    d = start
+    while days or d.weekday() in skip:
         d += timedelta(days=1)
+        if days and d.weekday() not in skip:
+            days -= 1
     return d
 
 
 def build_installment(payment, inst_payload, r_date):
     """Tao 1 Installment tu payload: tach phi/lai theo ben chiu, tinh pk_net, trang thai giai ngan.
     Dung chung cho luong THU TIEN (thu no) va luong DUYET HD (tra gop luc tao)."""
-    provider_type = inst_payload.get('provider_type', 'vay_tieu_dung')
+    name = (inst_payload.get('provider') or '').strip()
+    partner = next((i.data for i in catalog_items('instal_partner') if i.name.lower() == name.lower()), {})
+    provider_type = partner.get('type') or inst_payload.get('provider_type') or 'vay_tieu_dung'
     principal = _num(inst_payload.get('principal')) or int(payment.installment_amount)
     conversion_fee = _num(inst_payload.get('conversion_fee'))
     interest = _num(inst_payload.get('interest'))
@@ -64,11 +69,11 @@ def build_installment(payment, inst_payload, r_date):
     if provider_type == 'the_tin_dung':
         inst_status, expected_date, actual_date = 'da_ve', r_date, r_date
     else:  # vay_tieu_dung -> cho giai ngan
-        inst_status, expected_date, actual_date = 'cho_giai_ngan', _next_disbursement_date(r_date), None
+        inst_status, expected_date, actual_date = 'cho_giai_ngan', _disbursement_date(r_date, partner.get('days', 1), partner.get('skip', (4, 5, 6))), None
 
     return Installment.objects.create(
         payment=payment,
-        provider=inst_payload.get('provider', ''),
+        provider=name,
         ref_no=inst_payload.get('ref_no', ''),
         provider_type=provider_type,
         principal=principal,

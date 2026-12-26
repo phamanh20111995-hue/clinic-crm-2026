@@ -18,7 +18,7 @@ from .serializers import (
 from apps.quyen.services import appointment_q, can, customer_q, scope
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
-from apps.cauhinh.services import get_setting
+from apps.cauhinh.services import check_catalog_code, codes_with, get_setting
 
 logger = logging.getLogger(__name__)
 
@@ -309,8 +309,8 @@ def enqueue(request, pk):
     POST /api/appointments/{id}/enqueue/
     Lễ tân chọn loại lượt và đưa KH vào hàng chờ.
     Chỉ gọi được khi status='confirmed'.
-    Body: { visit_type: 'tu_van' | 'dieu_tri' | 'tai_kham' | 'khieu_nai' }
-    → dieu_tri  : status='waiting_treat'
+    Body: { visit_type: mã trong danh mục Loại lượt hẹn }
+    → loại điều trị : status='waiting_treat'
     → còn lại   : status='waiting_consult'
     """
     if not can(request.user, 'appointments.reception'):
@@ -322,13 +322,11 @@ def enqueue(request, pk):
     if appt.status != 'confirmed':
         return Response({'detail': 'Khách chưa xác nhận đến.'}, status=400)
 
-    visit_type = request.data.get('visit_type')
-    valid_types = [c[0] for c in Appointment.VISIT_TYPE_CHOICES]
-    if not visit_type or visit_type not in valid_types:
-        return Response({'detail': f'visit_type không hợp lệ. Chọn một trong: {valid_types}'}, status=400)
-
-    appt.visit_type = visit_type
-    appt.status = 'waiting_treat' if visit_type == 'dieu_tri' else 'waiting_consult'
+    try:
+        appt.visit_type = check_catalog_code('visit_type', request.data.get('visit_type'), appt.visit_type)
+    except ValidationError:
+        return Response({'detail': 'Loại lượt này không có trong danh mục hoặc đã ngưng dùng.'}, status=400)
+    appt.status = 'waiting_treat' if appt.is_treatment else 'waiting_consult'
     appt.save(update_fields=['visit_type', 'status'])
 
     return Response(AppointmentListSerializer(appt, context={'request': request}).data)
@@ -352,7 +350,8 @@ def to_treatment(request, pk):
     if appt.status != 'consulting':
         return Response({'detail': 'Chỉ chuyển điều trị khi đang tư vấn.'}, status=400)
 
-    appt.visit_type = 'dieu_tri'
+    if not appt.is_treatment:
+        appt.visit_type = 'dieu_tri'
     appt.status     = 'waiting_treat'
     appt.room       = None   # giải phóng phòng tư vấn
     appt.save(update_fields=['visit_type', 'status', 'room'])
@@ -516,7 +515,7 @@ def walkin_create(request):
     primary = Service.objects.filter(id=svc_ids[0]).first() if svc_ids else data.get('service')
 
     with transaction.atomic():
-        if not created_customer and customer.status in ('chua_goi', 'da_goi', 'hen_goi', 'can_tv'):
+        if not created_customer and customer.status in codes_with('lead_status', 'queue'):
             customer.status = 'dat_lich'
             customer.save(update_fields=['status', 'updated_at'])
         appt = Appointment.objects.create(

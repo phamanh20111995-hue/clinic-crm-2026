@@ -33,16 +33,7 @@ class Customer(models.Model):
     truc_page = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='trucpage_customers', limit_choices_to={'role':'TRUC_PAGE'})
     services_interest = models.ManyToManyField('services.Service', blank=True, related_name='interested_customers')
-    STATUS_CHOICES = [
-        ('chua_goi','Chưa gọi'),('da_goi','Đã gọi'),
-        ('khong_nghe','Không nghe máy'),('thue_bao','Thuê bao'),
-        ('sai_so','Sai số'),('tu_choi','Từ chối'),('hoan_so','Hoãn số'),
-        ('dat_lich','Đặt lịch'),('hen_goi','Hẹn gọi lại'),
-        ('can_tv','Cần tư vấn thêm'),('khong_qt','Không quan tâm'),
-        ('cho_phan_cskh','Chờ phân CSKH'),
-        ('dang_cham_soc','Đang chăm sóc'),
-    ]
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='chua_goi')
+    status = models.CharField(max_length=20, default='chua_goi', help_text="Ma trong danh muc 'lead_status' (Cai dat > Trang thai data)")
     call_count = models.IntegerField(default=0)
     customer_group = models.CharField(max_length=200, blank=True)
     appointment_date = models.DateField(null=True, blank=True)
@@ -70,6 +61,10 @@ class Customer(models.Model):
     def __str__(self):
         return f'{self.full_name} – {self.phone}'
 
+    def get_status_display(self):
+        from apps.cauhinh.services import catalog_name
+        return catalog_name('lead_status', self.status)
+
     def get_source_display(self):
         from apps.cauhinh.services import catalog_name
         return catalog_name('source', self.source)
@@ -90,11 +85,15 @@ class CallHistory(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='calls')
     tele = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='call_histories')
     call_number = models.IntegerField()
-    result = models.CharField(max_length=20, choices=Customer.STATUS_CHOICES)
+    result = models.CharField(max_length=20, help_text="Ma trong danh muc 'lead_status'")
     consult_result = models.CharField(max_length=20, blank=True)
     notes = models.TextField(blank=True)
     recording_file = models.FileField(upload_to='recordings/', blank=True)
     called_at = models.DateTimeField(auto_now_add=True)
+
+    def get_result_display(self):
+        from apps.cauhinh.services import catalog_name
+        return catalog_name('lead_status', self.result)
 
     class Meta:
         verbose_name='Lịch sử gọi'; ordering=['-called_at']

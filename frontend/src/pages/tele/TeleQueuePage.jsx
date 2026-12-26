@@ -13,11 +13,6 @@ const DATA_TYPE = {
   thuong: { label: '❄ Thường',color: 'gray' },
 }
 
-const STATUS_LABELS = {
-  moi: 'Mới', dang_tu_van: 'Đang tư vấn', da_tu_van: 'Đã tư vấn',
-  khong_lien_lac: 'Không liên lạc',
-}
-
 export default function TeleQueuePage() {
   const [queue, setQueue] = useState([])
   const [loading, setLoading] = useState(true)
@@ -83,7 +78,7 @@ export default function TeleQueuePage() {
                           <span className="text-xs text-gray-400">{c.source}</span>
                           <span className="text-gray-300">·</span>
                           <span className="text-xs text-gray-400">
-                            {STATUS_LABELS[c.status] ?? c.status}
+                            {c.status_display}
                           </span>
                           {c.notes && (
                             <>

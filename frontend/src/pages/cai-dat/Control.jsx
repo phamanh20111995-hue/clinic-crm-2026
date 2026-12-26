@@ -1,0 +1,21 @@
+import { Switch } from './ui'
+
+export const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+
+/** Một ô cài đặt. kind: bỏ trống = công tắc, mảng [giá trị, nhãn] = ô chọn, {min, max, unit} = ô số, 'weekdays' = chọn thứ, 'hours' = [giờ mở, giờ đóng]. */
+export default function Control({ kind, label, value, disabled, onChange }) {
+  if (!kind) return <Switch label={label} checked={value} disabled={disabled} onChange={onChange} />
+  if (Array.isArray(kind)) return <select className="cd-in" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value)}>{kind.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  if (kind === 'weekdays') return (
+    <div className="cd-days" role="group" aria-label={label}>{DAYS.map((d, i) => {
+      const on = value.includes(i)
+      return <button key={d} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={disabled} onClick={() => onChange(on ? value.filter(x => x !== i) : [...value, i].sort())}>{d}</button>
+    })}</div>
+  )
+  if (kind === 'hours') {
+    const pick = (i, name, from, to) => <select className="cd-in" style={{ width: 'auto' }} aria-label={name} disabled={disabled} value={value[i]} onChange={e => onChange(value.map((h, k) => (k === i ? Number(e.target.value) : h)))}>
+      {Array.from({ length: to - from + 1 }, (_, h) => <option key={h} value={h + from}>{String(h + from).padStart(2, '0')}:00</option>)}</select>
+    return <span className="cd-unit">{pick(0, 'Giờ mở cửa', 0, 23)} đến {pick(1, 'Giờ đóng cửa', 1, 24)}</span>
+  }
+  return <span className="cd-unit"><input type="number" min={kind.min} max={kind.max} className="cd-in num" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />{kind.unit}</span>
+}

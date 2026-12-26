@@ -29,7 +29,7 @@ def _ids(raw):
 def record_sessions(appt, course_ids, date=None):
     """Trừ 1 buổi ở mỗi gói đã chọn. Trả về số buổi vừa ghi."""
     ids = _ids(course_ids)
-    if not ids or appt.visit_type != 'dieu_tri':
+    if not ids or not appt.is_treatment:
         return 0
     if get_setting('appt.need_operator', appt.clinic_id) and not (appt.ktv_id or appt.bs_dieu_tri_id):
         raise _loi('Chưa chọn KTV hoặc BS điều trị cho buổi này. Chọn người làm rồi cho khách về.')

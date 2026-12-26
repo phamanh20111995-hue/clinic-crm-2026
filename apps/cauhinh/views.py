@@ -124,7 +124,7 @@ def _clean_item(kind, k, payload, instance=None):
         v.pop('color', None)
     if k.clean_data and ('data' in v or instance is None):
         try:
-            v['data'] = k.clean_data(v.get('data') or {})
+            v['data'] = k.clean_data(v.get('data') or {}, instance)
         except ValueError as e:
             raise ValidationError({'detail': str(e)})
     elif not k.clean_data:

@@ -1,3 +1,4 @@
+import { useCatalog, useVisitTypes, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { IconRefresh, IconAlertTriangle, IconSearch, IconFilter, IconX } from '@tabler/icons-react'
 import { getTuaAllocations } from '../../../api/ketoan'
@@ -30,19 +31,9 @@ const ST = {
 const ROLE_LABELS = { BS_TU_VAN: 'BS tư vấn', BS_DIEU_TRI: 'BS điều trị', KTV: 'KTV', SALE: 'Sale' }
 
 // Dong bo voi bang Khach hang / Lich hen
-const SOURCES = [
-  { value: 'facebook', label: 'Facebook' }, { value: 'zalo', label: 'Zalo' },
-  { value: 'google', label: 'Google/Maps' }, { value: 'tiktok', label: 'TikTok' },
-  { value: 'instagram', label: 'Instagram' }, { value: 'gioi_thieu', label: 'Giới thiệu' },
-  { value: 'walkin', label: 'Walk-in' }, { value: 'khac', label: 'Khác' },
-]
-const CUSTOMER_GROUPS = ['Khách mới', 'Khách thường', 'Khách thân thiết', 'VIP', 'VVIP', 'Khách giới thiệu', 'Khách nội bộ']
 const PROVINCES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Hải Phòng', 'Đà Nẵng', 'Cần Thơ', 'Huế', 'Tuyên Quang', 'Lào Cai', 'Thái Nguyên', 'Phú Thọ', 'Bắc Ninh', 'Hưng Yên', 'Ninh Bình', 'Quảng Trị', 'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa', 'Lâm Đồng', 'Đắk Lắk', 'Đồng Nai', 'Tây Ninh', 'Vĩnh Long', 'Đồng Tháp', 'Cà Mau', 'An Giang', 'Cao Bằng', 'Điện Biên', 'Hà Tĩnh', 'Lai Châu', 'Lạng Sơn', 'Nghệ An', 'Quảng Ninh', 'Thanh Hóa', 'Sơn La']
 const DATA_TYPE_LABELS = { nong: '🔥 Nóng', am: '🌤 Ấm', thuong: '❄ Thường' }
 const DATA_TYPE_COLORS = { nong: { bg: '#fee2e2', c: '#991b1b' }, am: { bg: '#fef9c3', c: '#854d0e' }, thuong: { bg: '#f1f5f9', c: '#475569' } }
-// Loai lich — dong bo tu bang Lich hen; phan biet khach moi (tu van) vs khach lieu trinh (dieu tri/tai kham)
-const VISIT_LABELS = { tu_van: 'Tư vấn', dieu_tri: 'Điều trị', tai_kham: 'Tái khám', khieu_nai: 'Khiếu nại' }
-const VISIT_COLORS = { tu_van: { bg: '#dbeafe', c: '#1d4ed8' }, dieu_tri: { bg: '#dcfce7', c: '#15803d' }, tai_kham: { bg: '#ede9fe', c: '#6d28d9' }, khieu_nai: { bg: '#fee2e2', c: '#991b1b' } }
 
 const navBtnStyle = { border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', background: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }
 const selectStyle = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, outline: 'none', fontFamily: 'inherit', background: '#fff' }
@@ -75,6 +66,9 @@ function Pill({ children, bg = '#f1f5f9', c = '#475569' }) {
 const EMPTY_F = { q: '', role: '', person: '', status: '', source: '', group: '', province: '', data_type: '', visit_type: '' }
 
 export default function ChiaTuaTab() {
+  const sources = useCatalog('source')
+  const groupItems = useCatalog('group')
+  const visits = useVisitTypes()
   const [date, setDate]   = useState(todayStr())
   const [data, setData]   = useState({ results: [], cho_xac_nhan: 0, da_xac_nhan: 0, tu_choi: 0, huy: 0 })
   const [loading, setLoading] = useState(true)
@@ -212,7 +206,7 @@ export default function ChiaTuaTab() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <select value={f.visit_type} onChange={e => set('visit_type', e.target.value)} style={selectStyle}>
                 <option value="">Tất cả loại lượt</option>
-                {Object.entries(VISIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {visits.options(f.visit_type).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
               <select value={f.person} onChange={e => set('person', e.target.value)} style={selectStyle}>
                 <option value="">Tất cả người nhận</option>
@@ -220,11 +214,11 @@ export default function ChiaTuaTab() {
               </select>
               <select value={f.source} onChange={e => set('source', e.target.value)} style={selectStyle}>
                 <option value="">Tất cả nguồn</option>
-                {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {catalogOptions(sources, f.source).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
               <select value={f.group} onChange={e => set('group', e.target.value)} style={selectStyle}>
                 <option value="">Tất cả nhóm KH</option>
-                {CUSTOMER_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+                {catalogOptions(groupItems, f.group, 'name').map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
               </select>
               <select value={f.province} onChange={e => set('province', e.target.value)} style={selectStyle}>
                 <option value="">Tất cả tỉnh/thành</option>
@@ -261,11 +255,11 @@ export default function ChiaTuaTab() {
                     </td></tr>
                   ) : paged.map(g => {
                     const dt = DATA_TYPE_COLORS[g.data_type]
-                    const vt = VISIT_COLORS[g.visit_type]
+                    const vt = visits.of(g.visit_type)
                     return (
                       <tr key={g.appointment} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={td}><b style={{ color: '#0f2044' }}>{g.customer || '—'}</b></td>
-                        <td style={td}>{vt ? <Pill bg={vt.bg} c={vt.c}>{g.visit_type_display || VISIT_LABELS[g.visit_type]}</Pill> : EMPTY}</td>
+                        <td style={td}>{vt ? <Pill bg={vt.bg} c={vt.c}>{vt.label}</Pill> : EMPTY}</td>
                         <td style={{ ...td, fontFamily: 'monospace', color: '#374151' }}>{fmtPhone(g.phone)}</td>
                         <td style={{ ...td, color: '#64748b' }}>{g.source_display || '—'}</td>
                         <td style={{ ...td, color: '#64748b' }}>{g.customer_group || '—'}</td>

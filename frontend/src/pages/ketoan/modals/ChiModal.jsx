@@ -1,7 +1,8 @@
+import { useCatalog, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconFileInvoice, IconArrowRight } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
-import { createExpense, editExpense, uploadExpenseDoc, EXPENSE_CATEGORIES } from '../../../api/expenses'
+import { createExpense, editExpense, uploadExpenseDoc } from '../../../api/expenses'
 import { previewFlow } from '../../../api/cauhinh'
 import { getClinics } from '../../../api/clinics'
 import { getSalaryConfigs } from '../../../api/ketoan'
@@ -11,7 +12,9 @@ const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 export default function ChiModal({ onClose, onDone, editing }) {
   const [clinics, setClinics] = useState([])
   const [clinic, setClinic] = useState(editing?.clinic_id ?? '')
-  const [category, setCategory] = useState(editing?.category ?? 'co_so')
+  const categories = catalogOptions(useCatalog('expense'), editing?.category)
+  const [picked, setCategory] = useState(editing?.category)
+  const category = picked ?? categories[0]?.value ?? 'khac'
   const [title, setTitle] = useState(editing?.title ?? '')
   const [amount, setAmount] = useState(editing ? String(editing.amount) : '')
   const [method, setMethod] = useState(editing?.payment_method ?? 'cash')
@@ -113,7 +116,7 @@ export default function ChiModal({ onClose, onDone, editing }) {
             <div>
               <label style={lbl}>Loại chi *</label>
               <select value={category} onChange={e => setCategory(e.target.value)} style={{ ...inp, cursor: 'pointer' }}>
-                {EXPENSE_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                {categories.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             </div>
           </div>

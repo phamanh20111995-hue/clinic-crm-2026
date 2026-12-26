@@ -2,12 +2,14 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes, parser_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 
 import calendar
 from apps.cauhinh.codes import next_code
+from apps.cauhinh.services import check_catalog_code
 from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
 from .models import (
@@ -15,6 +17,13 @@ from .models import (
     CashReconciliation, CashDeposit, Deposit,
 )
 
+
+
+def _category(code, current=None):
+    try:
+        return check_catalog_code('expense', code, current)
+    except ValidationError:
+        raise ValidationError({'detail': 'Loại chi này không có trong danh mục hoặc đã ngưng dùng.'})
 
 
 def _num(v):
@@ -192,7 +201,7 @@ def expense_list_create(request):
         title = (d.get('title') or '').strip()
         if not title:
             return Response({'detail': 'Thieu noi dung chi.'}, status=400)
-        category = d.get('category') or 'khac'
+        category = _category(d.get('category') or 'khac')
         chain = _chain(request.user, amount)
         with transaction.atomic():
             e = ExpenseRequest.objects.create(
@@ -361,7 +370,7 @@ def expense_edit(request, pk):
         return Response({'detail': 'Chi nguoi tao (hoac quan ly) duoc sua.'}, status=403)
     d = request.data or {}
     amount = _num(d.get('amount')) or int(e.amount)
-    category = d.get('category') or e.category
+    category = _category(d.get('category') or e.category, e.category)
     chain = _chain(e.requested_by, amount)
     with transaction.atomic():
         e.title = (d.get('title') or e.title).strip()

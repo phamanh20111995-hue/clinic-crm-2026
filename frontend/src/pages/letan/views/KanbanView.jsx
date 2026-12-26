@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconSettings, IconAdjustmentsHorizontal } from '@tabler/icons-react'
-import { useCan, useCatalog, useSetting } from '../../../store/configStore'
+import { useCan, useCatalog, useSetting, useVisitTypes } from '../../../store/configStore'
 import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
 import { endText } from '../../../utils/endReason'
 
@@ -18,12 +18,6 @@ const STATUS_CFG = {
   chua_chot:       { label: 'Chưa chốt',  bg: '#ffedd5', color: '#9a3412' },
 }
 const CANCEL_LABEL = { huy: 'Đã huỷ', khong_den: 'Không đến' }
-const VISIT_CFG = {
-  tu_van:    { label: 'Tư vấn',    border: '#1d4ed8' },
-  dieu_tri:  { label: 'Điều trị',  border: '#15803d' },
-  tai_kham:  { label: 'Tái khám',  border: '#6d28d9' },
-  khieu_nai: { label: 'Khiếu nại', border: '#991b1b' },
-}
 const AVATAR_PALETTE = [
   { bg: '#e0e7ff', color: '#4338ca' }, { bg: '#dcfce7', color: '#15803d' },
   { bg: '#fef3c7', color: '#92400e' }, { bg: '#fce7f3', color: '#9d174d' },
@@ -169,11 +163,6 @@ const LANE_HEADER_COLOR = {
 }
 const REFRESH_OPTS = [[0, 'Tắt'], [10, 'Mỗi 10 giây'], [30, 'Mỗi 30 giây'], [60, 'Mỗi 60 giây']]
 const STATUS_FILTER_OPTIONS = [{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(STATUS_CFG).map(([k, c]) => ({ value: k, label: c.label }))]
-const VISIT_FILTER_OPTIONS = [
-  { value: '', label: 'Tất cả loại lượt' },
-  { value: 'tu_van', label: 'Tư vấn' }, { value: 'dieu_tri', label: 'Điều trị' },
-  { value: 'tai_kham', label: 'Tái khám' }, { value: 'khieu_nai', label: 'Khiếu nại' },
-]
 // Sap xep (dung chung voi Danh sach)
 export const SORT_OPTS = [
   ['scheduled', '🕐 Giờ bắt đầu'],
@@ -243,6 +232,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
   const [showFilterPanel, setShowFilterPanel] = useState(false)
   const waitRules = useCatalog('wait_rule')
   const groups = useCatalog('group')
+  const visits = useVisitTypes()
   const can = useCan()
   const walkinOnly = useSetting('appt.walkin_edit_only', true) && !can('appointments.reschedule')
   const [sourceF, setSourceF] = useState('')
@@ -373,7 +363,8 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
           {STATUS_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <select value={visitFilter} onChange={e => setVisitFilter(e.target.value)} style={selectStyle}>
-          {VISIT_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          <option value="">Tất cả loại lượt</option>
+          {visits.options(visitFilter).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <button onClick={() => setShowFilterPanel(v => !v)}
           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '7px 12px', borderRadius: 7, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', position: 'relative',
@@ -503,7 +494,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                     const isTerminal = isCancelled || isChuaChot
                     const st = STATUS_CFG[appt.status] || { label: appt.status, bg: '#f1f5f9', color: '#64748b' }
                     const badgeLabel = isCancelled ? (CANCEL_LABEL[appt.cancel_reason] || 'Đã huỷ') : st.label
-                    const vt = VISIT_CFG[appt.visit_type]
+                    const vt = visits.of(appt.visit_type)
                     const av = avatarOf(appt.customer_name)
                     const cd = appt.customer_detail || {}
                     const phone = appt.customer_phone || cd.phone
@@ -517,7 +508,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                     return (
                       <div key={appt.id} draggable={can('appointments.update')}
                         onDragStart={(e) => handleDragStart(e, appt)} onDragEnd={handleDragEnd} onClick={() => handleCardClick(appt)}
-                        style={{ position: 'relative', background: beingDragged ? '#f8fafc' : '#fff', border: '1px solid #e2e8f0', borderLeft: `4px solid ${vt?.border || '#e2e8f0'}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', opacity: beingDragged ? 0.5 : (isTerminal ? 0.85 : 1), boxShadow: '0 1px 2px rgba(15,23,42,.06)', userSelect: 'none', flexShrink: 0 }}>
+                        style={{ position: 'relative', background: beingDragged ? '#f8fafc' : '#fff', border: '1px solid #e2e8f0', borderLeft: `4px solid ${vt?.c || '#e2e8f0'}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', opacity: beingDragged ? 0.5 : (isTerminal ? 0.85 : 1), boxShadow: '0 1px 2px rgba(15,23,42,.06)', userSelect: 'none', flexShrink: 0 }}>
                         <button onClick={(e) => openMenu(e, appt)}
                           style={{ position: 'absolute', top: 7, right: 7, width: 22, height: 20, border: 'none', background: 'transparent', color: '#94a3b8', fontWeight: 700, fontSize: 16, lineHeight: 1, cursor: 'pointer' }}>⋯</button>
                         {/* Hàng 1: STT + giờ + đồng hồ (pill) */}

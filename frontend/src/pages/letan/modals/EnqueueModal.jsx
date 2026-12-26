@@ -1,3 +1,4 @@
+import { useVisitTypes } from '../../../store/configStore'
 import { useState } from 'react'
 import { IconX, IconCheck } from '@tabler/icons-react'
 import { enqueueAppointment } from '../../../api/letan'
@@ -6,22 +7,16 @@ import toast from 'react-hot-toast'
 const ACCENT = '#b45309'
 const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }
 
-const VISIT_TYPES = [
-  { key: 'tu_van',    label: 'Tư vấn',   color: '#7c3aed', bg: '#ede9fe' },
-  { key: 'dieu_tri',  label: 'Điều trị', color: '#dc2626', bg: '#fee2e2' },
-  { key: 'tai_kham',  label: 'Tái khám', color: '#15803d', bg: '#dcfce7' },
-  { key: 'khieu_nai', label: 'Khiếu nại',color: '#92400e', bg: '#fef3c7' },
-]
-
 export default function EnqueueModal({ appt, onClose, onDone }) {
-  const [selected, setSelected] = useState('tu_van')
+  const visits = useVisitTypes()
+  const [selected, setSelected] = useState(appt.visit_type || 'tu_van')
   const [saving, setSaving] = useState(false)
 
   const handleSave = async () => {
     setSaving(true)
     try {
       const res = await enqueueAppointment(appt.id, selected)
-      const label = VISIT_TYPES.find(v => v.key === selected)?.label ?? selected
+      const label = visits.of(selected)?.label ?? selected
       toast.success(`${appt.customer_name} → hàng chờ ${label}`)
       onDone?.(res.data)
       onClose()
@@ -44,16 +39,16 @@ export default function EnqueueModal({ appt, onClose, onDone }) {
         </div>
 
         <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {VISIT_TYPES.map(v => (
+          {visits.options(selected).map(o => ({ key: o.value, ...visits.of(o.value) })).map(v => (
             <button
               key={v.key}
               onClick={() => setSelected(v.key)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10,
                 padding: '12px 16px', borderRadius: 9, cursor: 'pointer',
-                border: `2px solid ${selected === v.key ? v.color : '#dde3ef'}`,
+                border: `2px solid ${selected === v.key ? v.c : '#dde3ef'}`,
                 background: selected === v.key ? v.bg : '#fff',
-                color: selected === v.key ? v.color : '#374151',
+                color: selected === v.key ? v.c : '#374151',
                 fontWeight: selected === v.key ? 700 : 500,
                 fontSize: 14, transition: 'all .12s',
               }}

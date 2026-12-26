@@ -1,3 +1,4 @@
+import { useCatalog, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconCheck } from '@tabler/icons-react'
 import { createPayment } from '../../../api/payments'
@@ -17,7 +18,8 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
   const [note, setNote] = useState('')
   // Chi tiết trả góp
   const [provider, setProvider] = useState('')
-  const [providerType, setProviderType] = useState('vay_tieu_dung')
+  const partners = useCatalog('instal_partner')
+  const providerType = partners.find(p => p.name === provider)?.data.type ?? 'vay_tieu_dung'
   const [conversionFee, setConversionFee] = useState('')
   const [feeBearer, setFeeBearer] = useState('khach')
   const [feePk, setFeePk] = useState('')
@@ -38,7 +40,7 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
 
   const handleSave = async () => {
     if (total <= 0) { toast.error('Nhập số tiền thu'); return }
-    if (hasInst && !provider.trim()) { toast.error('Nhập nhà tài trợ trả góp'); return }
+    if (hasInst && !provider.trim()) { toast.error('Chọn bên trả góp'); return }
     setSaving(true)
     try {
       const body = {
@@ -109,14 +111,14 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   {label('Nhà tài trợ')}
-                  <input value={provider} onChange={e => setProvider(e.target.value)} placeholder="Home Credit / FE / VNPAY..." style={inputStyle} />
+                  <select value={provider} onChange={e => setProvider(e.target.value)} style={inputStyle}>
+                    <option value="">Chọn bên trả góp</option>
+                    {catalogOptions(partners, provider, 'name').map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
                 </div>
                 <div>
                   {label('Loại')}
-                  <select value={providerType} onChange={e => setProviderType(e.target.value)} style={inputStyle}>
-                    <option value="vay_tieu_dung">Vay tiêu dùng (chờ giải ngân)</option>
-                    <option value="the_tin_dung">Thẻ tín dụng (về ngay)</option>
-                  </select>
+                  <div style={{ fontSize: 12.5, padding: '8px 0', color: '#334155' }}>{!provider ? '—' : providerType === 'the_tin_dung' ? 'Thẻ tín dụng, tiền về ngay' : 'Vay tiêu dùng, chờ giải ngân'}</div>
                 </div>
               </div>
 

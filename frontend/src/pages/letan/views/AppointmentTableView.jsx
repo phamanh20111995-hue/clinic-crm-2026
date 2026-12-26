@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { SORT_OPTS, sortAppts, resolveSaleName } from './KanbanView'
 import InlineEditCell from '../../../components/common/InlineEditCell'
-import { useCan, useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog, useVisitTypes } from '../../../store/configStore'
 import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
 import { endText } from '../../../utils/endReason'
 import MachineMultiSelect from '../../../components/common/MachineMultiSelect'
@@ -65,14 +65,6 @@ const STATUS_FILTER_OPTIONS = [
   { value: 'chua_chot',      label: 'Chưa chốt' },
   { value: 'cancelled',      label: 'Đã huỷ' },
   { value: 'khong_den',      label: 'Không đến' },
-]
-
-const VISIT_TYPE_OPTIONS = [
-  { value: '', label: 'Tất cả loại lượt' },
-  { value: 'tu_van',   label: 'Tư vấn' },
-  { value: 'dieu_tri', label: 'Điều trị' },
-  { value: 'tai_kham', label: 'Tái khám' },
-  { value: 'khieu_nai', label: 'Khiếu nại' },
 ]
 
 const selectStyle = {
@@ -194,6 +186,7 @@ export default function AppointmentTableView({
   // Advanced filter states
   const can = useCan()
   const waitRules = useCatalog('wait_rule')
+  const visits = useVisitTypes()
   const [sourceF,   setSourceF]   = useState('')
   const [groupF,    setGroupF]    = useState('')
   const [dataTypeF, setDataTypeF] = useState('')
@@ -262,7 +255,6 @@ export default function AppointmentTableView({
     { value: 'cancelled', label: 'Đã huỷ',   color: '#dc2626' },
     { value: 'khong_den', label: 'Không đến', color: '#dc2626' },
   ]
-  const visitTypeOptions = VISIT_TYPE_OPTIONS.filter(o => o.value !== '')
   const consultRoomOptions   = [{ value: '', label: '— Bỏ trống —' }, ...rooms.filter(r => r.room_type === 'consultation').map(r => ({ value: r.id, label: roomLabel(r) }))]
   const treatRoomOptions     = [{ value: '', label: '— Bỏ trống —' }, ...rooms.filter(r => r.room_type === 'treatment' || r.room_type === 'dental').map(r => ({ value: r.id, label: roomLabel(r) }))]
   const bsOptions        = [{ value: '', label: '— Bỏ trống —' }, ...bsList.map(u => ({ value: u.id, label: u.display_name ?? u.full_name ?? u.email }))]
@@ -309,7 +301,8 @@ export default function AppointmentTableView({
         </select>
 
         <select value={visitFilter} onChange={e => setVisitFilter(e.target.value)} style={selectStyle}>
-          {VISIT_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          <option value="">Tất cả loại lượt</option>
+          {visits.options(visitFilter).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
 
         {/* Nút Bộ lọc */}
@@ -555,9 +548,9 @@ export default function AppointmentTableView({
                           <InlineEditCell
                             value={appt.visit_type}
                             displayValue={appt.visit_type_display || EMPTY}
-                            options={visitTypeOptions}
+                            options={visits.options(appt.visit_type)}
                             searchable={false}
-                            onSave={(v) => onUpdateField(appt, 'visit_type', v, { visit_type_display: VISIT_TYPE_OPTIONS.find(o => o.value === v)?.label ?? null })}
+                            onSave={(v) => onUpdateField(appt, 'visit_type', v, { visit_type_display: visits.of(v)?.label ?? null })}
                           />
                         ) : (
                           <span style={{ color: '#64748b' }}>{appt.visit_type_display || '—'}</span>
@@ -711,7 +704,7 @@ export default function AppointmentTableView({
                           value={appt.treatment_course_ids ?? []}
                           labels={appt.treatment_course_names ?? []}
                           visitType={appt.visit_type}
-                          disabled={!canDieuTri || appt.visit_type !== 'dieu_tri'}
+                          disabled={!canDieuTri || !visits.isTreat(appt.visit_type)}
                           onSave={(ids) => onUpdateField(appt, 'treatment_course_ids', ids)}
                         />
                       </td>

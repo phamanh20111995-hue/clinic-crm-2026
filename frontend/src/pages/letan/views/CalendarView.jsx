@@ -1,4 +1,4 @@
-import { useCatalog } from '../../../store/configStore'
+import { useCatalog, useSetting, useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getAppointmentsRange } from '../../../api/letan'
 
@@ -7,7 +7,7 @@ import { getAppointmentsRange } from '../../../api/letan'
 // Chi hien thi; bam block -> onOpenAppt; bam o/gio trong -> onCreateAt(iso) (optional).
 
 const ACCENT = '#b45309'
-const DAY_START = 7, DAY_END = 20, PXMIN = 0.8
+const PXMIN = 0.8
 const CAL_LS = 'letan_cal_view'
 
 const STCOL = {
@@ -21,8 +21,6 @@ const STCOL = {
   cancelled:       { bg: '#fee2e2', bd: '#dc2626', fg: '#b91c1c' },
   chua_chot:       { bg: '#ffedd5', bd: '#ea580c', fg: '#9a3412' },  // khach da tu van, chua mua — van hien tren lich (khong an)
 }
-const DUR = { tu_van: 30, tai_kham: 30, khieu_nai: 30, dieu_tri: 60 }
-const durOf = (a) => DUR[a.visit_type] || 45
 
 const nn = (x) => String(x).padStart(2, '0')
 const pad = (d) => `${d.getFullYear()}-${nn(d.getMonth() + 1)}-${nn(d.getDate())}`
@@ -35,7 +33,7 @@ const apptMin = (a) => { const d = new Date(a.scheduled_at); return d.getHours()
 const apptHM = (a) => { const d = new Date(a.scheduled_at); return `${nn(d.getHours())}:${nn(d.getMinutes())}` }
 const roomOf = (a) => a.treatment_room_name || a.room_name || ''
 
-function overlapCols(evs) {
+function overlapCols(evs, durOf) {
   const s = evs.map(e => ({ e, start: apptMin(e), end: apptMin(e) + durOf(e) })).sort((a, b) => a.start - b.start)
   let cl = [], out = []
   const flush = () => {
@@ -52,6 +50,9 @@ function overlapCols(evs) {
 const navBtn = { border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', background: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }
 
 export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCreateAt }) {
+  const visits = useVisitTypes()
+  const durOf = (a) => visits.of(a.visit_type)?.minutes || 45
+  const [open, close] = useSetting('appt.hours', [7, 20])
   const newGroup = useCatalog('group').find(g => g.code === 'khach_moi')?.name
   const isNew = (a) => !!newGroup && a.customer_detail?.customer_group === newGroup
   const [calView, setCalView] = useState(() => { try { return localStorage.getItem(CAL_LS) || 'day' } catch { return 'day' } })
@@ -104,6 +105,9 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
       ? (() => { const m = startOfWeek(refDate); const e = new Date(m); e.setDate(m.getDate() + 6); return `${m.getDate()}/${m.getMonth() + 1} – ${e.getDate()}/${e.getMonth() + 1}/${e.getFullYear()}` })()
       : `Tháng ${refDate.getMonth() + 1} năm ${refDate.getFullYear()}`
 
+  // Khung giờ = giờ mở cửa, nới ra nếu có lịch nằm ngoài để không lịch nào bị khuất
+  const DAY_START = Math.min(open, ...shown.map(a => Math.floor(apptMin(a) / 60)))
+  const DAY_END = Math.max(close, ...shown.map(a => Math.min(24, Math.ceil((apptMin(a) + durOf(a)) / 60))))
   const gridH = (DAY_END - DAY_START) * 60 * PXMIN
 
   const Block = (a, { left, width, top, height, compact }) => {
@@ -126,9 +130,9 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
   // ------- DAY -------
   const renderDay = () => {
     const rows = []
-    for (let h = DAY_START; h <= DAY_END; h++) rows.push(h)
+    for (let h = DAY_START; h < DAY_END; h++) rows.push(h)
     const dayAppts = shown.filter(a => sameDay(new Date(a.scheduled_at), refDate))
-    const placed = overlapCols(dayAppts)
+    const placed = overlapCols(dayAppts, durOf)
     const nowD = new Date(now)
     const showNow = sameDay(nowD, today) && sameDay(refDate, today)
     const nowTop = (nowD.getHours() * 60 + nowD.getMinutes() - DAY_START * 60) * PXMIN
@@ -156,7 +160,7 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
   const renderWeek = () => {
     const mon = startOfWeek(refDate)
     const rows = []
-    for (let h = DAY_START; h <= DAY_END; h++) rows.push(h)
+    for (let h = DAY_START; h < DAY_END; h++) rows.push(h)
     const WD = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
     const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d })
     return (
@@ -170,7 +174,7 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
           <div>{rows.map(h => <div key={h} style={{ height: 60 * PXMIN, borderTop: '1px solid #eef2f7', position: 'relative' }}><span style={{ position: 'absolute', top: -7, right: 6, fontSize: 10, color: '#94a3b8', background: '#fff', padding: '0 2px' }}>{nn(h)}</span></div>)}</div>
           {days.map((d, i) => {
             const dayAppts = shown.filter(a => sameDay(new Date(a.scheduled_at), d))
-            const placed = overlapCols(dayAppts)
+            const placed = overlapCols(dayAppts, durOf)
             return (
               <div key={i} style={{ position: 'relative', borderLeft: '1px solid #eef2f7', height: gridH }} onClick={() => onCreateAt?.(pad(d))}>
                 {rows.map(h => <div key={h} style={{ height: 60 * PXMIN, borderTop: '1px solid #eef2f7' }} />)}

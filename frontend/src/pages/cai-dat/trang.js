@@ -1,5 +1,5 @@
 import {
-  IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
+  IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
@@ -12,16 +12,20 @@ export const GROUPS = [
     { key: 'danh-ma', label: 'Quy tắc đánh mã', Icon: IconHash, find: 'mã hợp đồng phiếu cọc đề xuất chi nhập kho tiền tố' },
   ] },
   { label: 'Lịch hẹn', Icon: IconCalendarEvent, pages: [
-    { key: 'quy-dinh-lich', label: 'Quy định lịch hẹn', Icon: IconCalendarCog, find: 'trừ buổi thanh toán vãng lai ktv bác sĩ đổi giờ' },
+    { key: 'loai-luot', label: 'Loại lượt hẹn', Icon: IconTag, find: 'tư vấn điều trị tái khám khiếu nại số phút trừ buổi' },
+    { key: 'quy-dinh-lich', label: 'Quy định lịch hẹn', Icon: IconCalendarCog, find: 'giờ mở cửa đóng cửa trừ buổi thanh toán vãng lai ktv bác sĩ đổi giờ' },
     { key: 'cho-doi', label: 'Cảnh báo khách chờ', Icon: IconClock, find: 'trễ hẹn phút lâu' },
     { key: 'ly-do', label: 'Lý do kết thúc lượt', Icon: IconAlertTriangle, find: 'huỷ không đến chưa chốt' },
   ] },
   { label: 'Khách hàng', Icon: IconUsers, pages: [
     { key: 'nguon', label: 'Nguồn khách', Icon: IconSpeakerphone, find: 'facebook tiktok zalo giới thiệu' },
+    { key: 'trang-thai-data', label: 'Trạng thái data', Icon: IconFilter, find: 'tele bước chưa gọi hẹn gọi lại hàng chờ kết quả gọi' },
     { key: 'nhom', label: 'Nhóm khách', Icon: IconUsers, find: 'vip vvip thân thiết' },
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
+    { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
+    { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },
     { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
   ] },
   { label: 'Nhân sự, lương', Icon: IconId, pages: [

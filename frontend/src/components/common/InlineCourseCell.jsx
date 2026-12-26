@@ -1,3 +1,4 @@
+import { useVisitTypes } from '../../store/configStore'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { getCustomerCourses } from '../../api/letan'
 import toast from 'react-hot-toast'
@@ -27,7 +28,7 @@ export default function InlineCourseCell({
   const [saving, setSaving]           = useState(false)
   const wrapRef                       = useRef(null)
 
-  const isDisabled = disabled || visitType !== 'dieu_tri'
+  const isDisabled = !useVisitTypes().isTreat(visitType) || disabled
 
   // Close on outside click
   useEffect(() => {

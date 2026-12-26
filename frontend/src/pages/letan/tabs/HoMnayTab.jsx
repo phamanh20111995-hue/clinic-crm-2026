@@ -1,4 +1,4 @@
-import { useCan, useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog, useVisitTypes } from '../../../store/configStore'
 import { waitAlert } from '../../../utils/waitAlert'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -48,6 +48,7 @@ function StatCard({ label, value, accent }) {
 
 export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   const waitRules = useCatalog('wait_rule')
+  const visits = useVisitTypes()
   const navigate = useNavigate()
   const canSeeRevenue = useCan()('reports.revenue')
   const [appts, setAppts]         = useState([])
@@ -187,7 +188,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
 
   const handleToTreatment = async (appt) => {
     const prev = appt
-    patchAppt({ ...appt, status: 'waiting_treat', visit_type: 'dieu_tri', room: null, room_name: null, status_display: 'Chờ điều trị' })
+    patchAppt({ ...appt, status: 'waiting_treat', visit_type: visits.isTreat(appt.visit_type) ? appt.visit_type : 'dieu_tri', room: null, room_name: null, status_display: 'Chờ điều trị' })
     try {
       const res = await toTreatment(appt.id)
       patchAppt(res.data)
@@ -200,11 +201,11 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
 
   const handleEnqueue = async (appt, visitType) => {
     const prev = appt
-    patchAppt({ ...appt, status: visitType === 'dieu_tri' ? 'waiting_treat' : 'waiting_consult', visit_type: visitType })
+    patchAppt({ ...appt, status: visits.isTreat(visitType) ? 'waiting_treat' : 'waiting_consult', visit_type: visitType })
     try {
       const res = await enqueueAppointment(appt.id, visitType)
       patchAppt(res.data)
-      toast.success(`${appt.customer_name} → chờ ${visitType === 'dieu_tri' ? 'điều trị' : 'tư vấn'}`)
+      toast.success(`${appt.customer_name} → chờ ${visits.isTreat(visitType) ? 'điều trị' : 'tư vấn'}`)
     } catch (err) {
       patchAppt(prev)
       toast.error(err.response?.data?.detail ?? 'Lỗi chuyển hàng chờ')

@@ -1,3 +1,4 @@
+import { useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { createAppointment, getServices } from '../../../api/letan'
@@ -6,8 +7,6 @@ import toast from 'react-hot-toast'
 const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: 16 }
 const fl = { display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', margin: '12px 0 5px' }
 const inp = { width: '100%', border: '1px solid #dde3ef', borderRadius: 8, padding: '9px 11px', fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', background: '#fff' }
-
-const VISITS = [['tai_kham', 'Tái khám'], ['tu_van', 'Tư vấn'], ['dieu_tri', 'Điều trị']]
 
 function addDays(n) {
   const d = new Date(); d.setDate(d.getDate() + n)
@@ -21,7 +20,9 @@ export default function DatLichModal({ appt, onClose, onDone }) {
   const [services, setServices] = useState([])
   const [date, setDate]         = useState(addDays(1))
   const [time, setTime]         = useState('09:00')
-  const [visitType, setVisit]   = useState('tai_kham')
+  const visits = useVisitTypes()
+  const [picked, setVisit]   = useState('tai_kham')
+  const visitType = visits.active.some(v => v.code === picked) ? picked : 'tu_van'
   const [serviceId, setService] = useState(appt.service ? String(appt.service) : '')
   const [notes, setNotes]       = useState('')
   const [saving, setSaving]     = useState(false)
@@ -75,10 +76,10 @@ export default function DatLichModal({ appt, onClose, onDone }) {
           </div>
 
           <label style={fl}>Loại lượt</label>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {VISITS.map(([v, label]) => (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {visits.active.map(({ code: v, name: label }) => (
               <button key={v} onClick={() => setVisit(v)}
-                style={{ flex: 1, padding: '7px 0', borderRadius: 7, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit',
+                style={{ flex: '1 0 auto', padding: '7px 10px', borderRadius: 7, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit',
                   border: visitType === v ? '1px solid #b45309' : '1px solid #dde3ef', background: visitType === v ? '#fff7ed' : '#fff', color: visitType === v ? '#b45309' : '#64748b', fontWeight: visitType === v ? 600 : 400 }}>
                 {label}
               </button>

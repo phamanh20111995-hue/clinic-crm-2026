@@ -12,20 +12,6 @@ const DATA_TYPES = [
   { value: 'am',   label: '🌤 Ấm' },
   { value: 'thuong', label: '❄ Thường' },
 ]
-const STATUS_CHOICES = [
-  { value: 'chua_goi', label: 'Chưa gọi' },
-  { value: 'da_goi', label: 'Đã gọi' },
-  { value: 'khong_nghe', label: 'Không nghe máy' },
-  { value: 'thue_bao', label: 'Thuê bao' },
-  { value: 'sai_so', label: 'Sai số' },
-  { value: 'tu_choi', label: 'Từ chối' },
-  { value: 'hoan_so', label: 'Hoãn số' },
-  { value: 'dat_lich', label: 'Đặt lịch' },
-  { value: 'hen_goi', label: 'Hẹn gọi lại' },
-  { value: 'khong_qt', label: 'Không quan tâm' },
-  { value: 'cho_phan_cskh', label: 'Chờ phân CSKH' },
-  { value: 'dang_cham_soc', label: 'Đang chăm sóc' },
-]
 
 const PROVINCES = ['Hà Nội','TP. Hồ Chí Minh','Hải Phòng','Đà Nẵng','Cần Thơ','Huế','Tuyên Quang','Lào Cai','Thái Nguyên','Phú Thọ','Bắc Ninh','Hưng Yên','Ninh Bình','Quảng Trị','Quảng Ngãi','Gia Lai','Khánh Hòa','Lâm Đồng','Đắk Lắk','Đồng Nai','Tây Ninh','Vĩnh Long','Đồng Tháp','Cà Mau','An Giang','Cao Bằng','Điện Biên','Hà Tĩnh','Lai Châu','Lạng Sơn','Nghệ An','Quảng Ninh','Thanh Hóa','Sơn La']
 
@@ -40,6 +26,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
   const isEdit = !!customer
   const sources = useCatalog('source')
   const groups = useCatalog('group')
+  const statuses = useCatalog('lead_status')
   const currentUser = useAuthStore(s => s.user)
   const myRole = getUserRole(currentUser)
   const can = useCan()
@@ -225,7 +212,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
             <select className="input" value={form.status}
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
               onChange={(e) => set('status', e.target.value)}>
-              {STATUS_CHOICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              {catalogOptions(statuses, form.status).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </div>
           <div>

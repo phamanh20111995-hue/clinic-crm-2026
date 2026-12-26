@@ -250,3 +250,122 @@ class CauHinhTests(APITestCase):
         d = {'customer': self.customer.id, 'amount': 5, 'cash_amount': 5, 'method': 'cash'}
         self.call('SALE', 'post', 'contracts/deposits/', d)
         self.assertEqual(Deposit.objects.get().code, f'COC-{timezone.localdate():%y}-001')
+
+
+class DanhMucDot5Tests(APITestCase):
+    """Loại lượt, trạng thái data, loại chi, bên trả góp, giờ mở cửa: đổi trong Cài đặt là đổi hành vi."""
+    setUp, tearDown = CauHinhTests.setUp, CauHinhTests.tearDown
+
+    def api5(self, role='CHU_DN'):
+        c = APIClient()
+        c.force_authenticate(self.u[role])
+        return c
+
+    def add(self, kind, name, **data):
+        r = self.api5().post(f'/api/cauhinh/catalog/{kind}/', {'name': name, 'color': '#112233', 'data': data}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data
+
+    def item(self, kind, code):
+        return CatalogItem.objects.get(kind=kind, code=code)
+
+    def patch5(self, kind, code, **body):
+        return self.api5().patch(f'/api/cauhinh/catalog/{kind}/{self.item(kind, code).id}/', body, format='json')
+
+    def appt5(self, **kw):
+        kw = {'customer': self.customer, 'scheduled_at': timezone.now() + timedelta(hours=1), 'clinic': self.hn, 'status': 'confirmed', **kw}
+        return Appointment.objects.create(**kw)
+
+    def test_visit_type_treat_flag(self):
+        v = self.add('visit_type', 'Chăm sóc da', minutes=45, treat=True)
+        a = self.appt5()
+        r = self.api5('LE_TAN').post(f'/api/appointments/{a.id}/enqueue/', {'visit_type': v['code']}, format='json')
+        self.assertEqual((r.status_code, r.data['status'], r.data['visit_type_display']), (200, 'waiting_treat', 'Chăm sóc da'))
+        r = self.api5('LE_TAN').post(f'/api/appointments/{a.id}/assign-room/', {}, format='json')
+        self.assertEqual(r.data['status'], 'in_progress')
+        b = self.appt5()
+        r = self.api5('LE_TAN').post(f'/api/appointments/{b.id}/enqueue/', {'visit_type': 'tai_kham'}, format='json')
+        self.assertEqual(r.data['status'], 'waiting_consult')
+        self.assertEqual(self.api5('LE_TAN').post(f'/api/appointments/{self.appt5().id}/enqueue/', {'visit_type': 'la'}, format='json').status_code, 400)
+
+    def test_visit_type_sessions(self):
+        from apps.contracts.sessions import record_sessions
+        contract = Contract.objects.create(contract_no='X1', customer=self.customer, total_amount=1, final_amount=1, payment_method='cash',
+                                           approval_status='approved', created_by=self.u['SALE'])
+        course = TreatmentCourse.objects.create(contract=contract, customer=self.customer, service=self.service, so_buoi=3)
+        a = self.appt5(visit_type='tai_kham', ktv=self.u['KTV'])
+        self.assertEqual(record_sessions(a, [course.id]), 0)
+        self.assertEqual(self.patch5('visit_type', 'tai_kham', data={'minutes': 30, 'treat': True}).status_code, 200)
+        self.assertEqual(record_sessions(a, [course.id]), 1)
+
+    def test_locked_flags_and_disabled(self):
+        self.patch5('visit_type', 'dieu_tri', data={'minutes': 90, 'treat': False})
+        self.assertEqual(self.item('visit_type', 'dieu_tri').data, {'minutes': 90, 'treat': True})
+        self.patch5('lead_status', 'chua_goi', data={'queue': False})
+        self.assertTrue(self.item('lead_status', 'chua_goi').data['queue'])
+        self.assertEqual(self.patch5('visit_type', 'tu_van', is_active=False).status_code, 400)
+        self.assertEqual(self.patch5('visit_type', 'khieu_nai', is_active=False).status_code, 200)
+        body = {'customer_id': self.customer.id, 'visit_type': 'khieu_nai', 'force': True}
+        self.assertEqual(self.api5('LE_TAN').post('/api/appointments/walkin/', body, format='json').status_code, 400)
+        for bad in ({'minutes': 0}, {'minutes': 30, 'treat': 'x'}, {}):
+            self.assertEqual(self.patch5('visit_type', 'tai_kham', data=bad).status_code, 400, bad)
+
+    def test_lead_status(self):
+        s = self.add('lead_status', 'Hẹn cuối tháng', queue=True)
+        Customer.objects.filter(pk=self.customer.pk).update(tele=self.u['TELE'])
+        tele = self.api5('TELE')
+        r = tele.post('/api/calls/', {'customer_id': self.customer.id, 'result': s['code']}, format='json')
+        self.assertEqual((r.status_code, r.data.get('result_display')), (201, 'Hẹn cuối tháng'))
+        self.assertEqual(tele.get('/api/calls/queue/').data['results'][0]['status_display'], 'Hẹn cuối tháng')
+        self.patch5('lead_status', s['code'], data={'queue': False})
+        self.assertEqual(tele.get('/api/calls/queue/').data['count'], 0)
+        self.assertEqual(tele.post('/api/calls/', {'customer_id': self.customer.id, 'result': 'gõ bừa'}, format='json').status_code, 400)
+        url = f'/api/customers/{self.customer.id}/'
+        self.assertEqual(self.api5().patch(url, {'status': 'gõ bừa'}, format='json').status_code, 400)
+        self.assertEqual(self.api5().patch(url, {'status': 'khong_qt'}, format='json').status_code, 200)
+        self.assertEqual(self.api5().get('/api/customers/', {'status': 'khong_qt'}).data['count'], 1)
+
+    def test_expense_category(self):
+        c = self.add('expense', 'Điện nước')
+        body = {'title': 'Tiền điện', 'amount': 500000, 'category': c['code']}
+        r = self.api5('KE_TOAN').post('/api/contracts/expenses/', body, format='json')
+        self.assertEqual((r.status_code, r.data['category_label']), (201, 'Điện nước'))
+        self.assertEqual(self.api5().delete(f"/api/cauhinh/catalog/expense/{c['id']}/").status_code, 400)   # đang dùng
+        self.patch5('expense', c['code'], is_active=False)
+        self.assertEqual(self.api5('KE_TOAN').post('/api/contracts/expenses/', body, format='json').status_code, 400)
+        r = self.api5('KE_TOAN').post(f"/api/contracts/expenses/{r.data['id']}/edit/", {'title': 'Tiền điện T12', 'amount': 500000}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_disbursement_date(self):
+        from datetime import date
+        from apps.contracts.payment_api import _disbursement_date as f
+        thu, sat = date(2026, 12, 24), date(2026, 12, 26)
+        self.assertEqual(f(thu, 1, (4, 5, 6)), date(2026, 12, 28))
+        self.assertEqual(f(sat, 1, (4, 5, 6)), date(2026, 12, 28))
+        self.assertEqual(f(thu, 3, (5, 6)), date(2026, 12, 29))
+        self.assertEqual(f(thu, 0, ()), thu)
+
+    def test_partner(self):
+        from apps.contracts.models import Installment
+        from apps.contracts.payment_api import build_installment
+        self.add('instal_partner', 'Bên Mới', type='vay_tieu_dung', days=3, skip=[5, 6])
+        contract = Contract.objects.create(contract_no='X2', customer=self.customer, total_amount=100, final_amount=100, payment_method='installment',
+                                           created_by=self.u['SALE'], installment_info={'provider': 'Bên Mới'})
+        pay = Payment.objects.create(contract=contract, installment_amount=100, received_at=timezone.localdate())
+        day = timezone.localdate().replace(year=2026, month=12, day=24)
+        i = build_installment(pay, {'provider': 'bên mới', 'principal': 100, 'provider_type': 'the_tin_dung'}, day)
+        self.assertEqual((i.status, str(i.expected_date)), ('cho_giai_ngan', '2026-12-29'))
+        self.assertEqual(build_installment(pay, {'provider': 'VNPAY', 'principal': 100}, day).status, 'da_ve')
+        old = build_installment(pay, {'provider': 'Bên lạ', 'principal': 100}, day)
+        self.assertEqual(str(old.expected_date), '2026-12-28')
+        Installment.objects.filter(pk=i.pk).update(provider='Bên Mới')
+        self.patch5('instal_partner', make_code('Bên Mới', set()), name='Bên Đổi Tên')
+        contract.refresh_from_db()
+        self.assertEqual((Installment.objects.get(pk=i.pk).provider, contract.installment_info['provider']), ('Bên Đổi Tên', 'Bên Đổi Tên'))
+
+    def test_hours(self):
+        url = '/api/cauhinh/settings/'
+        self.assertEqual(self.api5().patch(url, {'values': {'appt.hours': [8, 21]}, 'clinic': self.sg.id}, format='json').status_code, 200)
+        self.assertEqual((get_setting('appt.hours', self.sg.id), get_setting('appt.hours', self.hn.id)), ([8, 21], [7, 20]))
+        for bad in ([20, 7], [7], [7, 25], ['7', 20]):
+            self.assertEqual(self.api5().patch(url, {'values': {'appt.hours': bad}}, format='json').status_code, 400)

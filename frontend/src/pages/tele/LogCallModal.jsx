@@ -1,16 +1,9 @@
+import { useCatalog, catalogOptions } from '../../store/configStore'
 import { useState } from 'react'
 import Modal from '../../components/ui/Modal'
 import { logCall, createReturnRequest } from '../../api/calls'
 import { fmtPhone } from '../../utils/format'
 import toast from 'react-hot-toast'
-
-const CALL_RESULTS = [
-  { value: 'da_tu_van',        label: 'Đã tư vấn — quan tâm' },
-  { value: 'dat_lich',         label: 'Đặt lịch hẹn' },
-  { value: 'khong_lien_lac',   label: 'Không liên lạc được' },
-  { value: 'tu_choi',          label: 'Từ chối dịch vụ' },
-  { value: 'dang_tu_van',      label: 'Đang tư vấn — cần gọi lại' },
-]
 
 const RETURN_REASONS = [
   { value: 'sai_so',        label: 'Sai số điện thoại' },
@@ -20,7 +13,8 @@ const RETURN_REASONS = [
 
 export default function LogCallModal({ customer, onClose }) {
   const [tab, setTab] = useState('call')
-  const [form, setForm] = useState({ status: 'da_tu_van', result: '', note: '' })
+  const results = catalogOptions(useCatalog('lead_status')).filter(r => !['chua_goi', 'hoan_so'].includes(r.value))
+  const [form, setForm] = useState({ result: 'da_goi', notes: '' })
   const [returnForm, setReturnForm] = useState({ reason: 'sai_so', note: '' })
   const [loading, setLoading] = useState(false)
 
@@ -30,9 +24,7 @@ export default function LogCallModal({ customer, onClose }) {
     try {
       await logCall({
         customer_id: customer.id,
-        status: form.status,
-        result: form.result,
-        note: form.note,
+        ...form,
       })
       toast.success('Đã ghi nhận kết quả gọi')
       onClose()
@@ -98,15 +90,15 @@ export default function LogCallModal({ customer, onClose }) {
           <form onSubmit={handleCall} className="space-y-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Kết quả gọi *</label>
-              <select required className="input" value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {CALL_RESULTS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              <select required className="input" value={form.result}
+                onChange={(e) => setForm({ ...form, result: e.target.value })}>
+                {results.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Ghi chú cuộc gọi</label>
-              <textarea className="input resize-none" rows={3} value={form.result}
-                onChange={(e) => setForm({ ...form, result: e.target.value })}
+              <textarea className="input resize-none" rows={3} value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 placeholder="KH quan tâm dịch vụ trị mụn, hỏi về giá..." />
             </div>
             <div className="flex gap-2">

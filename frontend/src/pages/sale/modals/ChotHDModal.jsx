@@ -1,3 +1,4 @@
+import { useCatalog, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconSend } from '@tabler/icons-react'
 import { getServices, createContract, updateContract, submitContract, getMyCustomers } from '../../../api/sale'
@@ -41,6 +42,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
   const [products,   setProducts]   = useState([])
   const [allUsers,   setAllUsers]   = useState([])
   const [customers,  setCustomers]  = useState([])
+  const partners = useCatalog('instal_partner')
   const [httt,       setHttt]       = useState(() => {
     if (initialData?.payment_method === 'cash') return 'tm'
     if (initialData?.payment_method === 'combined') return 'kh'
@@ -628,11 +630,11 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
                     <label style={{ fontSize: 11, color: '#374151', display: 'block', marginBottom: 4 }}>Nhà tài trợ</label>
-                    <input list="tg-providers" value={form.provider_name} onChange={e => set('provider_name', e.target.value)} placeholder="Home Credit..."
-                      style={{ width: '100%', border: '1px solid #ddd6fe', borderRadius: 6, padding: '6px 10px', fontSize: 13, boxSizing: 'border-box' }} />
-                    <datalist id="tg-providers">
-                      <option value="Home Credit" /><option value="FE Credit" /><option value="HD Saison" /><option value="Mcredit" /><option value="Shinhan Finance" />
-                    </datalist>
+                    <select value={form.provider_name} onChange={e => { const name = e.target.value; const type = partners.find(p => p.name === name)?.data.type; set('provider_name', name); if (type) set('tragop_ptype', type) }}
+                      style={{ width: '100%', border: '1px solid #ddd6fe', borderRadius: 6, padding: '6px 10px', fontSize: 13, boxSizing: 'border-box', background: '#fff' }}>
+                      <option value="">Chọn bên trả góp</option>
+                      {catalogOptions(partners, form.provider_name, 'name').map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label style={{ fontSize: 11, color: '#374151', display: 'block', marginBottom: 4 }}>Số HĐ trả góp</label>
@@ -654,18 +656,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
                       style={{ width: '100%', border: '1px solid #ddd6fe', borderRadius: 6, padding: '6px 10px', fontSize: 13, boxSizing: 'border-box' }} />
                   </div>
                 </div>
-                {/* Loại */}
-                <div>
-                  <label style={{ fontSize: 11, color: '#374151', display: 'block', marginBottom: 4 }}>Loại</label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {[{ v: 'vay_tieu_dung', l: 'Vay tiêu dùng · chờ giải ngân' }, { v: 'the_tin_dung', l: 'Thẻ tín dụng · về ngay' }].map(o => (
-                      <button key={o.v} type="button" onClick={() => set('tragop_ptype', o.v)}
-                        style={{ flex: 1, padding: '6px', borderRadius: 6, border: `1.5px solid ${form.tragop_ptype === o.v ? cfg.color : '#dde3ef'}`, background: form.tragop_ptype === o.v ? '#fff' : '#fafafa', color: form.tragop_ptype === o.v ? cfg.color : '#6b7280', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-                        {o.l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {form.provider_name && <div style={{ fontSize: 11.5, color: '#475569' }}>{form.tragop_ptype === 'the_tin_dung' ? 'Thẻ tín dụng, tiền về ngay' : 'Vay tiêu dùng, chờ giải ngân'}</div>}
               </div>
             )}
           </div>

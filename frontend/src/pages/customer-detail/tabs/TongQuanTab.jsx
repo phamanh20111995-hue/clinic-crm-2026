@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { getCustomerCourses } from '../../../api/customerDetail'
+import { useCatalog } from '../../../store/configStore'
 import IntakeQRCard from '../../../components/customer/IntakeQRCard'
 
 const ACCENT = '#6d28d9'  // violet — đồng bộ design system
@@ -13,16 +14,6 @@ function InfoRow({ label, value }) {
       <span style={{ fontSize: 12.5, color: value ? '#111827' : '#94a3b8', fontWeight: value ? 500 : 400 }}>{value || '—'}</span>
     </div>
   )
-}
-
-const STATUS_CFG = {
-  new:        { bg: '#dbeafe', color: '#1e40af', label: 'Mới' },
-  contacted:  { bg: '#e0e7ff', color: '#4338ca', label: 'Đã liên hệ' },
-  consulting: { bg: '#fef9c3', color: '#92400e', label: 'Đang tư vấn' },
-  closed:     { bg: '#dcfce7', color: '#15803d', label: 'Đã chốt' },
-  treatment:  { bg: '#fff7ed', color: '#c2410c', label: 'Điều trị' },
-  done:       { bg: '#f0fdf4', color: '#15803d', label: 'Hoàn thành' },
-  cancelled:  { bg: '#fef2f2', color: '#dc2626', label: 'Hủy' },
 }
 
 // Badge trạng thái LỊCH HẸN cho timeline
@@ -76,7 +67,8 @@ function SectionCard({ title, right, children, pad = true }) {
 
 export default function TongQuanTab({ customer, contracts, appointments = [] }) {
   const navigate = useNavigate()
-  const st = STATUS_CFG[customer.status] ?? { bg: '#f3f4f6', color: '#374151', label: customer.status_display ?? customer.status }
+  const status = useCatalog('lead_status').find(s => s.code === customer.status)
+  const st = { bg: `${status?.color ?? '#475569'}1f`, color: status?.color ?? '#374151', label: status?.name ?? customer.status_display ?? customer.status }
 
   const initial = (customer.full_name || '?')[0].toUpperCase()
   const genderLabel = customer.gender === 'M' ? 'Nam' : customer.gender === 'F' ? 'Nữ' : 'Không xác định'

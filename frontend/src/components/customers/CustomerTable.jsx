@@ -14,20 +14,8 @@ import InlineTextCell from '../common/InlineTextCell'
 import InlineMultiSelectCell from '../common/InlineMultiSelectCell'
 import InlineCourseCell from '../common/InlineCourseCell'
 import { updateAppointment } from '../../api/appointments'
-import { useCan, useCatalog, catalogOptions } from '../../store/configStore'
+import { useCan, useCatalog, useVisitTypes, catalogOptions } from '../../store/configStore'
 
-const STATUS_COLORS = {
-  chua_goi: 'gray', da_goi: 'blue', khong_nghe: 'orange', thue_bao: 'orange',
-  sai_so: 'red', tu_choi: 'red', hoan_so: 'orange', dat_lich: 'green',
-  hen_goi: 'yellow', can_tv: 'yellow', khong_qt: 'gray',
-  cho_phan_cskh: 'purple', dang_cham_soc: 'purple',
-}
-const STATUS_LABELS = {
-  chua_goi: 'Chưa gọi', da_goi: 'Đã gọi', khong_nghe: 'Không nghe máy', thue_bao: 'Thuê bao',
-  sai_so: 'Sai số', tu_choi: 'Từ chối', hoan_so: 'Hoàn số', dat_lich: 'Đặt lịch',
-  hen_goi: 'Hẹn gọi lại', can_tv: 'Cần tư vấn thêm', khong_qt: 'Không quan tâm',
-  cho_phan_cskh: 'Chờ phân CSKH', dang_cham_soc: 'Đang chăm sóc',
-}
 const DATA_TYPE_LABELS = { nong: '🔥 Nóng', am: '🌤 Ấm', thuong: '❄ Thường' }
 const DATA_TYPE_COLORS = { nong: 'red', am: 'yellow', thuong: 'gray' }
 const GENDER_LABELS = { M: 'Nam', F: 'Nữ' }
@@ -168,6 +156,9 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const [showFilterPanel, setShowFilterPanel] = useState(false)
   const sources = useCatalog('source')
   const groups = useCatalog('group')
+  const statuses = useCatalog('lead_status')
+  const visits = useVisitTypes()
+  const statusBadge = (c) => { const s = statuses.find(x => x.code === c.status); return <Badge color={s?.color}>{s?.name ?? c.status_display ?? '—'}</Badge> }
   const [sourceFilter, setSourceFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
   const [provinceFilter, setProvinceFilter] = useState('')
@@ -356,14 +347,14 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
           return (
             <InlineEditCell
               value={c.status}
-              displayValue={<Badge variant={STATUS_COLORS[c.status] ?? 'gray'}>{STATUS_LABELS[c.status] ?? c.status ?? '—'}</Badge>}
-              options={Object.entries(STATUS_LABELS).map(([v, l]) => ({ value: v, label: l }))}
+              displayValue={statusBadge(c)}
+              options={catalogOptions(statuses, c.status)}
               searchable={false}
               onSave={(v) => handleSaveField(c, 'status', v)}
             />
           )
         }
-        return <Badge variant={STATUS_COLORS[c.status] ?? 'gray'}>{STATUS_LABELS[c.status] ?? c.status ?? '—'}</Badge>
+        return statusBadge(c)
       case 'created_at':
         return <span style={{ color: '#94a3b8', fontSize: 10 }}>{fmtDate(c.created_at)}</span>
       case 'appointment_date':
@@ -503,7 +494,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
         return <span style={{ color: '#64748b', fontSize: 11 }}>{c.last_care_date ? fmtDate(c.last_care_date) : '—'}</span>
       case 'next_course': {
         const na = c.next_appt
-        if (na && na.id && na.visit_type === 'dieu_tri') {
+        if (na && na.id && visits.isTreat(na.visit_type)) {
           return (
             <span onClick={e => e.stopPropagation()}>
               <InlineCourseCell
@@ -558,9 +549,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             style={selectStyle}
           >
             <option value="">Tất cả trạng thái</option>
-            {Object.entries(STATUS_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>{l}</option>
-            ))}
+            {statuses.map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
           </select>
           )}
           {fromContext === 'cskh' && (

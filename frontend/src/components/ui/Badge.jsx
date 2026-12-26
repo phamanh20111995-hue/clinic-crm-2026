@@ -8,9 +8,9 @@ const VARIANTS = {
   purple: 'bg-purple-100 text-purple-800',
 }
 
-export default function Badge({ children, variant = 'gray', className = '' }) {
+export default function Badge({ children, variant = 'gray', color, className = '' }) {
   return (
-    <span className={`badge ${VARIANTS[variant] ?? VARIANTS.gray} ${className}`}>
+    <span className={`badge ${color ? '' : VARIANTS[variant] ?? VARIANTS.gray} ${className}`} style={color ? { background: `${color}1f`, color } : undefined}>
       {children}
     </span>
   )

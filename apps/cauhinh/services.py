@@ -93,6 +93,16 @@ def catalog_name(kind, code):
     return next((i.name for i in catalog_items(kind) if i.code == code), code)
 
 
+def catalog_data(kind, code):
+    """Ô riêng của một mã; mã lạ thì {}."""
+    return next((i.data for i in catalog_items(kind) if i.code == code), {})
+
+
+def codes_with(kind, flag):
+    """Các mã đang bật một cờ, gồm cả mục đã ngưng (khách cũ còn mang mã đó)."""
+    return [i.code for i in catalog_items(kind) if i.data.get(flag)]
+
+
 def check_catalog_code(kind, code, current=None):
     """Mã mới phải có trong danh mục và còn dùng; giữ nguyên giá trị cũ thì luôn được."""
     from rest_framework.exceptions import ValidationError

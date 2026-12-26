@@ -320,18 +320,6 @@ class CashReconciliation(models.Model):
 
 class ExpenseRequest(models.Model):
     """De xuat chi cua cac bo phan: tao -> duyet nhieu tang theo han muc -> chi -> ghi so quy chi."""
-    CATEGORY_CHOICES = [
-        ('co_so', 'Chi phí cơ sở / chi nhánh'),
-        ('vat_tu', 'Vật tư / thuốc'),
-        ('van_phong_pham', 'Văn phòng phẩm'),
-        ('tele', 'Tele / Data'),
-        ('mkt', 'Marketing'),
-        ('cskh', 'CSKH'),
-        ('sale', 'Sale'),
-        ('hoa_don_vat', 'Lấy hóa đơn VAT về công ty'),
-        ('luong_ung', 'Tạm ứng / lương'),
-        ('khac', 'Khác'),
-    ]
     PAYMENT_METHOD_CHOICES = [('cash', 'Tiền mặt'), ('transfer', 'Chuyển khoản'), ('installment', 'Trả góp')]
     STATUS_CHOICES = [
         ('cho_duyet', 'Chờ duyệt'),
@@ -341,7 +329,7 @@ class ExpenseRequest(models.Model):
     ]
     code = models.CharField(max_length=20, unique=True, help_text='Ma phieu de xuat chi, vd DXC-0001')
     clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='expense_requests')
-    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='khac')
+    category = models.CharField(max_length=20, default='khac', help_text="Ma trong danh muc 'expense' (Cai dat > Loai chi)")
     title = models.CharField(max_length=200, help_text='Noi dung chi')
     reason = models.TextField(blank=True, help_text='Ly do / dien giai chi tiet')
     amount = models.DecimalField(max_digits=15, decimal_places=0, default=0)
@@ -374,6 +362,10 @@ class ExpenseRequest(models.Model):
     rejected_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='expenses_rejected')
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def get_category_display(self):
+        from apps.cauhinh.services import catalog_name
+        return catalog_name('expense', self.category)
 
     class Meta:
         verbose_name = 'De xuat chi'

@@ -16,16 +16,3 @@ export const getCashBook      = (params) => api.get('/api/contracts/cash-book/',
 export const getCashDeposits  = ()       => api.get('/api/contracts/cash-deposit/')
 export const createCashDeposit = (data)  => api.post('/api/contracts/cash-deposit/', data)
 
-// Danh mục loại chi (khớp CATEGORY_CHOICES ở backend)
-export const EXPENSE_CATEGORIES = [
-  { value: 'co_so', label: 'Chi phí cơ sở / chi nhánh' },
-  { value: 'vat_tu', label: 'Vật tư / thuốc' },
-  { value: 'van_phong_pham', label: 'Văn phòng phẩm' },
-  { value: 'tele', label: 'Tele / Data' },
-  { value: 'mkt', label: 'Marketing' },
-  { value: 'cskh', label: 'CSKH' },
-  { value: 'sale', label: 'Sale' },
-  { value: 'hoa_don_vat', label: 'Lấy hóa đơn VAT về công ty' },
-  { value: 'luong_ung', label: 'Tạm ứng / lương' },
-  { value: 'khac', label: 'Khác' },
-]

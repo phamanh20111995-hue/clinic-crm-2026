@@ -8,7 +8,9 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
+from apps.cauhinh.services import check_catalog_code, codes_with
 from apps.quyen.services import can, customer_in_scope, customer_q, scope
 from .models import Customer, CallHistory, ReturnRequest
 from .serializers import CallHistorySerializer, ReturnRequestSerializer
@@ -33,7 +35,7 @@ class TeleQueueView(generics.ListAPIView):
 
         qs = Customer.objects.filter(
             is_deleted=False,
-            status__in=['chua_goi', 'khong_nghe', 'hen_goi', 'da_goi', 'can_tv'],
+            status__in=codes_with('lead_status', 'queue'),
         ).select_related('tele', 'sale')
 
         if scope(user, 'leads.call') != 'all':
@@ -86,9 +88,12 @@ def log_call(request):
     if not customer_in_scope(user, customer, scope(user, 'leads.call')):
         return Response({'detail': 'KH này không thuộc hàng chờ của bạn.'}, status=403)
 
+    try:
+        result = check_catalog_code('lead_status', request.data.get('result'))
+    except ValidationError:
+        return Response({'detail': 'Chọn kết quả gọi có trong danh mục.'}, status=400)
     with transaction.atomic():
         customer.call_count += 1
-        result = request.data.get('result', '')
         customer.status = result
         customer.save(update_fields=['call_count', 'status', 'updated_at'])
 

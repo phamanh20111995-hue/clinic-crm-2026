@@ -13,23 +13,24 @@ const FIELD = {
   title: 'Tên ca', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
   name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
-const VALUE = { cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
+const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
 const SCOPE = { mine: 'của mình', team: 'nhóm mình', all: 'tất cả' }
-const SUB = { prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở',
+const SUB = { prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
   self: 'giảm trừ bản thân', dependent: 'người phụ thuộc', brackets: 'biểu thuế', bhxh: 'BHXH', bhyt: 'BHYT', bhtn: 'BHTN', cap: 'trần BHXH, BHYT', cap_bhtn: 'trần BHTN', law: 'văn bản' }
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 function show(v, key) {
   if (key === 'salary.late_mode') return { off: 'không trừ', personal: 'chỉ mức riêng', all: 'trừ mọi người' }[v]
-  if (key === 'salary.days_off') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không nghỉ ngày nào'
+  if (key === 'appt.hours') return `${v[0]}:00 đến ${v[1]}:00`
+  if (key === 'salary.days_off' || key === 'skip') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không có'
   if (v === null || v === undefined || v === '') return '(trống)'
   if (v === true) return 'bật'
   if (v in SCOPE) return SCOPE[v]
   if (v === false) return 'tắt'
   if (typeof v === 'number') return v.toLocaleString('vi-VN')
   if (Array.isArray(v)) return v.length ? v.map(x => (Array.isArray(x) ? `${x[0] === null ? 'còn lại' : `đến ${show(x[0])}`}: ${show(x[1])}` : show(x))).join('; ') : 'theo mặc định'
-  if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== null && x !== '').map(([k, x]) => `${SUB[k] ?? k} ${show(x)}`).join(', ')
+  if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== null && x !== '').map(([k, x]) => `${SUB[k] ?? k} ${show(x, k)}`).join(', ')
   return VALUE[v] ?? v
 }
 

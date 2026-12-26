@@ -33,6 +33,12 @@ def _weekdays(v):
     return sorted(set(v))
 
 
+def _hours(v):
+    if not isinstance(v, list) or len(v) != 2 or any(isinstance(h, bool) or not isinstance(h, int) for h in v) or not 0 <= v[0] < v[1] <= 24:
+        raise ValueError('Giờ đóng cửa phải sau giờ mở cửa.')
+    return v
+
+
 def _choice(*allowed):
     def check(v):
         if v not in allowed:
@@ -80,6 +86,7 @@ SETTINGS = {
                                'Buổi trong gói dùng được khi hợp đồng', per_clinic=False),
     'appt.walkin_confirmed': Def(True, _bool, 'Khách vãng lai vào thẳng "đã đến"'),
     'appt.walkin_edit_only': Def(True, _bool, 'Lễ tân chỉ sửa giờ được lịch khách vãng lai'),
+    'appt.hours': Def([7, 20], _hours, 'Giờ mở cửa'),
     # Thu tiền
     'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
     # Lý do kết thúc lượt

@@ -4,12 +4,6 @@ from django.utils import timezone
 
 
 class Appointment(models.Model):
-    VISIT_TYPE_CHOICES = [
-        ('tu_van',    'Tư vấn'),
-        ('dieu_tri',  'Điều trị'),
-        ('tai_kham',  'Tái khám'),
-        ('khieu_nai', 'Khiếu nại'),
-    ]
     STATUS_CHOICES = [
         ('pending',         'Chờ đến'),
         ('confirmed',       'Xác nhận đến'),
@@ -32,7 +26,7 @@ class Appointment(models.Model):
                                      related_name='booked_appointments')
 
     status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
-    visit_type   = models.CharField(max_length=20, choices=VISIT_TYPE_CHOICES, default='tu_van')
+    visit_type   = models.CharField(max_length=20, default='tu_van', help_text="Ma trong danh muc 'visit_type' (Cai dat > Loai luot hen)")
 
     room         = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL, help_text='Phong tu van (chang tu van)')
     treatment_room = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL, related_name='treatment_appointments', help_text='Phong dieu tri (chang dieu tri)')
@@ -76,6 +70,16 @@ class Appointment(models.Model):
             if uf is not None:
                 kwargs['update_fields'] = set(uf) | {'status_changed_at'}
         super().save(*args, **kwargs)
+
+    def get_visit_type_display(self):
+        from apps.cauhinh.services import catalog_name
+        return catalog_name('visit_type', self.visit_type)
+
+    @property
+    def is_treatment(self):
+        """Lượt đi vào hàng chờ điều trị và được trừ buổi."""
+        from apps.cauhinh.services import catalog_data
+        return catalog_data('visit_type', self.visit_type).get('treat', self.visit_type == 'dieu_tri')
 
     class Meta:
         verbose_name = 'Lịch hẹn'

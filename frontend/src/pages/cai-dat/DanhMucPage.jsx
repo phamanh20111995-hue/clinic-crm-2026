@@ -5,6 +5,7 @@ import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } f
 import { getClinics } from '../../api/clinics'
 import useConfigStore from '../../store/configStore'
 import { ALERT_COLOR } from '../../utils/waitAlert'
+import Control, { DAYS } from './Control'
 import { Dialog, Field, Head, Loading, LoadError, Switch, showErr } from './ui'
 
 const COLORS = ['#0369a1', '#15803d', '#92400e', '#7c3aed', '#be185d', '#dc2626', '#0f766e', '#475569']
@@ -18,8 +19,29 @@ const KINDS = {
   end_khong_den: { title: 'Lý do không đến', add: 'Thêm lý do', ph: 'Ví dụ: Quên lịch', used: 'Số lượt' },
   end_chua_chot: { title: 'Lý do chưa chốt', add: 'Thêm lý do', ph: 'Ví dụ: Giá cao', used: 'Số lượt' },
   wait_rule: { title: 'Cảnh báo khách chờ', add: 'Thêm quy tắc', ph: 'Ví dụ: Khách đến trễ', rule: true },
+  visit_type: { title: 'Loại lượt hẹn', add: 'Thêm loại lượt', ph: 'Ví dụ: Chăm sóc da', used: 'Số lượt', color: true, fields: [
+    { key: 'minutes', label: 'Độ dài trên lịch (phút)', kind: { min: 5, max: 480 }, init: 30 },
+    { key: 'treat', label: 'Là lượt điều trị', help: 'Khách vào hàng chờ điều trị, cho về thì trừ buổi.', init: false, lock: ['tu_van', 'dieu_tri'] },
+  ] },
+  lead_status: { title: 'Trạng thái data', add: 'Thêm trạng thái', ph: 'Ví dụ: Hẹn cuối tháng', used: 'Số khách', color: true, fields: [
+    { key: 'queue', label: 'Còn phải gọi', help: 'Khách ở trạng thái này nằm trong hàng chờ gọi của Tele.', init: false, lock: ['chua_goi'] },
+  ] },
+  expense: { title: 'Loại chi', add: 'Thêm loại chi', ph: 'Ví dụ: Điện nước', used: 'Số phiếu' },
+  instal_partner: { title: 'Bên trả góp', add: 'Thêm bên trả góp', ph: 'Ví dụ: Home Credit', used: 'Số khoản', fields: [
+    { key: 'type', label: 'Tiền về', kind: [['vay_tieu_dung', 'Chờ giải ngân'], ['the_tin_dung', 'Về ngay']], init: 'vay_tieu_dung' },
+    { key: 'days', label: 'Số ngày chờ', kind: { min: 0, max: 60 }, init: 1, when: d => d.type === 'vay_tieu_dung', help: 'Đếm từ hôm sau, bỏ qua các ngày không chuyển tiền.' },
+    { key: 'skip', label: 'Ngày không chuyển tiền', kind: 'weekdays', init: [4, 5, 6], when: d => d.type === 'vay_tieu_dung' },
+  ] },
 }
 const NEW_RULE = { from: 'cho', minutes: 15, level: 'do', message: '', clinic: null }
+
+const cell = (f, d) => {
+  if (f.when && !f.when(d)) return '—'
+  const v = d[f.key]
+  if (Array.isArray(f.kind)) return f.kind.find(([x]) => x === v)?.[1]
+  if (f.kind === 'weekdays') return v.length ? v.map(i => DAYS[i]).join(', ') : 'Không có'
+  return f.kind ? v : v ? 'Có' : 'Không'
+}
 
 export default function DanhMucPage({ kind, embedded }) {
   const k = KINDS[kind]
@@ -54,13 +76,14 @@ export default function DanhMucPage({ kind, embedded }) {
 
   const openForm = (r) => {
     setErr('')
-    setForm(r ? { id: r.id, name: r.name, color: r.color || COLORS[0], order: r.order, data: { ...NEW_RULE, ...r.data } }
-      : { name: '', color: COLORS[0], order: rows.length ? Math.max(...rows.map(x => x.order)) + 1 : 0, data: { ...NEW_RULE } })
+    const init = k.rule ? NEW_RULE : Object.fromEntries((k.fields ?? []).map(f => [f.key, f.init]))
+    setForm(r ? { id: r.id, code: r.code, name: r.name, color: r.color || COLORS[0], order: r.order, data: { ...init, ...r.data } }
+      : { name: '', color: COLORS[0], order: rows.length ? Math.max(...rows.map(x => x.order)) + 1 : 0, data: init })
   }
   const submit = () => {
     if (!form.name.trim()) { setErr('Nhập tên.'); return }
     if (k.rule && !(form.data.minutes >= 1 && form.data.minutes <= 240)) { setErr('Số phút từ 1 đến 240.'); return }
-    const body = { name: form.name.trim(), order: Number(form.order) || 0, ...(k.color && { color: form.color }), ...(k.rule && { data: form.data }) }
+    const body = { name: form.name.trim(), order: Number(form.order) || 0, ...(k.color && { color: form.color }), ...((k.rule || k.fields) && { data: form.data }) }
     run(() => (form.id ? updateCatalogItem(kind, form.id, body) : createCatalogItem(kind, body)), form.id ? 'Đã lưu' : `Đã thêm "${body.name}"`)
   }
   const setData = (patch) => setForm(f => ({ ...f, data: { ...f.data, ...patch } }))
@@ -86,6 +109,7 @@ export default function DanhMucPage({ kind, embedded }) {
             <thead><tr>
               <th>Tên</th>
               {k.rule && <><th>Tính khi</th><th className="n">Quá (phút)</th><th>Mức</th><th>Cơ sở</th></>}
+              {k.fields?.map(f => <th key={f.key} className={f.kind?.max ? 'n' : ''}>{f.label}</th>)}
               {k.used && <th className="n">{k.used}</th>}
               <th className="n">Thứ tự</th><th>Dùng</th><th aria-label="Thao tác" />
             </tr></thead>
@@ -96,6 +120,7 @@ export default function DanhMucPage({ kind, embedded }) {
                     {k.rule && r.data.message && <div className="cd-mut cd-sm">{r.data.message}</div>}</td>
                   {k.rule && <><td>{FROM[r.data.from]}</td><td className="n">{r.data.minutes}</td>
                     <td style={{ color: ALERT_COLOR[r.data.level], fontWeight: 600 }}>{LEVEL[r.data.level]}</td><td>{clinicName(r.data.clinic)}</td></>}
+                  {k.fields?.map(f => <td key={f.key} className={f.kind?.max ? 'n' : ''}>{cell(f, r.data)}</td>)}
                   {k.used && <td className="n">{r.used}</td>}
                   <td className="n">{r.order}</td>
                   <td className="keep"><Switch checked={r.is_active} disabled={busy || r.is_system} label={`Dùng ${r.name}`}
@@ -139,6 +164,11 @@ export default function DanhMucPage({ kind, embedded }) {
               </select>
             </Field>
           </>}
+          {k.fields?.filter(f => !f.when || f.when(form.data)).map(f => (
+            <div key={f.key} className="cd-f"><span>{f.label}</span>
+              <div><Control kind={f.kind} label={f.label} value={form.data[f.key]} disabled={f.lock?.includes(form.code)} onChange={v => { setErr(''); setData({ [f.key]: v }) }} /></div>
+              {f.help && <small>{f.help}{f.lock?.includes(form.code) && ' Mục này hệ thống cần nên không đổi được.'}</small>}</div>
+          ))}
           <Field label="Thứ tự" help="Số nhỏ hiện trước."><input type="number" min={0} className="cd-in num" value={form.order} onChange={e => setForm({ ...form, order: e.target.value })} /></Field>
           {err && <div role="alert" style={{ color: '#b91c1c' }}>{err}</div>}
         </Dialog>

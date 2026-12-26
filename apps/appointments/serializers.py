@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Appointment, DayNote
-from apps.cauhinh.services import get_setting
+from apps.cauhinh.services import check_catalog_code, get_setting
 from apps.customers.serializers import CustomerListSerializer
 from apps.quyen.services import appointment_in_scope, can, scope
 
@@ -99,6 +99,9 @@ class AppointmentCreateSerializer(serializers.ModelSerializer):
             'visit_type', 'room', 'doctor', 'ktv', 'sale',
         ]
 
+    def validate_visit_type(self, value):
+        return check_catalog_code('visit_type', value)
+
     def validate_scheduled_at(self, value):
         if value < timezone.now():
             raise serializers.ValidationError('Không thể đặt lịch trong quá khứ.')
@@ -119,6 +122,9 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
             'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
             'treatment_course_ids', 'cancel_reason', 'cancel_note', 'end_reason',
         ]
+
+    def validate_visit_type(self, value):
+        return check_catalog_code('visit_type', value, self.instance.visit_type)
 
     def validate(self, attrs):
         """'done' chi vao bang checkout (tru buoi + chia tua). Mo lai can quyen 'appointments.reopen'."""
@@ -153,15 +159,6 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
         return attrs
 
 
-# Status automatically set based on visit_type when assigning a room
-VISIT_TYPE_STATUS_MAP = {
-    'dieu_tri':  'in_progress',
-    'tu_van':    'consulting',
-    'tai_kham':  'consulting',
-    'khieu_nai': 'consulting',
-}
-
-
 class AssignRoomSerializer(serializers.ModelSerializer):
     """
     Used by the assign-room endpoint.
@@ -172,9 +169,12 @@ class AssignRoomSerializer(serializers.ModelSerializer):
         model = Appointment
         fields = ['room', 'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'visit_type']
 
+    def validate_visit_type(self, value):
+        return check_catalog_code('visit_type', value, self.instance.visit_type)
+
     def update(self, instance, validated_data):
-        visit_type = validated_data.get('visit_type', instance.visit_type)
-        validated_data['status'] = VISIT_TYPE_STATUS_MAP.get(visit_type, 'consulting')
+        instance.visit_type = validated_data.get('visit_type', instance.visit_type)
+        validated_data['status'] = 'in_progress' if instance.is_treatment else 'consulting'
         return super().update(instance, validated_data)
 
 
@@ -193,12 +193,13 @@ class WalkInSerializer(serializers.Serializer):
         queryset=__import__('apps.clinics.models', fromlist=['Room']).Room.objects.filter(is_active=True),
         required=False, allow_null=True,
     )
-    visit_type = serializers.ChoiceField(
-        choices=Appointment.VISIT_TYPE_CHOICES, default='tu_van', required=False,
-    )
+    visit_type = serializers.CharField(default='tu_van', required=False)
     scheduled_at = serializers.DateTimeField(required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
     force = serializers.BooleanField(required=False, default=False)  # bo qua canh bao trung lich hom nay
+
+    def validate_visit_type(self, value):
+        return check_catalog_code('visit_type', value)
 
     def validate(self, data):
         if not data.get('customer_id') and not (data.get('full_name') and data.get('phone')):

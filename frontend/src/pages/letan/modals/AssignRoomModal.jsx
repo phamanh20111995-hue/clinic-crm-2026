@@ -1,3 +1,4 @@
+import { useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconCheck } from '@tabler/icons-react'
 import { assignRoom, getRooms, getAvailableStaff } from '../../../api/letan'
@@ -5,12 +6,6 @@ import toast from 'react-hot-toast'
 
 const ACCENT = '#b45309'
 
-const VISIT_TYPES = [
-  { value: 'tu_van',    label: 'Tư vấn',    emoji: '💬', desc: 'Khách mới' },
-  { value: 'dieu_tri',  label: 'Điều trị',  emoji: '💉', desc: 'Làm dịch vụ' },
-  { value: 'tai_kham',  label: 'Tái khám',  emoji: '🔄', desc: 'KH cũ theo dõi' },
-  { value: 'khieu_nai', label: 'Khiếu nại', emoji: '⚠️', desc: 'Cần xử lý' },
-]
 
 // room_type values from backend Room model
 const TREATMENT_TYPES  = ['treatment', 'dental']
@@ -66,6 +61,7 @@ function RoomChip({ room, selected, onClick }) {
 }
 
 export default function AssignRoomModal({ appt, onClose, onDone }) {
+  const visits = useVisitTypes()
   const [visitType, setVisitType] = useState(appt.visit_type || 'tu_van')
   const [room, setRoom]           = useState(appt.room ? String(appt.room) : '')
   const [doctor, setDoctor]       = useState(appt.doctor ? String(appt.doctor) : '')
@@ -101,7 +97,7 @@ export default function AssignRoomModal({ appt, onClose, onDone }) {
     setRoom('')
   }
 
-  const isDieuTri = visitType === 'dieu_tri'
+  const isDieuTri = visits.isTreat(visitType)
 
   // Filter rooms by visit type
   const filteredRooms = allRooms.filter(r =>
@@ -143,7 +139,7 @@ export default function AssignRoomModal({ appt, onClose, onDone }) {
     }
   }
 
-  const visitTypeInfo = VISIT_TYPES.find(v => v.value === visitType)
+  const visitTypeInfo = visits.of(visitType)
 
   return (
     <div style={overlay} onClick={e => e.target === e.currentTarget && onClose()}>
@@ -172,7 +168,7 @@ export default function AssignRoomModal({ appt, onClose, onDone }) {
           <div>
             <p style={sectionLabel}>Loại lượt</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-              {VISIT_TYPES.map(vt => {
+              {visits.options(visitType).map(vt => {
                 const active = visitType === vt.value
                 return (
                   <button key={vt.value} onClick={() => handleVisitTypeChange(vt.value)}
@@ -183,9 +179,7 @@ export default function AssignRoomModal({ appt, onClose, onDone }) {
                       color: active ? ACCENT : '#6b7280',
                       transition: 'all .12s',
                     }}>
-                    <div style={{ fontSize: 16, marginBottom: 2 }}>{vt.emoji}</div>
                     <div style={{ fontSize: 11, fontWeight: 700 }}>{vt.label}</div>
-                    <div style={{ fontSize: 9, color: active ? '#b45309aa' : '#9ca3af', marginTop: 1 }}>{vt.desc}</div>
                   </button>
                 )
               })}

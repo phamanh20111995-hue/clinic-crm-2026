@@ -1,6 +1,9 @@
-import { IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconCoins, IconWalk } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconWalk } from '@tabler/icons-react'
 
 export const LICH_HEN = [
+  { title: 'Giờ mở cửa', Icon: IconClock, rows: [
+    ['appt.hours', 'Mở cửa từ', 'Màn Lịch vẽ theo khung giờ này. Lịch đặt ngoài giờ vẫn hiện.', 'hours'],
+  ] },
   { title: 'Khi cho khách về', Icon: IconCalendarCog, rows: [
     ['appt.session_usable', 'Buổi trong gói dùng được khi hợp đồng', 'Hợp đồng nháp, bị từ chối hoặc đã xoá thì không bao giờ trừ buổi được.',
       [['submitted', 'Đã gửi duyệt hoặc đã duyệt'], ['approved', 'Đã duyệt'], ['approved_paid', 'Đã duyệt và thu đủ tiền']]],

@@ -343,6 +343,9 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
     def validate_source(self, value):
         return check_catalog_code('source', value, self.instance and self.instance.source)
 
+    def validate_status(self, value):
+        return check_catalog_code('lead_status', value, self.instance and self.instance.status)
+
     def validate_customer_group(self, value):
         if not value or (self.instance and value == self.instance.customer_group):
             return value

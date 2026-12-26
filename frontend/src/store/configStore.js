@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { getBootstrap } from '../api/cauhinh'
 import useAuthStore from './authStore'
@@ -62,6 +62,20 @@ export function useCatalog(kind) {
 export function catalogOptions(items, current = '', by = 'code') {
   const opts = items.filter(i => i.is_active || i[by] === current).map(i => ({ value: i[by], label: i.name }))
   return current && !opts.some(o => o.value === current) ? [...opts, { value: current, label: current }] : opts
+}
+
+/** Loại lượt hẹn. of(code) = màu, tên, số phút; isTreat(code) = lượt đi vào hàng chờ điều trị, được trừ buổi. */
+export function useVisitTypes() {
+  const items = useCatalog('visit_type')
+  return useMemo(() => {
+    const find = (code) => items.find(i => i.code === code)
+    return {
+      active: items.filter(i => i.is_active),
+      options: (current) => catalogOptions(items, current),
+      isTreat: (code) => find(code)?.data.treat ?? code === 'dieu_tri',
+      of: (code) => { const i = find(code); return i && { label: i.name, c: i.color, bg: `${i.color}1a`, minutes: i.data.minutes } },
+    }
+  }, [items])
 }
 
 // Đăng nhập người khác trên cùng máy -> bỏ cấu hình cũ, màn kế tiếp tự tải lại

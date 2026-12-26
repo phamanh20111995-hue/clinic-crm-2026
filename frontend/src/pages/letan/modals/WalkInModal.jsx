@@ -1,3 +1,4 @@
+import { useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IconX, IconSearch } from '@tabler/icons-react'
@@ -9,7 +10,6 @@ import toast from 'react-hot-toast'
 
 const VIOLET = '#6d28d9'
 const BD = '#dde3ef'
-const VISIT = [['tu_van', 'Tư vấn'], ['dieu_tri', 'Điều trị'], ['tai_kham', 'Tái khám'], ['khieu_nai', 'Khiếu nại']]
 const lbl = { fontSize: 11.5, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 5 }
 const inp = { width: '100%', border: `1px solid ${BD}`, borderRadius: 9, padding: '9px 11px', fontSize: 13, boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit', background: '#fff' }
 const sec = { fontSize: 12, fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: 7 }
@@ -26,6 +26,7 @@ export default function WalkInModal({ onClose, onDone, initialDate, initialTime 
   const [ctx, setCtx] = useState(null)             // booking-context
   const [showAdd, setShowAdd] = useState(false)
 
+  const visits = useVisitTypes()
   const [visitType, setVisitType] = useState('tu_van')
   const [date, setDate] = useState(initialDate || todayStr())
   const [time, setTime] = useState(initialTime || nowHM())
@@ -178,7 +179,7 @@ export default function WalkInModal({ onClose, onDone, initialDate, initialTime 
               <div>
                 <label style={lbl}>Loại lượt <span style={{ color: '#e11d48' }}>*</span></label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {VISIT.map(([v, l]) => (
+                  {visits.active.map(({ code: v, name: l }) => (
                     <span key={v} onClick={() => setVisitType(v)} style={{ border: `1px solid ${visitType === v ? VIOLET : BD}`, borderRadius: 9, padding: '7px 14px', fontSize: 12.5, cursor: 'pointer', background: visitType === v ? '#f1ecfd' : '#fff', color: visitType === v ? VIOLET : '#334155', fontWeight: visitType === v ? 600 : 400 }}>{l}</span>
                   ))}
                 </div>

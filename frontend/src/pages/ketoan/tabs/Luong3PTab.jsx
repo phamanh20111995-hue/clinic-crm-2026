@@ -1,3 +1,4 @@
+import { useCatalog, useVisitTypes, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import {
   IconCoin, IconWallet, IconCheck, IconCalculator, IconDeviceFloppy,
@@ -276,18 +277,9 @@ const ROLE_BG = {
 const TUA_SHORT = { cho_xac_nhan: 'Chờ', da_xac_nhan: '✓', tu_choi: '✗', huy: 'Hủy' }
 
 // ── Thông tin KH đồng bộ từ Lịch hẹn (giống bảng tua Lễ tân / bảng Khách hàng) ──
-const SOURCES = [
-  { value: 'facebook', label: 'Facebook' }, { value: 'zalo', label: 'Zalo' },
-  { value: 'google', label: 'Google/Maps' }, { value: 'tiktok', label: 'TikTok' },
-  { value: 'instagram', label: 'Instagram' }, { value: 'gioi_thieu', label: 'Giới thiệu' },
-  { value: 'walkin', label: 'Walk-in' }, { value: 'khac', label: 'Khác' },
-]
-const CUSTOMER_GROUPS = ['Khách mới', 'Khách thường', 'Khách thân thiết', 'VIP', 'VVIP', 'Khách giới thiệu', 'Khách nội bộ']
 const PROVINCES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Hải Phòng', 'Đà Nẵng', 'Cần Thơ', 'Huế', 'Tuyên Quang', 'Lào Cai', 'Thái Nguyên', 'Phú Thọ', 'Bắc Ninh', 'Hưng Yên', 'Ninh Bình', 'Quảng Trị', 'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa', 'Lâm Đồng', 'Đắk Lắk', 'Đồng Nai', 'Tây Ninh', 'Vĩnh Long', 'Đồng Tháp', 'Cà Mau', 'An Giang', 'Cao Bằng', 'Điện Biên', 'Hà Tĩnh', 'Lai Châu', 'Lạng Sơn', 'Nghệ An', 'Quảng Ninh', 'Thanh Hóa', 'Sơn La']
 const DATA_TYPE_LABELS = { nong: '🔥 Nóng', am: '🌤 Ấm', thuong: '❄ Thường' }
 const DATA_TYPE_COLORS = { nong: { bg: '#fee2e2', c: '#991b1b' }, am: { bg: '#fef9c3', c: '#854d0e' }, thuong: { bg: '#f1f5f9', c: '#475569' } }
-const VISIT_LABELS = { tu_van: 'Tư vấn', dieu_tri: 'Điều trị', tai_kham: 'Tái khám', khieu_nai: 'Khiếu nại' }
-const VISIT_COLORS = { tu_van: { bg: '#dbeafe', c: '#1d4ed8' }, dieu_tri: { bg: '#dcfce7', c: '#15803d' }, tai_kham: { bg: '#ede9fe', c: '#6d28d9' }, khieu_nai: { bg: '#fee2e2', c: '#991b1b' } }
 function fmtPhone(p) {
   if (!p) return '—'
   const s = String(p).replace(/\D/g, '')
@@ -306,17 +298,20 @@ function RoleCell({ a }) {
       <div style={{ fontWeight: 600, color: '#0f2044' }}>{a.user_name}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, flexWrap: 'wrap' }}>
         <span style={{ background: st.bg, color: st.c, padding: '0 6px', borderRadius: 99, fontSize: 10, fontWeight: 700 }}>{TUA_SHORT[a.status]}</span>
-        {a.role === 'SALE'
+        {a.role === 'SALE' && !Number(a.amount)
           ? <span style={{ fontSize: 10, color: '#cbd5e1' }}>—</span>
           : <span style={{ fontSize: 10, fontWeight: a.counts_salary ? 700 : 400, color: a.counts_salary ? '#15803d' : '#94a3b8' }}>{fmt(a.amount)}đ</span>}
         {a.status === 'da_xac_nhan' && !a.counts_salary && <span style={{ fontSize: 9, color: '#b45309', background: '#fff7ed', padding: '0 5px', borderRadius: 99 }}>chờ check-out</span>}
-        {a.counts_salary && a.role !== 'SALE' && <span style={{ fontSize: 9, color: '#15803d' }}>✓ tính lương</span>}
+        {a.counts_salary && Number(a.amount) > 0 && <span style={{ fontSize: 9, color: '#15803d' }}>✓ tính lương</span>}
       </div>
     </div>
   )
 }
 
 function BangTua() {
+  const sources = useCatalog('source')
+  const groupItems = useCatalog('group')
+  const visits = useVisitTypes()
   const [date, setDate]   = useState(todayStr())
   const [data, setData]   = useState({ results: [], cho_xac_nhan: 0, da_xac_nhan: 0, tu_choi: 0, huy: 0, tong_tua: 0, cho_checkout: 0, da_tinh_luong: 0, tong_tinh_luong: 0 })
   const [f, setF] = useState({ q: '', role: '', person: '', service: '', status: '', source: '', group: '', province: '', data_type: '', visit_type: '' })
@@ -406,7 +401,7 @@ function BangTua() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
             <select value={f.visit_type} onChange={e => setF(x => ({ ...x, visit_type: e.target.value }))} style={selStyle}>
               <option value="">Tất cả loại lượt</option>
-              {Object.entries(VISIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {visits.options(f.visit_type).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
             <select value={f.person} onChange={e => setF(x => ({ ...x, person: e.target.value }))} style={selStyle}>
               <option value="">Tất cả người nhận</option>
@@ -418,11 +413,11 @@ function BangTua() {
             </select>
             <select value={f.source} onChange={e => setF(x => ({ ...x, source: e.target.value }))} style={selStyle}>
               <option value="">Tất cả nguồn</option>
-              {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              {catalogOptions(sources, f.source).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
             <select value={f.group} onChange={e => setF(x => ({ ...x, group: e.target.value }))} style={selStyle}>
               <option value="">Tất cả nhóm KH</option>
-              {CUSTOMER_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+              {catalogOptions(groupItems, f.group, 'name').map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
             </select>
             <select value={f.province} onChange={e => setF(x => ({ ...x, province: e.target.value }))} style={selStyle}>
               <option value="">Tất cả tỉnh/thành</option>
@@ -454,12 +449,12 @@ function BangTua() {
               <tr><td style={{ ...td, textAlign: 'center', color: '#9ca3af', padding: 40 }} colSpan={14}>Chưa có chia tua</td></tr>
             ) : paged.map(g => {
               const dt = DATA_TYPE_COLORS[g.data_type]
-              const vt = VISIT_COLORS[g.visit_type]
+              const vt = visits.of(g.visit_type)
               return (
                 <tr key={g.appointment} onClick={() => setDetail(g)} style={{ cursor: 'pointer' }}
                   onMouseEnter={e => e.currentTarget.style.background = '#f0f9ff'} onMouseLeave={e => e.currentTarget.style.background = ''}>
                   <td style={td}><b style={{ color: '#0f2044' }}>{g.customer || '—'}</b></td>
-                  <td style={td}>{vt ? <Pill bg={vt.bg} c={vt.c}>{g.visit_type_display || VISIT_LABELS[g.visit_type]}</Pill> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
+                  <td style={td}>{vt ? <Pill bg={vt.bg} c={vt.c}>{vt.label}</Pill> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                   <td style={{ ...td, fontFamily: 'monospace', color: '#374151' }}>{fmtPhone(g.phone)}</td>
                   <td style={{ ...td, color: '#64748b' }}>{g.source_display || '—'}</td>
                   <td style={{ ...td, color: '#64748b' }}>{g.customer_group || '—'}</td>
