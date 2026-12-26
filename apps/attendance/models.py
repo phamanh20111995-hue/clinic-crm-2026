@@ -40,6 +40,7 @@ class ShiftAssignment(models.Model):
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     reject_reason = models.TextField(blank=True, default='')
+    steps = models.JSONField(default=list, blank=True, help_text='Cac buoc duyet, chup luc tao phieu (apps/duyet)')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -113,6 +114,7 @@ class LeaveRequest(models.Model):
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     reject_reason = models.TextField(blank=True)
+    steps = models.JSONField(default=list, blank=True, help_text='Cac buoc duyet, chup luc tao phieu (apps/duyet)')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

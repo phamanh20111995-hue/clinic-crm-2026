@@ -247,7 +247,7 @@ export default function DuyetHDTab() {
                     {dLech ? (
                       <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap' }}>⏳ Chờ người ghi sửa</span>
                     ) : !d.can_i_verify ? (
-                      <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap', textAlign: 'right' }}>⏳ Chờ người khác xác nhận<br />(không tự duyệt phiếu mình nhập)</span>
+                      <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap', textAlign: 'right' }}>⏳ Chờ người khác xác nhận<br />(không tự xác nhận phiếu mình ghi)</span>
                     ) : (
                       <>
                         <button onClick={() => doVerifyCoc(d, 'xac_nhan')}
@@ -313,6 +313,8 @@ export default function DuyetHDTab() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0, alignItems: 'flex-end' }}>
                   {isLech ? (
                     <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap' }}>⏳ Chờ người ghi sửa</span>
+                  ) : !p.can_i_verify ? (
+                    <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', textAlign: 'right' }}>⏳ Chờ người khác xác nhận<br />(không tự xác nhận phiếu mình ghi)</span>
                   ) : (
                     <>
                       <button onClick={() => doVerify(p, 'confirm')}

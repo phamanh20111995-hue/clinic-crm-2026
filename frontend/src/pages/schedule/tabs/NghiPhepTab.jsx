@@ -5,11 +5,11 @@ import { getClinics } from '../../../api/clinics'
 import NghiPhepKTModal from '../../ketoan/modals/NghiPhepKTModal'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
+import useConfigStore from '../../../store/configStore'
+import ApprovalSteps from '../../../components/common/ApprovalSteps'
 import toast from 'react-hot-toast'
 
 const ACCENT = '#0369a1'
-const APPROVER_ROLES = ['QUAN_LY', 'CHU_DN', 'LEAD_TELE', 'LEAD_SALE', 'LEAD_CSKH', 'LEAD_MKT', 'LEAD_TRUC_PAGE', 'KE_TOAN']
 
 const LTYPE = {
   annual: { l: 'Nghỉ phép năm', bg: '#dbeafe', c: '#1e40af' },
@@ -155,8 +155,7 @@ function LeaveFormModal({ clinics, editing, onClose, onDone }) {
 
 export default function NghiPhepTab() {
   const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
-  const isApprover = APPROVER_ROLES.includes(role)
+  const isApprover = useConfigStore(s => !!s.approver.leave)
 
   const [leaves, setLeaves] = useState([])
   const [clinics, setClinics] = useState([])
@@ -255,7 +254,7 @@ export default function NghiPhepTab() {
                   <td style={{ ...td, textAlign: 'right' }}>{leaveDays(l)}</td>
                   <td style={{ ...td, color: '#475569', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.reason || '—'}</td>
                   <td style={td}><Pill bg={s.bg} c={s.c}>{s.l}</Pill></td>
-                  <td style={{ ...td, color: '#64748b' }}>{l.approved_by_name || '—'}</td>
+                  <td style={{ ...td, color: '#64748b' }}><ApprovalSteps steps={l.steps} fallback={l.approved_by_name} /></td>
                   <td style={{ ...td, color: '#dc2626', fontSize: 11 }}>{l.reject_reason || ''}</td>
                   <td style={tdAction}>
                     {l.status === 'pending' && l.can_approve

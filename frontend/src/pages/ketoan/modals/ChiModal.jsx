@@ -2,35 +2,13 @@ import { useState, useEffect } from 'react'
 import { IconX, IconFileInvoice, IconArrowRight } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
 import { createExpense, editExpense, uploadExpenseDoc, EXPENSE_CATEGORIES } from '../../../api/expenses'
+import { previewFlow } from '../../../api/cauhinh'
 import { getClinics } from '../../../api/clinics'
 import { getSalaryConfigs } from '../../../api/ketoan'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 
-// Preview chuỗi duyệt theo BỘ PHẬN người đề xuất — mirror backend build_expense_chain (chốt 2026-11-12)
-const DEPT_LEAD = {
-  SALE: ['LEAD_SALE', 'Lead Sale'], LEAD_SALE: ['LEAD_SALE', 'Lead Sale'],
-  TELE: ['LEAD_TELE', 'Lead Tele'], LEAD_TELE: ['LEAD_TELE', 'Lead Tele'],
-  CSKH: ['LEAD_CSKH', 'Lead CSKH'], LEAD_CSKH: ['LEAD_CSKH', 'Lead CSKH'],
-  MKT: ['LEAD_MKT', 'Lead MKT'], LEAD_MKT: ['LEAD_MKT', 'Lead MKT'],
-  TRUC_PAGE: ['LEAD_TRUC_PAGE', 'Lead Trực page'], LEAD_TRUC_PAGE: ['LEAD_TRUC_PAGE', 'Lead Trực page'],
-}
-const AT_CLINIC = new Set(['LE_TAN', 'SALE', 'LEAD_SALE', 'KTV', 'BS'])
-function previewChain(amount, role) {
-  let raw = []
-  const lead = DEPT_LEAD[role]
-  if (lead) raw.push({ role: lead[0], label: `Trưởng BP (${lead[1]})` })
-  if (AT_CLINIC.has(role)) raw.push({ role: 'QUAN_LY', label: 'Quản lý cơ sở' })
-  if (raw.length === 0) raw.push({ role: 'QUAN_LY', label: 'QL chi nhánh' })
-  raw.push({ role: 'KE_TOAN', label: 'Kế toán' })
-  if (Number(amount || 0) >= 1000000) raw.push({ role: 'CHU_DN', label: 'Chủ DN' })
-  if (role) raw = raw.filter(s => s.role !== role)
-  const seen = new Set(), out = []
-  for (const s of raw) { if (!seen.has(s.role)) { seen.add(s.role); out.push(s) } }
-  return out
-}
-
-export default function ChiModal({ onClose, onDone, editing, userRole }) {
+export default function ChiModal({ onClose, onDone, editing }) {
   const [clinics, setClinics] = useState([])
   const [clinic, setClinic] = useState(editing?.clinic_id ?? '')
   const [category, setCategory] = useState(editing?.category ?? 'co_so')
@@ -62,7 +40,15 @@ export default function ChiModal({ onClose, onDone, editing, userRole }) {
       getSalaryConfigs().then(r => setStaff(r.data?.results ?? r.data ?? [])).catch(() => {})
     }
   }, [isAdvance])
-  const chain = previewChain(amount, userRole)
+  // Ai sẽ duyệt: hỏi máy chủ theo Cài đặt > Luồng duyệt, đúng vai của người đề xuất
+  const [chain, setChain] = useState(null)
+  const requesterRole = editing?.requested_by_role
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => previewFlow({ flow: 'expense', amount: Number(amount || 0), role: requesterRole || undefined })
+      .then(r => { if (live) setChain(r.data) }).catch(() => { if (live) setChain(null) }), 250)
+    return () => { live = false; clearTimeout(t) }
+  }, [amount, requesterRole])
   const lbl = { fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }
   const inp = { width: '100%', border: '1px solid #dde3ef', borderRadius: 7, padding: '8px 10px', fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit' }
 
@@ -234,10 +220,10 @@ export default function ChiModal({ onClose, onDone, editing, userRole }) {
           {/* Preview chuỗi duyệt theo bộ phận */}
           <div style={{ background: '#f8fafc', border: '1px solid #e8edf5', borderRadius: 9, padding: '11px 13px' }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 8 }}>
-              Chuỗi duyệt (theo bộ phận của bạn{Number(amount || 0) >= 1000000 ? ' · ≥1tr → cần Chủ DN' : ''})
+              Người duyệt theo thứ tự
             </div>
-            {chain.length === 0 ? (
-              <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>Bạn là người duyệt duy nhất → tự động duyệt.</div>
+            {!chain ? <div style={{ fontSize: 12, color: '#94a3b8' }}>Chưa xem được người duyệt, gửi đề xuất vẫn bình thường.</div> : chain.length === 0 ? (
+              <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>Không cần ai duyệt, tự động thông qua.</div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                 {chain.map((s, i) => (

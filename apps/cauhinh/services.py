@@ -49,13 +49,15 @@ def can_edit_settings(user):
 @transaction.atomic
 def save_settings(user, values, clinic_id=None):
     """values: {key: giá trị}. None = bỏ cài đặt này (cơ sở quay về dùng chung, toàn hệ quay về mặc định)."""
-    from rest_framework.exceptions import ValidationError
+    from rest_framework.exceptions import PermissionDenied, ValidationError
     clear_cache()
     for key, value in values.items():
         if key not in SETTINGS:
             clean(key, value)
         if clinic_id is not None and not SETTINGS[key].per_clinic:
             raise ValidationError({'detail': f'"{SETTINGS[key].label}" chỉ cài chung toàn hệ, không cài riêng cơ sở.'})
+        if SETTINGS[key].owner_only and user.role != 'CHU_DN':
+            raise PermissionDenied('Mục này chỉ Chủ doanh nghiệp đổi được.')
         row = Setting.objects.select_for_update().filter(key=key, clinic_id=clinic_id).first()
         old = row.value if row else get_setting(key, clinic_id)
         if value is None:

@@ -3,12 +3,10 @@ import { IconPlus, IconRefresh, IconX, IconSearch, IconCalendarWeek } from '@tab
 import { getShifts, getShiftAssignments, createShiftAssignment, approveShiftAssignment } from '../../../api/attendance'
 import { getClinics } from '../../../api/clinics'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
-import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
+import ApprovalSteps from '../../../components/common/ApprovalSteps'
 import toast from 'react-hot-toast'
 
 const ACCENT = '#0369a1'
-const APPROVER_ROLES = ['QUAN_LY', 'CHU_DN', 'LEAD_TELE', 'LEAD_SALE', 'LEAD_CSKH', 'LEAD_MKT', 'LEAD_TRUC_PAGE']
 const LST = { pending: { l: 'Chờ duyệt', bg: '#fef9c3', c: '#854d0e' }, approved: { l: 'Đã duyệt', bg: '#dcfce7', c: '#15803d' }, rejected: { l: 'Từ chối', bg: '#fee2e2', c: '#dc2626' } }
 const DAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN']
 
@@ -106,9 +104,6 @@ function RegisterModal({ shifts, clinics, onClose, onDone }) {
 }
 
 export default function CaLamViecTab() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
-  const isApprover = APPROVER_ROLES.includes(role)
 
   const [shifts, setShifts] = useState([])
   const [rows, setRows] = useState([])
@@ -174,7 +169,9 @@ export default function CaLamViecTab() {
   )
 
   const doApprove = async (a, action) => {
-    try { await approveShiftAssignment(a.id, { action }); toast.success(action === 'approve' ? 'Đã duyệt ca' : 'Đã từ chối'); load() }
+    const reason = action === 'reject' ? window.prompt('Lý do từ chối:')?.trim() : ''
+    if (action === 'reject' && !reason) return
+    try { await approveShiftAssignment(a.id, { action, reason }); toast.success(action === 'approve' ? 'Đã duyệt ca' : 'Đã từ chối'); load() }
     catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi') }
   }
 
@@ -197,7 +194,7 @@ export default function CaLamViecTab() {
                       <td style={td}><span style={{ display: 'inline-block', background: '#dbeafe', color: '#1e40af', padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700 }}>{fmtShift(a.shift_detail)}</span></td>
                       <td style={{ ...td, fontSize: 11, color: '#475569' }}>{fmtDate(a.date)}</td>
                       <td style={td}><Pill bg={s.bg} c={s.c}>{s.l}</Pill></td>
-                      <td style={{ ...td, color: '#64748b' }}>{a.approved_by_name || '—'}</td>
+                      <td style={{ ...td, color: '#64748b' }}><ApprovalSteps steps={a.steps} fallback={a.approved_by_name} /></td>
                       <td style={tdAction}>
                         {a.status === 'pending' && a.can_approve ? <>
                           <button onClick={() => doApprove(a, 'approve')} style={{ padding: '3px 9px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', marginLeft: 4 }}>Duyệt</button>

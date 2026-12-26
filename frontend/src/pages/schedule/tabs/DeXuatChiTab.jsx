@@ -2,16 +2,13 @@ import { useState, useEffect } from 'react'
 import { IconPlus, IconCheck, IconX, IconEdit, IconTrash, IconRefresh, IconArrowRight, IconSearch, IconFileInvoice } from '@tabler/icons-react'
 import { getExpenses, approveExpense, rejectExpense, deleteExpense, payExpense } from '../../../api/expenses'
 import { getClinics } from '../../../api/clinics'
-import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
-import { useCan } from '../../../store/configStore'
+import useConfigStore, { useCan } from '../../../store/configStore'
 import ChiModal from '../../ketoan/modals/ChiModal'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import toast from 'react-hot-toast'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 const ACCENT = '#0369a1'
-const APPROVER_ROLES = ['LEAD_TELE', 'LEAD_MKT', 'LEAD_CSKH', 'LEAD_SALE', 'KE_TOAN', 'QUAN_LY', 'CHU_DN']
 
 const STATUS_META = {
   cho_duyet: { label: 'Chờ duyệt', bg: '#fef9c3', c: '#854d0e' },
@@ -89,10 +86,8 @@ function GhiChiModal({ expense, onClose, onDone }) {
 }
 
 export default function DeXuatChiTab() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
   const can = useCan()
-  const isApprover = APPROVER_ROLES.includes(role)
+  const isApprover = useConfigStore(s => !!s.approver.expense)
 
   const [view, setView] = useState('mine')
   const [mineRows, setMineRows] = useState([])
@@ -114,7 +109,8 @@ export default function DeXuatChiTab() {
     getExpenses({ scope: 'mine' }).then(r => setMineRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
     if (isApprover) getExpenses({ scope: 'to_approve' }).then(r => setApRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }
-  useEffect(() => { load(); getClinics().then(r => setClinics(r.data?.results ?? r.data ?? [])).catch(() => {}) }, [])
+  useEffect(() => { load() }, [isApprover])
+  useEffect(() => { getClinics().then(r => setClinics(r.data?.results ?? r.data ?? [])).catch(() => {}) }, [])
   useEffect(() => { setPage(1) }, [view, q, fDept, fCs, fStatus, fCat, pageSize])
 
   const baseRows = view === 'approve' ? apRows : mineRows
@@ -233,7 +229,7 @@ export default function DeXuatChiTab() {
         </table>
       </KetoanListShell>
 
-      {showModal && <ChiModal editing={editing} userRole={role} onClose={() => { setShowModal(false); setEditing(null) }} onDone={() => { setShowModal(false); setEditing(null); load() }} />}
+      {showModal && <ChiModal editing={editing} onClose={() => { setShowModal(false); setEditing(null) }} onDone={() => { setShowModal(false); setEditing(null); load() }} />}
       {ghiChi && <GhiChiModal expense={ghiChi} onClose={() => setGhiChi(null)} onDone={() => { setGhiChi(null); load() }} />}
     </>
   )

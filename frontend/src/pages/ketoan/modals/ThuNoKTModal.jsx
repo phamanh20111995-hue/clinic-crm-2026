@@ -63,8 +63,8 @@ export default function ThuNoKTModal({ onClose, onDone, contract }) {
           interest_khach: interestBearer === 'chia' ? Math.max(0, num(interest) - num(interestPk)) : 0,
         }
       }
-      await createPayment(contract.id, body)
-      toast.success(`Đã thu ${fmt(total)}đ`)
+      const { data } = await createPayment(contract.id, body)
+      toast.success(`Đã ghi thu ${fmt(total)}đ${data.verify_status === 'cho_xac_nhan' ? ', chờ người khác xác nhận' : ''}`)
       onDone?.(); onClose()
     } catch (err) {
       toast.error(err.response?.data?.detail ?? 'Lỗi ghi nhận thu')

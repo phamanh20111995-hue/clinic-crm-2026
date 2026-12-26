@@ -9,6 +9,7 @@ from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
 from apps.customers.access import get_viewable_customer
 from apps.quyen.services import can, contract_q, customer_q, scope
+from .verify import SELF_VERIFY, can_verify
 from .models import Deposit, Contract
 
 DEPOSIT_LOG_FIELDS = ('amount', 'cash_amount', 'transfer_amount', 'method', 'reason', 'so_phieu',
@@ -68,7 +69,7 @@ def _deposit_row(d, user=None):
         'settle_method': d.settle_method,
         'settle_note': d.settle_note,
         'created_at': d.created_at.isoformat(),
-        'can_i_verify': bool(user and d.verify_status in ('cho_xac_nhan', 'lech') and can(user, 'deposits.confirm') and user.id != d.received_by_id),
+        'can_i_verify': bool(user and d.verify_status in ('cho_xac_nhan', 'lech') and can_verify(user, d, 'deposits.confirm')),
     }
 
 
@@ -236,9 +237,8 @@ def deposit_verify(request, pk):
         return Response({'detail': 'Khong tim thay coc.'}, status=404)
     if dep.verify_status not in ('cho_xac_nhan', 'lech'):
         return Response({'detail': 'Coc khong o trang thai cho xac nhan.'}, status=400)
-    # Chong tu duyet: nguoi xac nhan != nguoi nhap phieu (tach vai chong that thoat)
-    if request.user.id == dep.received_by_id:
-        return Response({'detail': 'Khong the tu xac nhan phieu minh nhap. Can nguoi khac (QL/Chu DN/KT khac) xac nhan.'}, status=403)
+    if not can_verify(request.user, dep, 'deposits.confirm'):
+        return Response({'detail': SELF_VERIFY}, status=403)
     action = request.data.get('action')
     if action == 'xac_nhan':
         dep.verify_status = 'da_xac_nhan'

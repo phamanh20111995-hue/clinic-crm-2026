@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { IconFileInvoice, IconCoin, IconPlus, IconCheck, IconX, IconCash, IconEdit, IconTrash, IconRefresh, IconClockDollar, IconReceipt, IconBuildingBank, IconWallet } from '@tabler/icons-react'
 import { getExpenses, approveExpense, rejectExpense, payExpense, payPayout, deleteExpense, getCashBook, createCashDeposit } from '../../../api/expenses'
 import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
 import { useCan } from '../../../store/configStore'
 import KetoanListShell from '../components/KetoanListShell'
 import ChiModal from '../modals/ChiModal'
@@ -24,7 +23,6 @@ const DX_COLS = ['Mã', 'Ngày', 'Loại', 'Nội dung', 'Số tiền', 'HTTT', 
 
 export default function ChiTab() {
   const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
   const can = useCan()
   const canPay = can('expense.pay')
 
@@ -292,7 +290,7 @@ export default function ChiTab() {
         )}
       </KetoanListShell>
 
-      {showModal && <ChiModal editing={editing} userRole={role} onClose={() => setShowModal(false)} onDone={() => { setShowModal(false); loadExpenses() }} />}
+      {showModal && <ChiModal editing={editing} onClose={() => setShowModal(false)} onDone={() => { setShowModal(false); loadExpenses() }} />}
 
       {showNop && (
         <div onClick={() => setShowNop(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>

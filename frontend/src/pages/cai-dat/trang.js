@@ -1,4 +1,5 @@
 import {
+  IconCreditCard, IconGitMerge,
   IconBuilding, IconHash, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
@@ -19,6 +20,9 @@ export const GROUPS = [
     { key: 'nguon', label: 'Nguồn khách', Icon: IconSpeakerphone, find: 'facebook tiktok zalo giới thiệu' },
     { key: 'nhom', label: 'Nhóm khách', Icon: IconUsers, find: 'vip vvip thân thiết' },
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
+  ] },
+  { label: 'Thanh toán', Icon: IconCreditCard, pages: [
+    { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
     { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },

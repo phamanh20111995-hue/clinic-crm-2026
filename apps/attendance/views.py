@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.contrib.auth import get_user_model
 
+from apps.duyet.services import can_approve, current_step, notify, sign, signed_by, start
 from apps.quyen.services import can
 from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
 from .pagination import ShiftAssignmentPagination
@@ -17,36 +18,15 @@ from .serializers import (
 
 User = get_user_model()
 
-LEAVE_APPROVER_MAP = {
-    'TELE':           ['LEAD_TELE'],
-    'SALE':           ['LEAD_SALE'],
-    'CSKH':           ['LEAD_CSKH'],
-    'MKT':            ['LEAD_MKT'],
-    'TRUC_PAGE':      ['LEAD_TRUC_PAGE'],
-    'BS':             ['QUAN_LY', 'CHU_DN'],
-    'KTV':            ['QUAN_LY', 'CHU_DN'],
-    'LE_TAN':         ['QUAN_LY', 'CHU_DN'],
-    'KE_TOAN':        ['QUAN_LY', 'CHU_DN'],
-    'LEAD_TELE':      ['QUAN_LY', 'CHU_DN'],
-    'LEAD_SALE':      ['QUAN_LY', 'CHU_DN'],
-    'LEAD_CSKH':      ['QUAN_LY', 'CHU_DN'],
-    'LEAD_MKT':       ['QUAN_LY', 'CHU_DN'],
-    'LEAD_TRUC_PAGE': ['QUAN_LY', 'CHU_DN'],
-    'QUAN_LY':        ['CHU_DN', 'QUAN_LY'],
-    'CHU_DN':         ['CHU_DN', 'QUAN_LY'],
-}
+def _notify_next(obj, notif_type, title, body, data):
+    """Bao nguoi duyet buoc dang cho."""
+    step = current_step(obj, 'leave')
+    if step:
+        notify('leave', step['role'], obj.user, obj.clinic_id, notif_type, title, body, data)
 
 
-def _leave_approver_roles(role):
-    return LEAVE_APPROVER_MAP.get(role, ['QUAN_LY', 'CHU_DN'])
-
-
-def _can_approve_leave(approver, leave):
-    return approver.role in _leave_approver_roles(leave.user.role)
-
-
-def _can_approve_shift(approver, assignment):
-    return approver.role in _leave_approver_roles(assignment.user.role)
+def _who(user):
+    return user.get_full_name() or user.email
 
 
 DEPARTMENT_GROUPS = {
@@ -116,7 +96,7 @@ class ShiftAssignmentListCreateView(generics.ListCreateAPIView):
                 own_ids = set(qs.filter(user=user).values_list('id', flat=True))
                 approvable_ids = {
                     a.id for a in qs.exclude(user=user)
-                    if _can_approve_shift(user, a)
+                    if can_approve(user, a, 'leave') or signed_by(user, a)
                 }
                 qs = qs.filter(id__in=own_ids | approvable_ids)
         user_id = self.request.query_params.get('user_id')
@@ -136,18 +116,15 @@ class ShiftAssignmentListCreateView(generics.ListCreateAPIView):
         return ctx
 
     def perform_create(self, serializer):
-        assignment = serializer.save(user=self.request.user)
-        try:
-            from apps.chat.notifications import send_notification_to_roles
-            send_notification_to_roles(
-                _leave_approver_roles(assignment.user.role),
-                'shift_pending',
-                title=f'Đăng ký ca mới từ {assignment.user.get_full_name() or assignment.user.username}',
-                body=f'{assignment.shift} · {assignment.date}',
-                data={'shift_assignment_id': assignment.id},
-            )
-        except Exception:
-            pass
+        with transaction.atomic():
+            assignment = serializer.save(user=self.request.user)
+            start(assignment, 'leave')
+            if not assignment.steps:          # khong can ai duyet
+                assignment.status = 'approved'
+                assignment.approved_at = timezone.now()
+            assignment.save()
+            _notify_next(assignment, 'shift_pending', f'Đăng ký ca mới từ {_who(assignment.user)}',
+                         f'{assignment.shift} · {assignment.date}', {'shift_assignment_id': assignment.id})
 
 
 # ─── Chấm công ────────────────────────────────────────────────────────────────
@@ -349,7 +326,7 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
         own_ids = set(qs.filter(user=user).values_list('id', flat=True))
         approvable_ids = {
             leave.id for leave in qs.exclude(user=user)
-            if _can_approve_leave(user, leave)
+            if can_approve(user, leave, 'leave') or signed_by(user, leave)
         }
         return qs.filter(id__in=own_ids | approvable_ids)
 
@@ -359,18 +336,39 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
         return ctx
 
     def perform_create(self, serializer):
-        leave = serializer.save()
-        try:
-            from apps.chat.notifications import send_notification_to_roles
-            send_notification_to_roles(
-                _leave_approver_roles(leave.user.role),
-                'leave_pending',
-                title=f'Đơn nghỉ mới từ {leave.user.get_full_name() or leave.user.username}',
-                body=f'{leave.get_leave_type_display()} · {leave.start_date} → {leave.end_date}',
-                data={'leave_id': leave.id},
-            )
-        except Exception:
-            pass
+        with transaction.atomic():
+            _submit_leave(serializer.save(), 'Đơn nghỉ mới từ')
+
+
+def _submit_leave(leave, title):
+    """Chup cac buoc duyet va bao nguoi duyet dau tien. Khong can ai duyet thi thong qua luon."""
+    start(leave, 'leave')
+    if leave.steps:
+        leave.save()
+        _notify_next(leave, 'leave_pending', f'{title} {_who(leave.user)}',
+                     f'{leave.get_leave_type_display()} · {leave.start_date} → {leave.end_date}', {'leave_id': leave.id})
+    else:
+        _finish_leave(leave, None)
+
+
+def _finish_leave(leave, user):
+    """Duyet xong: xoa ca trung, ghi cong "nghi phep" cho tung ngay."""
+    from datetime import timedelta
+    leave.status = 'approved'
+    leave.approved_by = user
+    leave.approved_at = timezone.now()
+    leave.save()
+    _delete_overlapping_shifts(leave)
+    if leave.duration_type == 'hourly' and leave.start_time and leave.end_time:
+        note = f'Nghỉ phép theo giờ {leave.start_time:%H:%M}-{leave.end_time:%H:%M}'
+    else:
+        note = {'half_morning': 'Nghỉ phép nửa ngày sáng', 'half_afternoon': 'Nghỉ phép nửa ngày chiều'}.get(
+            leave.duration_type, f'Nghỉ phép: {leave.get_leave_type_display()}')
+    day = leave.start_date
+    while day <= leave.end_date:
+        AttendanceRecord.objects.get_or_create(
+            user=leave.user, date=day, defaults={'status': 'leave', 'source': 'manual', 'manual_reason': note})
+        day += timedelta(days=1)
 
 
 def _delete_overlapping_shifts(leave):
@@ -433,17 +431,8 @@ def resubmit_leave(request, pk):
     leave.reject_reason = ''
     leave.approved_by = None
     leave.approved_at = None
-    leave.save()
-    try:
-        from apps.chat.notifications import send_notification_to_roles
-        send_notification_to_roles(
-            _leave_approver_roles(leave.user.role), 'leave_pending',
-            title=f'Đơn nghỉ (sửa & gửi lại) từ {leave.user.get_full_name() or leave.user.email}',
-            body=f'{leave.get_leave_type_display()} · {leave.start_date} → {leave.end_date}',
-            data={'leave_id': leave.id},
-        )
-    except Exception:
-        pass
+    with transaction.atomic():
+        _submit_leave(leave, 'Đơn nghỉ (sửa & gửi lại) từ')
     return Response(LeaveRequestSerializer(leave, context={'request': request}).data)
 
 
@@ -452,78 +441,54 @@ def resubmit_leave(request, pk):
 def approve_leave(request, pk):
     """
     POST /api/attendance/leaves/{id}/approve/
-    KE_TOAN / QUAN_LY duyệt hoặc từ chối đơn nghỉ phép.
+    Người giữ bước hiện tại (Cài đặt > Luồng duyệt) duyệt hoặc từ chối.
     Body: {"action": "approve" | "reject", "reason": "..."}
     """
-    leave = LeaveRequest.objects.filter(pk=pk).select_related('user').first()
-    if not leave:
-        return Response({'detail': 'Không tìm thấy đơn nghỉ phép.'}, status=404)
-    if not _can_approve_leave(request.user, leave):
-        return Response({'detail': 'Không có quyền duyệt đơn nghỉ phép này.'}, status=403)
-    if leave.status != 'pending':
-        return Response({'detail': f'Đơn đã ở trạng thái {leave.get_status_display()}, không thể xử lý lại.'}, status=400)
-
     s = LeaveApproveSerializer(data=request.data)
-    if not s.is_valid():
-        return Response(s.errors, status=400)
-
+    s.is_valid(raise_exception=True)
+    ok, reason = s.validated_data['action'] == 'approve', s.validated_data.get('reason', '')
     with transaction.atomic():
-        if s.validated_data['action'] == 'approve':
-            leave.status = 'approved'
-            _delete_overlapping_shifts(leave)
-            leave.approved_by = request.user
-            leave.approved_at = timezone.now()
-            leave.save()
-
-            # Tạo AttendanceRecord "leave" cho từng ngày trong khoảng
-            from datetime import date, timedelta
-            duration = leave.duration_type
-            if duration == 'hourly' and leave.start_time and leave.end_time:
-                duration_note = (
-                    f'Nghỉ phép theo giờ '
-                    f'{leave.start_time.strftime("%H:%M")}-{leave.end_time.strftime("%H:%M")}'
-                )
-            elif duration == 'half_morning':
-                duration_note = 'Nghỉ phép nửa ngày sáng'
-            elif duration == 'half_afternoon':
-                duration_note = 'Nghỉ phép nửa ngày chiều'
-            else:
-                duration_note = f'Nghỉ phép: {leave.get_leave_type_display()}'
-            current = leave.start_date
-            while current <= leave.end_date:
-                AttendanceRecord.objects.get_or_create(
-                    user=leave.user, date=current,
-                    defaults={'status': 'leave', 'source': 'manual', 'manual_reason': duration_note},
-                )
-                current += timedelta(days=1)
+        leave = LeaveRequest.objects.select_for_update(of=('self',)).filter(pk=pk).select_related('user').first()
+        blocked = _check_sign(request.user, leave, 'đơn nghỉ phép')
+        if blocked:
+            return blocked
+        done = sign(leave, 'leave', request.user, ok, reason)
+        if done and ok:
+            _finish_leave(leave, request.user)
+        elif done:
+            _reject(leave, request.user, reason)
         else:
-            leave.status = 'rejected'
-            leave.approved_by = request.user
-            leave.approved_at = timezone.now()
-            leave.reject_reason = s.validated_data.get('reason', '')
-            leave.save()
+            leave.save(update_fields=['steps'])
+            _notify_next(leave, 'leave_pending', f'Đơn nghỉ của {_who(leave.user)} chờ bạn duyệt',
+                         f'{leave.get_leave_type_display()} · {leave.start_date} → {leave.end_date}', {'leave_id': leave.id})
+        if done:
+            _tell(leave.user, ok, 'Đơn nghỉ phép', f'{leave.start_date} ~ {leave.end_date}', reason, {'leave_id': leave.id})
+    return Response(LeaveRequestSerializer(leave, context={'request': request}).data)
 
-    # Thông báo cho nhân viên
-    try:
-        from apps.chat.notifications import send_notification
-        if leave.status == 'approved':
-            send_notification(
-                leave.user, 'general',
-                'Đơn nghỉ phép được duyệt',
-                body=f'{leave.start_date} ~ {leave.end_date}',
-                data={'leave_id': leave.id},
-            )
-        else:
-            send_notification(
-                leave.user, 'absence_alert',
-                'Đơn nghỉ phép bị từ chối',
-                body=s.validated_data.get('reason', ''),
-                data={'leave_id': leave.id},
-            )
-    except Exception:
-        pass
 
-    return Response(LeaveRequestSerializer(leave).data)
+def _check_sign(user, obj, name):
+    if not obj:
+        return Response({'detail': f'Không tìm thấy {name}.'}, status=404)
+    if obj.status != 'pending':
+        return Response({'detail': f'Phiếu đã ở trạng thái {obj.get_status_display()}, không xử lý lại được.'}, status=400)
+    if not can_approve(user, obj, 'leave'):
+        step = current_step(obj, 'leave')
+        return Response({'detail': f'Bước này do {step["label"]} duyệt.' if user.id != obj.user_id else 'Không tự duyệt phiếu của mình được.'}, status=403)
+
+
+def _reject(obj, user, reason):
+    obj.status = 'rejected'
+    obj.approved_by = user
+    obj.approved_at = timezone.now()
+    obj.reject_reason = reason
+    obj.save()
+
+
+def _tell(user, ok, name, body, reason, data):
+    """Bao ket qua cho nguoi de xuat."""
+    from apps.chat.notifications import send_notification
+    args = ('general', f'{name} được duyệt', body) if ok else ('absence_alert', f'{name} bị từ chối', reason)
+    transaction.on_commit(lambda: send_notification(user, *args, data=data), robust=True)
 
 
 @api_view(['POST'])
@@ -534,52 +499,27 @@ def approve_shift(request, pk):
     Lead/quản lý duyệt hoặc từ chối đơn đăng ký ca.
     Body: {"action": "approve" | "reject", "reason": "..."}
     """
-    assignment = ShiftAssignment.objects.filter(pk=pk).select_related('user', 'shift').first()
-    if not assignment:
-        return Response({'detail': 'Không tìm thấy đơn đăng ký ca.'}, status=404)
-    if not _can_approve_shift(request.user, assignment):
-        return Response({'detail': 'Không có quyền duyệt đơn đăng ký ca này.'}, status=403)
-    if assignment.status != 'pending':
-        return Response({'detail': f'Đơn đã ở trạng thái {assignment.get_status_display()}, không thể xử lý lại.'}, status=400)
-
     s = LeaveApproveSerializer(data=request.data)
-    if not s.is_valid():
-        return Response(s.errors, status=400)
-
+    s.is_valid(raise_exception=True)
+    ok, reason = s.validated_data['action'] == 'approve', s.validated_data.get('reason', '')
     with transaction.atomic():
-        if s.validated_data['action'] == 'approve':
-            assignment.status = 'approved'
-            assignment.approved_by = request.user
-            assignment.approved_at = timezone.now()
-            assignment.save()
+        a = ShiftAssignment.objects.select_for_update(of=('self',)).filter(pk=pk).select_related('user', 'shift').first()
+        blocked = _check_sign(request.user, a, 'đơn đăng ký ca')
+        if blocked:
+            return blocked
+        done = sign(a, 'leave', request.user, ok, reason)
+        if done and ok:
+            a.status, a.approved_by, a.approved_at = 'approved', request.user, timezone.now()
+            a.save()
+        elif done:
+            _reject(a, request.user, reason)
         else:
-            assignment.status = 'rejected'
-            assignment.approved_by = request.user
-            assignment.approved_at = timezone.now()
-            assignment.reject_reason = s.validated_data.get('reason', '')
-            assignment.save()
-
-    # Thông báo cho nhân viên
-    try:
-        from apps.chat.notifications import send_notification
-        if assignment.status == 'approved':
-            send_notification(
-                assignment.user, 'general',
-                'Đăng ký ca được duyệt',
-                body=f'{assignment.shift} · {assignment.date}',
-                data={'shift_assignment_id': assignment.id},
-            )
-        else:
-            send_notification(
-                assignment.user, 'absence_alert',
-                'Đăng ký ca bị từ chối',
-                body=s.validated_data.get('reason', ''),
-                data={'shift_assignment_id': assignment.id},
-            )
-    except Exception:
-        pass
-
-    return Response(ShiftAssignmentSerializer(assignment).data)
+            a.save(update_fields=['steps'])
+            _notify_next(a, 'shift_pending', f'Đăng ký ca của {_who(a.user)} chờ bạn duyệt', f'{a.shift} · {a.date}',
+                         {'shift_assignment_id': a.id})
+        if done:
+            _tell(a.user, ok, 'Đăng ký ca', f'{a.shift} · {a.date}', reason, {'shift_assignment_id': a.id})
+    return Response(ShiftAssignmentSerializer(a, context={'request': request}).data)
 
 
 @api_view(['GET'])

@@ -3,8 +3,6 @@ import { IconChevronLeft, IconChevronRight, IconCalendarEvent, IconSearch } from
 import { getDepartmentWeekShifts } from '../../../api/attendance'
 import { getClinics } from '../../../api/clinics'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
-import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
 import { useCan } from '../../../store/configStore'
 
 const ACCENT = '#0369a1'
@@ -27,8 +25,6 @@ const navBtn = { border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10p
 const inp = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }
 
 export default function LichBoPhanTab() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
   const isManagement = useCan()('attendance.read_all')
 
   const [weekStart, setWeekStart] = useState(() => getMonday())

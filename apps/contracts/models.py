@@ -316,59 +316,7 @@ class CashReconciliation(models.Model):
         return f'Ket {self.date} - lech {self.lech}'
 
 
-# ===== DE XUAT CHI + DUYET NHIEU TANG + SO QUY (cum "tien ra") =====
-
-EXPENSE_OWNER_THRESHOLD = 1_000_000  # >= muc nay phai them Chu DN duyet
-
-# Chuoi duyet de xuat chi theo BO PHAN nguoi de xuat (chot 2026-11-12), KHONG theo loai chi nua.
-# Vai co truong bo phan rieng (lead):
-DEPT_LEAD = {
-    'SALE': 'LEAD_SALE', 'LEAD_SALE': 'LEAD_SALE',
-    'TELE': 'LEAD_TELE', 'LEAD_TELE': 'LEAD_TELE',
-    'CSKH': 'LEAD_CSKH', 'LEAD_CSKH': 'LEAD_CSKH',
-    'MKT': 'LEAD_MKT', 'LEAD_MKT': 'LEAD_MKT',
-    'TRUC_PAGE': 'LEAD_TRUC_PAGE', 'LEAD_TRUC_PAGE': 'LEAD_TRUC_PAGE',
-}
-LEAD_LABEL = {
-    'LEAD_SALE': 'Lead Sale', 'LEAD_TELE': 'Lead Tele', 'LEAD_CSKH': 'Lead CSKH',
-    'LEAD_MKT': 'Lead MKT', 'LEAD_TRUC_PAGE': 'Lead Trực page',
-}
-# Nhom lam viec TAI CO SO -> chuoi co them tang Quan ly co so (QUAN_LY).
-# Nhom online (TELE/MKT/CSKH/TRUC_PAGE) KHONG co tang nay.
-AT_CLINIC_ROLES = {'LE_TAN', 'SALE', 'LEAD_SALE', 'KTV', 'BS'}
-
-
-def build_expense_chain(category, amount, requester_role=None):
-    """Chuoi duyet [{step_order, role, label}] theo BO PHAN nguoi de xuat (category giu de tuong thich chu ky goi).
-    (A) Online (MKT/Tele/CSKH/Truc page): Truong bo phan -> Ke toan -> Chu DN (>=1tr).
-    (B) Tai co so (Le tan/Sale/KTV/Bac si): Truong bo phan -> Quan ly co so -> Ke toan -> Chu DN (>=1tr).
-    Vai khong co lead rieng (Le tan/KTV/BS): QL co so dong vai tang dau. BO buoc ma chinh nguoi de xuat phai ky."""
-    raw = []
-    lead = DEPT_LEAD.get(requester_role)
-    if lead:
-        raw.append({'role': lead, 'label': f'Trưởng bộ phận ({LEAD_LABEL.get(lead, lead)})'})
-    if requester_role in AT_CLINIC_ROLES:
-        raw.append({'role': 'QUAN_LY', 'label': 'Quản lý cơ sở'})
-    if not raw:  # khong lead + khong thuoc nhom co so (vd QUAN_LY/KE_TOAN tu de xuat) -> QL co so duyet dau
-        raw.append({'role': 'QUAN_LY', 'label': 'QL chi nhánh'})
-    raw.append({'role': 'KE_TOAN', 'label': 'Kế toán'})
-    try:
-        amt = int(amount or 0)
-    except (TypeError, ValueError):
-        amt = 0
-    if amt >= EXPENSE_OWNER_THRESHOLD:
-        raw.append({'role': 'CHU_DN', 'label': 'Chủ DN'})
-    # Bo buoc ma chinh nguoi de xuat phai ky (khong tu duyet cho minh)
-    if requester_role:
-        raw = [s for s in raw if s['role'] != requester_role]
-    # Khu trung role (vd nhom co so khong lead -> chi 1 lan QUAN_LY)
-    dedup, seen = [], set()
-    for s in raw:
-        if s['role'] not in seen:
-            seen.add(s['role'])
-            dedup.append(s)
-    return [{'step_order': i + 1, 'role': s['role'], 'label': s['label']} for i, s in enumerate(dedup)]
-
+# ===== DE XUAT CHI (cac buoc duyet: apps/duyet) + DUYET NHIEU TANG + SO QUY (cum "tien ra") =====
 
 class ExpenseRequest(models.Model):
     """De xuat chi cua cac bo phan: tao -> duyet nhieu tang theo han muc -> chi -> ghi so quy chi."""

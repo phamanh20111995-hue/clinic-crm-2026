@@ -10,11 +10,12 @@ const useConfigStore = create((set) => ({
   settings: null,
   catalogs: {},
   canEdit: false,
+  approver: {},     // { mã luồng duyệt: có thể phải duyệt không }
   perms: null,      // { mã quyền: true | 'mine' | 'team' | 'all' }, null = chưa tải
   failed: false,
   reload: () => {
     const run = getBootstrap()
-      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, failed: false }))
+      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, approver: data.approver, failed: false }))
       .catch((e) => { set({ failed: true }); throw e })
       .finally(() => { if (pending === run) pending = null })
     pending = run
@@ -65,7 +66,7 @@ export function catalogOptions(items, current = '', by = 'code') {
 
 // Đăng nhập người khác trên cùng máy -> bỏ cấu hình cũ, màn kế tiếp tự tải lại
 useAuthStore.subscribe((now, before) => {
-  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false, perms: null, failed: false })
+  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false, perms: null, approver: {}, failed: false })
 })
 
 // Quyền hoặc cài đặt có thể vừa được đổi ở máy khác: quay lại tab thì tải lại, tối đa 1 lần mỗi phút

@@ -19,4 +19,8 @@ export const getRolePerms = () => api.get('/api/quyen/roles/')
 export const saveRolePerms = (role, perms) => api.put(`/api/quyen/roles/${role}/`, { perms })
 export const resetRolePerms = (role) => api.delete(`/api/quyen/roles/${role}/`)
 
+export const getFlows = () => api.get('/api/duyet/flows/')
+export const saveFlow = (code, data) => api.put(`/api/duyet/flows/${code}/`, data)
+export const previewFlow = (params) => api.get('/api/duyet/preview/', { params })
+
 export const getAuditLog = (params) => api.get('/api/audit/', { params })

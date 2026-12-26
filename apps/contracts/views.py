@@ -13,6 +13,7 @@ from .serializers import (
 )
 from .payment_api import build_installment
 from apps.audit.services import log
+from .verify import initial_status
 from apps.quyen.services import can, contract_q, customer_q, scope
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic
@@ -179,8 +180,8 @@ def approve_contract(request, pk):
                 card_amount=_fcard, card_fee=int(_cinfo.get('fee') or 0), card_ref=_cinfo.get('ref', ''),
                 installment_amount=0,
                 received_at=timezone.localdate(), received_by=contract.created_by,
-                verify_status='da_xac_nhan', verified_by=request.user, verified_at=timezone.now(),
-                note='Lan thu dau khi tao HD (KT duyet xac nhan)',
+                **initial_status(request.user, contract.created_by_id),
+                note='Lan thu dau khi tao HD',
             )
 
         # --- Tra gop: vat chat hoa phan nha tai tro ganh thanh Payment (cho giai ngan) + Installment ---
@@ -192,7 +193,7 @@ def approve_contract(request, pk):
                 cash_amount=0, transfer_amount=0, installment_amount=_ia,
                 received_at=None,  # tien chua ve ket -> set khi xac nhan giai ngan
                 received_by=contract.created_by,
-                verify_status='da_xac_nhan', verified_by=request.user, verified_at=timezone.now(),
+                **initial_status(request.user, contract.created_by_id),
                 note='Tra gop khi tao HD (KT duyet)',
             )
             if not _info.get('principal'):

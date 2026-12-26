@@ -57,6 +57,7 @@ class Def:
     check: object
     label: str
     per_clinic: bool = True
+    owner_only: bool = False      # chỉ Chủ DN đổi được
 
 
 def _c(prefix, date, reset, digits):
@@ -71,6 +72,8 @@ SETTINGS = {
                                'Buổi trong gói dùng được khi hợp đồng', per_clinic=False),
     'appt.walkin_confirmed': Def(True, _bool, 'Khách vãng lai vào thẳng "đã đến"'),
     'appt.walkin_edit_only': Def(True, _bool, 'Lễ tân chỉ sửa giờ được lịch khách vãng lai'),
+    # Thu tiền
+    'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
     # Lý do kết thúc lượt
     'end.require_huy': Def(True, _bool, 'Bắt buộc có lý do khi huỷ', per_clinic=False),
     'end.require_khong_den': Def(True, _bool, 'Bắt buộc có lý do khi không đến', per_clinic=False),

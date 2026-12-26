@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
 from apps.quyen.services import can, contract_q, scope
+from .verify import SELF_VERIFY, can_verify, initial_status
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
 
 PAYMENT_LOG_FIELDS = ('total', 'cash_amount', 'transfer_amount', 'received_at', 'note', 'verify_status', 'verify_note')
@@ -157,7 +158,6 @@ def contract_payments(request, pk):
     # POST -> thu tien
     if not can(request.user, 'payments.create'):
         return Response({'detail': 'Bạn không có quyền thu tiền.'}, status=403)
-    verifier = can(request.user, 'payments.verify')
 
     data = request.data or {}
     cash = _num(data.get('cash_amount'))
@@ -194,9 +194,7 @@ def contract_payments(request, pk):
             received_at=r_date,
             received_by=request.user,
             note=data.get('note', ''),
-            verify_status=('da_xac_nhan' if verifier else 'cho_xac_nhan'),
-            verified_by=(request.user if verifier else None),
-            verified_at=(timezone.now() if verifier else None),
+            **initial_status(request.user, request.user.id),
         )
 
         if inst_amount > 0:
@@ -316,19 +314,25 @@ def payments_pending(request):
         row = PaymentOutSerializer(p).data
         row['customer_name'] = p.contract.customer.full_name
         row['final_amount'] = int(p.contract.final_amount)
+        row['can_i_verify'] = can_verify(request.user, p, 'payments.verify')
         data.append(row)
     return Response(data)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def verify_payment(request, pk):
     """QL/KT xac nhan hoac bao lech mot lan thu. Body: {action:'confirm'|'flag', note}."""
     if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Ban khong co quyen doi soat.'}, status=403)
-    payment = Payment.objects.filter(pk=pk).first()
+    payment = Payment.objects.select_for_update().filter(pk=pk).first()
     if not payment:
         return Response({'detail': 'Khong tim thay lan thu.'}, status=404)
+    if payment.verify_status == 'da_xac_nhan':
+        return Response({'detail': 'Lần thu này đã được xác nhận rồi.'}, status=400)
+    if not can_verify(request.user, payment, 'payments.verify'):
+        return Response({'detail': SELF_VERIFY}, status=403)
     action = (request.data or {}).get('action')
     if action == 'confirm':
         payment.verify_status = 'da_xac_nhan'

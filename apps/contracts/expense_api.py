@@ -8,11 +8,11 @@ from rest_framework.parsers import MultiPartParser, FormParser
 
 import calendar
 from apps.cauhinh.codes import next_code
+from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
 from .models import (
     ExpenseRequest, ExpenseApproval, ExpensePayout, Payment,
     CashReconciliation, CashDeposit, Deposit,
-    build_expense_chain, EXPENSE_OWNER_THRESHOLD,
 )
 
 
@@ -52,11 +52,16 @@ def expense_upload(request):
 
 def _notify_step(e):
     """Bao cho nguoi duyet buoc hien tai (neu con)."""
-    from apps.chat.notifications import send_notification_to_role
     cur = e.current_step
     if cur:
-        send_notification_to_role(cur.role, 'general', f'Đề xuất chi {e.code} chờ bạn duyệt',
-                                  body=e.title, data={'kind': 'expense', 'expense_id': e.id})
+        notify('expense', cur.role, e.requested_by, e.clinic_id, 'general', f'Đề xuất chi {e.code} chờ bạn duyệt',
+               e.title, {'kind': 'expense', 'expense_id': e.id})
+
+
+def _chain(requester, amount):
+    """[{step_order, role, label}] theo Cai dat > Luong duyet."""
+    return [{'step_order': i, **s}
+            for i, s in enumerate(build_chain('expense', requester.role if requester else 'CHU_DN', amount), 1)]
 
 
 def _notify_user(user, title, body='', data=None):
@@ -95,12 +100,14 @@ def generate_expense_payouts(e):
     ExpensePayout.objects.bulk_create(objs)
 
 
-def _can_act(user, step):
-    """User duoc ky buoc 'step' khong: dung role, hoac Chu DN (override toan quyen)."""
-    if step is None:
-        return False
-    role = getattr(user, 'role', None)
-    return role == step.role or role == 'CHU_DN'
+def _can_act(user, e, step):
+    return bool(step) and can_act(user, 'expense', step.role, e.requested_by, e.clinic_id)
+
+
+def _why_not(user, e, step):
+    if step and user.id == e.requested_by_id:
+        return 'Không tự duyệt đề xuất của mình được.'
+    return f'Bước này do {step.label} duyệt.' if step else 'Đề xuất không còn bước nào chờ duyệt.'
 
 
 def _approval_rows(e):
@@ -155,7 +162,7 @@ def _expense_row(e, user=None):
         'reject_reason': e.reject_reason,
         'approvals': _approval_rows(e),
         'current_step': ({'step_order': cur.step_order, 'role': cur.role, 'label': cur.label} if cur else None),
-        'can_i_approve': bool(user and e.status == 'cho_duyet' and _can_act(user, cur)),
+        'can_i_approve': bool(user and e.status == 'cho_duyet' and _can_act(user, e, cur)),
         # Tra gop
         'is_installment': e.is_installment,
         'so_ky': e.so_ky,
@@ -186,7 +193,7 @@ def expense_list_create(request):
         if not title:
             return Response({'detail': 'Thieu noi dung chi.'}, status=400)
         category = d.get('category') or 'khac'
-        chain = build_expense_chain(category, amount, getattr(request.user, 'role', None))
+        chain = _chain(request.user, amount)
         with transaction.atomic():
             e = ExpenseRequest.objects.create(
                 code=next_code('expense', _num(d.get('clinic_id')) or None),
@@ -244,16 +251,17 @@ def expense_list_create(request):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_approve(request, pk):
     """Ky duyet buoc hien tai. Body tuy chon {note}. Ky tuan tu theo step_order."""
-    e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.status != 'cho_duyet':
         return Response({'detail': 'De xuat khong o trang thai cho duyet.'}, status=400)
     step = e.current_step
-    if not _can_act(request.user, step):
-        return Response({'detail': 'Ban khong phai nguoi duyet buoc nay.'}, status=403)
+    if not _can_act(request.user, e, step):
+        return Response({'detail': _why_not(request.user, e, step)}, status=403)
     with transaction.atomic():
         step.status = 'duyet'
         step.approver = request.user
@@ -278,16 +286,17 @@ def expense_approve(request, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_reject(request, pk):
     """Tu choi de xuat chi tai buoc hien tai. Body {reason}."""
-    e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.status != 'cho_duyet':
         return Response({'detail': 'De xuat khong o trang thai cho duyet.'}, status=400)
     step = e.current_step
-    if not _can_act(request.user, step):
-        return Response({'detail': 'Ban khong phai nguoi duyet buoc nay.'}, status=403)
+    if not _can_act(request.user, e, step):
+        return Response({'detail': _why_not(request.user, e, step)}, status=403)
     reason = (request.data.get('reason') or '').strip()
     with transaction.atomic():
         step.status = 'tu_choi'
@@ -353,7 +362,7 @@ def expense_edit(request, pk):
     d = request.data or {}
     amount = _num(d.get('amount')) or int(e.amount)
     category = d.get('category') or e.category
-    chain = build_expense_chain(category, amount, getattr(e.requested_by, 'role', None))
+    chain = _chain(e.requested_by, amount)
     with transaction.atomic():
         e.title = (d.get('title') or e.title).strip()
         e.reason = d.get('reason', e.reason)

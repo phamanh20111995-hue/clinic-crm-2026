@@ -9,6 +9,8 @@ from apps.accounts.models import Clinic
 from apps.accounts.scoping import accessible_clinic_ids, get_active_clinic
 from apps.audit.services import diff, log, snapshot
 from apps.customers.models import CareRule
+from apps.duyet.registry import FLOWS
+from apps.duyet.services import is_approver
 from apps.quyen.services import role_perms
 from apps.services.models import Service
 
@@ -56,6 +58,7 @@ def bootstrap(request):
     return Response({
         'can_edit': can_edit_settings(request.user),
         'perms': {k: v for k, v in role_perms(request.user.role).items() if v},
+        'approver': {code: is_approver(request.user, code) for code in FLOWS},
         'settings': {k: get_setting(k, clinic) for k in SETTINGS if not k.startswith('code.')},
         'catalogs': {k: [_item(i) for i in catalog_items(k)] for k in KINDS},
     })
@@ -74,7 +77,7 @@ def settings_view(request):
     else:
         clinic = _clinic_param(request, request.query_params.get('clinic'))
     return Response({k: {
-        'label': d.label, 'value': get_setting(k, clinic), 'default': d.default, 'per_clinic': d.per_clinic,
+        'label': d.label, 'value': get_setting(k, clinic), 'default': d.default, 'per_clinic': d.per_clinic, 'owner_only': d.owner_only,
         'overridden': clinic is not None and is_overridden(k, clinic),
     } for k, d in SETTINGS.items()})
 

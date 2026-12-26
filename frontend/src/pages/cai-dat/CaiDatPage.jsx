@@ -12,6 +12,7 @@ import QuyDinhPage from './QuyDinhPage'
 import LyDoPage from './LyDoPage'
 import DanhMaPage from './DanhMaPage'
 import ChamSocPage from './ChamSocPage'
+import LuongDuyetPage from './LuongDuyetPage'
 import NhatKyPage from './NhatKyPage'
 import './caidat.css'
 
@@ -19,6 +20,7 @@ const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(
 
 const VIEWS = {
   'co-so': () => <div className="cd-card"><CoSoTab /></div>,
+  'luong-duyet': (p) => <LuongDuyetPage {...p} />,
   'phan-quyen': (p) => <PhanQuyenPage {...p} />,
   'danh-ma': () => <DanhMaPage />,
   'quy-dinh-lich': (p) => <QuyDinhPage {...p} />,
