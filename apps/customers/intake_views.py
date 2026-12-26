@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 
+from .access import get_viewable_customer, is_clinical
 from .models import IntakeForm, Customer
 
 
@@ -17,7 +18,7 @@ def _end_of_today():
 @permission_classes([IsAuthenticated])
 def customer_intake(request, pk):
     customer = Customer.objects.filter(pk=pk, is_deleted=False).first()
-    if not customer:
+    if not customer or (is_clinical(request.user) and not get_viewable_customer(request.user, pk)):
         return Response({'detail': 'Không tìm thấy khách hàng.'}, status=404)
 
     if request.method == 'POST':
@@ -55,7 +56,7 @@ def customer_intake(request, pk):
 @permission_classes([IsAuthenticated])
 def intake_detail(request, pk):
     form = IntakeForm.objects.filter(pk=pk).select_related('customer').first()
-    if not form:
+    if not form or (is_clinical(request.user) and not get_viewable_customer(request.user, form.customer_id)):
         return Response({'detail': 'Không tìm thấy phiếu.'}, status=404)
     return Response({
         'id': form.id,

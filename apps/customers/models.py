@@ -184,3 +184,41 @@ class IntakeForm(models.Model):
 
     def __str__(self):
         return f'IntakeForm({self.customer} - {self.status})'
+
+
+class ConsentForm(models.Model):
+    """Phieu bieu mau TT51 + dong y — dien tai cho + ky dien tu. Dung chung 360 & ho so kham (E5)."""
+    FORM_TYPES = [
+        ('tien_su_di_ung', 'Phiếu khai thác tiền sử dị ứng'),
+    ]
+    STATUS = [('chua_lap', 'Chưa lập'), ('nhap', 'Nháp'), ('da_ky', 'Đã ký')]
+    customer    = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='consent_forms')
+    appointment = models.ForeignKey('appointments.Appointment', on_delete=models.SET_NULL, null=True, blank=True, related_name='consent_forms')
+    form_type   = models.CharField(max_length=30, choices=FORM_TYPES, default='tien_su_di_ung')
+    so_phieu    = models.CharField(max_length=30, blank=True, default='', help_text='DU-YYMMDD-xxxx, tu sinh')
+    status      = models.CharField(max_length=12, choices=STATUS, default='nhap')
+    answers     = models.JSONField(default=dict, blank=True)
+    signature   = models.TextField(blank=True, default='', help_text='base64 PNG chu ky')
+    signer_name = models.CharField(max_length=200, blank=True, default='')
+    place       = models.CharField(max_length=120, blank=True, default='Hà Nội')
+    witness     = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='consent_witnessed')
+    signed_at   = models.DateTimeField(null=True, blank=True)
+    created_by  = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='consent_forms_created')
+    created_at  = models.DateTimeField(auto_now_add=True)
+    updated_at  = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Phieu bieu mau TT51'
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.so_phieu:
+            from django.utils import timezone
+            d = timezone.localtime(self.created_at)
+            code = f'DU-{d:%y%m%d}-{self.pk:04d}'
+            ConsentForm.objects.filter(pk=self.pk).update(so_phieu=code)
+            self.so_phieu = code
+
+    def __str__(self):
+        return f'ConsentForm({self.customer} - {self.get_status_display()})'

@@ -17,6 +17,7 @@ from .serializers import (
     CustomerImageSerializer, CallHistorySerializer,
     ReturnRequestSerializer, CustomerCskhAssignSerializer,
 )
+from .access import clinical_customer_ids, get_viewable_customer, in_charge_q, is_clinical
 from .pagination import CustomerPagination
 from apps.accounts.permissions import IsLeadTele, IsLeadOrAbove, HasFullCustomerAccess
 from apps.chat.notifications import send_notification, send_notification_to_roles
@@ -128,7 +129,12 @@ class CustomerDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return _customer_queryset(self.request.user, detail=True)
+        user = self.request.user
+        if self.request.method == 'GET' and is_clinical(user):
+            # BS/KTV: CHI XEM ho so khach co lich gan cho minh (sua van bi chan ben duoi).
+            return (Customer.objects.filter(is_deleted=False, pk__in=clinical_customer_ids(user))
+                    .select_related('tele', 'sale', 'cskh', 'created_by').prefetch_related('images'))
+        return _customer_queryset(user, detail=True)
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
@@ -420,6 +426,8 @@ class CustomerNoteListCreateView(generics.ListCreateAPIView):
         hidden = _hidden_channels(self.request.user)
         if hidden:
             qs = qs.exclude(channel__in=hidden)
+        if is_clinical(self.request.user):
+            qs = qs.filter(customer_id__in=clinical_customer_ids(self.request.user))
         return qs
 
     def perform_create(self, serializer):
@@ -427,6 +435,13 @@ class CustomerNoteListCreateView(generics.ListCreateAPIView):
         channel = serializer.validated_data.get('channel', 'khai_thac')
         if channel in _hidden_channels(self.request.user):
             raise PermissionDenied('Bạn không có quyền ghi vào kênh này.')
+        user = self.request.user
+        if is_clinical(user):
+            if not get_viewable_customer(user, serializer.validated_data['customer'].id):
+                raise PermissionDenied('Khách này không có lịch với bạn.')
+            appt = serializer.validated_data.get('appointment')
+            if appt and not type(appt).objects.filter(in_charge_q(user), pk=appt.pk).exists():
+                raise PermissionDenied('Buổi khám của người khác, bạn chỉ được xem.')
         serializer.save(author=self.request.user)
 
 

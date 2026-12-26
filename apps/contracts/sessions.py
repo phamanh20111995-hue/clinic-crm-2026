@@ -1,0 +1,61 @@
+"""MỘT chỗ duy nhất ghi / hoàn buổi liệu trình. Không nơi nào khác được tạo TreatmentSession.
+
+- Chỉ lượt Điều trị mới tính buổi, và phải có người làm (KTV hoặc BS điều trị).
+- Gói của hợp đồng nháp / bị từ chối / đã xoá: không được trừ.
+- Hết buổi: từ chối, không ghi lố.
+- Ghi lại lần nữa cho cùng lịch hẹn + gói: bỏ qua, không trừ hai lần.
+"""
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from .models import TreatmentCourse, TreatmentSession
+
+
+def _loi(msg):
+    return ValidationError({'detail': msg})
+
+
+def _ids(raw):
+    try:
+        return sorted({int(x) for x in (raw or [])})
+    except (TypeError, ValueError):
+        raise _loi('Danh sách gói liệu trình không hợp lệ.')
+
+
+@transaction.atomic
+def record_sessions(appt, course_ids, date=None):
+    """Trừ 1 buổi ở mỗi gói đã chọn. Trả về số buổi vừa ghi."""
+    ids = _ids(course_ids)
+    if not ids or appt.visit_type != 'dieu_tri':
+        return 0
+    if not (appt.ktv_id or appt.bs_dieu_tri_id):
+        raise _loi('Chưa chọn KTV hoặc BS điều trị cho buổi này. Chọn người làm rồi cho khách về.')
+
+    courses = {c.id: c for c in TreatmentCourse.objects.select_for_update()
+               .filter(id__in=ids, customer_id=appt.customer_id, is_deleted=False)
+               .order_by('id')}
+    count = 0
+    for cid in ids:
+        course = courses.get(cid)
+        if course is None:
+            raise _loi('Gói liệu trình đã chọn không còn (hợp đồng đã sửa hoặc xoá). Mở lại ô "Điều trị hôm nay" và chọn gói khác.')
+        if course.sessions.filter(appointment=appt, is_deleted=False).exists():
+            continue
+        name, contract = course.service.name, course.contract
+        if not course.usable:
+            state = 'đã xoá' if contract.is_deleted else contract.get_approval_status_display().lower()
+            raise _loi(f'Gói "{name}" thuộc hợp đồng {contract.contract_no} ({state}) nên chưa trừ buổi được.')
+        if course.buoi_con_lai <= 0:
+            raise _loi(f'Gói "{name}" đã dùng hết {course.so_buoi} buổi. Bỏ chọn gói này hoặc làm hợp đồng mới.')
+        TreatmentSession.objects.create(
+            course=course, appointment=appt, date=date or timezone.localdate(),
+            ktv_id=appt.ktv_id or appt.bs_dieu_tri_id,
+        )
+        count += 1
+    return count
+
+
+def cancel_sessions(appt):
+    """Hoàn lại các buổi đã trừ của lịch hẹn. Trả về số buổi hoàn."""
+    return TreatmentSession.objects.filter(appointment=appt, is_deleted=False).update(is_deleted=True)

@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 
+from django.core import signing
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
@@ -14,6 +15,8 @@ from .models import ZaloConfig, ZaloUserBinding, ZaloMessageLog
 from .zalo_client import ZaloOAClient, ZaloAPIError, send_appointment_reminder, send_tua_confirm_link
 
 logger = logging.getLogger(__name__)
+TUA_CONFIRM_SALT = 'zalo.tua_confirm'
+TUA_CONFIRM_MAX_AGE = 24 * 60 * 60
 
 
 def _verify_webhook_signature(request):
@@ -122,16 +125,12 @@ def send_tua_link(request, appointment_id):
     Gửi link xác nhận tua qua Zalo.
     """
     from apps.appointments.models import Appointment
-    from rest_framework_simplejwt.tokens import AccessToken
     appt = Appointment.objects.filter(pk=appointment_id).select_related('customer').first()
     if not appt:
         return Response({'detail': 'Không tìm thấy lịch hẹn.'}, status=404)
 
-    # Tạo token ngắn hạn để KH xác nhận không cần đăng nhập
-    # Dùng data encode vào JWT payload
-    import base64, json as _json
-    payload = _json.dumps({'appt_id': appt.id, 'action': 'tua_confirm'})
-    token = base64.urlsafe_b64encode(payload.encode()).decode()
+    # Token ký bằng SECRET_KEY, hết hạn sau 24 giờ: không ai tự chế được link cho lịch hẹn khác
+    token = signing.dumps(appt.id, salt=TUA_CONFIRM_SALT)
     ok = send_tua_confirm_link(appt, token)
     return Response({'sent': ok, 'confirm_token': token})
 
@@ -141,17 +140,13 @@ def send_tua_link(request, appointment_id):
 def confirm_tua_via_zalo(request):
     """
     POST /api/integrations/zalo/confirm-tua/
-    Body: {"token": "<base64 token>"}
+    Body: {"token": "<token đã ký>"}
     KH bấm link trong Zalo → xác nhận tua không cần đăng nhập.
     """
-    import base64, json as _json
-    token = request.data.get('token', '')
     try:
-        payload = _json.loads(base64.urlsafe_b64decode(token.encode()).decode())
-        appt_id = payload['appt_id']
-        assert payload.get('action') == 'tua_confirm'
-    except Exception:
-        return Response({'detail': 'Token không hợp lệ.'}, status=400)
+        appt_id = signing.loads(str(request.data.get('token', '')), salt=TUA_CONFIRM_SALT, max_age=TUA_CONFIRM_MAX_AGE)
+    except signing.BadSignature:   # gồm cả hết hạn
+        return Response({'detail': 'Link không hợp lệ hoặc đã hết hạn.'}, status=400)
 
     from apps.appointments.models import Appointment
     appt = Appointment.objects.filter(pk=appt_id).first()
@@ -159,11 +154,12 @@ def confirm_tua_via_zalo(request):
         return Response({'detail': 'Lịch hẹn không tồn tại.'}, status=404)
     if appt.tua_confirmed:
         return Response({'detail': 'Tua đã được xác nhận trước đó.'})
+    if appt.status != 'done':   # khách về phải qua checkout để trừ buổi + chia tua
+        return Response({'detail': 'Buổi điều trị chưa kết thúc.'}, status=400)
 
     appt.tua_confirmed = True
     appt.tua_confirmed_via_zalo = True
-    appt.status = 'done'
-    appt.save(update_fields=['tua_confirmed', 'tua_confirmed_via_zalo', 'status'])
+    appt.save(update_fields=['tua_confirmed', 'tua_confirmed_via_zalo'])
 
     return Response({'detail': 'Xác nhận tua thành công. Cảm ơn bạn!'})
 

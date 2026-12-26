@@ -574,7 +574,7 @@ export default function AppointmentTableView({
                             if (v === 'cancelled') onOpenCancel?.(appt, 'huy')
                             else if (v === 'khong_den') onOpenCancel?.(appt, 'khong_den')
                             else if (v === 'chua_chot') onOpenCancel?.(appt, 'chua_chot')
-                            else onUpdateField(appt, 'status', v)
+                            else return onUpdateField(appt, 'status', v)
                           }}
                         />
                         {(() => { const c = clockInfo(appt, now); return c ? <div style={{ fontSize: 10, fontWeight: 700, color: c.color, marginTop: 3 }}>{c.text}</div> : null })()}

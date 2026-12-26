@@ -25,7 +25,7 @@ function Pill({ children, tone }) {
   return <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 99, padding: '2px 9px', background: m.bg, color: m.c }}>{children}</span>
 }
 
-export default function GoiTheTab({ customer, contracts = [] }) {
+export default function GoiTheTab({ customer, contracts = [], viewOnly = false }) {
   const [sub, setSub] = useState('goi')          // 'goi' | 'the'
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
@@ -81,7 +81,7 @@ export default function GoiTheTab({ customer, contracts = [] }) {
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr>
                   <th style={thS}>Đơn mua</th><th style={thS}>Gói / dịch vụ</th><th style={thS}>Buổi</th>
-                  <th style={thS}>Thanh toán</th><th style={thS}>Hết hạn</th><th style={thS}>Trạng thái</th>
+                  {!viewOnly && <th style={thS}>Thanh toán</th>}<th style={thS}>Hết hạn</th><th style={thS}>Trạng thái</th>
                   <th style={thS}>Ngày tạo</th><th style={thS}></th>
                 </tr></thead>
                 <tbody>
@@ -97,12 +97,12 @@ export default function GoiTheTab({ customer, contracts = [] }) {
                         <td style={tdS}>{ct?.contract_no ?? (c.contract ? '#' + c.contract : '—')}</td>
                         <td style={{ ...tdS, fontWeight: 600, color: '#0f2044' }}>{c.service_name}</td>
                         <td style={tdS}>{Number(c.so_buoi_da_dung ?? 0)}/{Number(c.so_buoi ?? 0)} <span style={{ color: '#94a3b8' }}>(còn {con})</span></td>
-                        <td style={tdS}>{daThu == null ? '—' : <Pill tone={daThu ? 'green' : 'amber'}>{daThu ? 'Đã thu đủ' : 'Còn nợ'}</Pill>}</td>
+                        {!viewOnly && <td style={tdS}>{daThu == null ? '—' : <Pill tone={daThu ? 'green' : 'amber'}>{daThu ? 'Đã thu đủ' : 'Còn nợ'}</Pill>}</td>}
                         <td style={{ ...tdS, color: '#94a3b8' }}>Không hết hạn</td>
                         <td style={tdS}>{het ? <Pill tone="gray">Hết buổi</Pill> : <Pill tone="green">Đang hiệu lực</Pill>}</td>
                         <td style={{ ...tdS, color: '#64748b' }}>{fmtDate(c.created_at)}</td>
                         <td style={tdS}>
-                          {!het && (
+                          {!het && !viewOnly && (
                             <button onClick={() => setBookCourse(c)}
                               style={{ fontSize: 11, color: ACCENT, fontWeight: 600, cursor: 'pointer', border: '1px solid #ddd6fe', background: '#f5f3ff', borderRadius: 6, padding: '3px 9px' }}>
                               📅 Đặt

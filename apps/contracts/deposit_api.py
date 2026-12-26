@@ -1,12 +1,17 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.audit.services import diff, log, snapshot
+from apps.customers.access import is_clinical
 from .models import Deposit, Contract
 
 MANAGEMENT_ROLES = frozenset({'QUAN_LY', 'CHU_DN'})
 PAY_ROLES = {'KE_TOAN'} | MANAGEMENT_ROLES
+DEPOSIT_LOG_FIELDS = ('amount', 'cash_amount', 'transfer_amount', 'method', 'reason', 'so_phieu',
+                      'nguoi_nhan_id', 'received_at', 'verify_status', 'verify_note')
 
 
 def _num(v):
@@ -114,6 +119,8 @@ def deposit_list_create(request):
         )
         return Response(_deposit_row(dep, request.user), status=201)
 
+    if is_clinical(request.user):
+        return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = Deposit.objects.select_related('customer', 'received_by', 'verified_by', 'nguoi_nhan', 'applied_contract', 'settled_by').prefetch_related('applied_contract__applied_deposits').filter(is_deleted=False)
     status = request.query_params.get('status')
     verify_status = request.query_params.get('verify_status')
@@ -131,6 +138,8 @@ def deposit_list_create(request):
 @permission_classes([IsAuthenticated])
 def deposit_customer_contracts(request):
     """HD cua 1 khach (da duyet, con no) de tru coc vao — gom ca DV/SP khach doi sang."""
+    if is_clinical(request.user):
+        return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     customer_id = request.query_params.get('customer_id')
     if not customer_id:
         return Response([])
@@ -246,9 +255,11 @@ def deposit_verify(request, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def deposit_edit(request, pk):
-    """Nguoi ghi sua lai phieu coc khi bi bao lech (hoac con cho xac nhan) -> ve 'cho xac nhan'."""
-    dep = Deposit.objects.filter(pk=pk, is_deleted=False).first()
+    """Nguoi ghi sua lai phieu coc khi bi bao lech (hoac con cho xac nhan) -> ve 'cho xac nhan'.
+    Gia tri cu -> moi luu vao nhat ky."""
+    dep = Deposit.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not dep:
         return Response({'detail': 'Khong tim thay coc.'}, status=404)
     if dep.verify_status not in ('cho_xac_nhan', 'lech') or dep.status != 'giu':
@@ -257,6 +268,7 @@ def deposit_edit(request, pk):
     if not is_owner:
         return Response({'detail': 'Chi nguoi ghi (hoac KT/QL) duoc sua.'}, status=403)
     d = request.data or {}
+    before = snapshot(dep, DEPOSIT_LOG_FIELDS)
     if 'amount' in d or 'cash_amount' in d or 'transfer_amount' in d:
         amount, cash, trans, method = _split_amounts({**d, 'method': d.get('method', dep.method)})
         if amount <= 0:
@@ -276,4 +288,6 @@ def deposit_edit(request, pk):
     dep.verify_status = 'cho_xac_nhan'
     dep.verify_note = ''
     dep.save()
+    log(request.user, 'deposit.edit', dep, summary=f'Sửa phiếu cọc {dep.code}',
+        changes=diff(before, snapshot(dep, DEPOSIT_LOG_FIELDS)))
     return Response(_deposit_row(dep, request.user))

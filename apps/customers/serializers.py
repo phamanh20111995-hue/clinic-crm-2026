@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 from .models import Customer, CustomerImage, CallHistory, ReturnRequest
 from . import care
+from .access import is_clinical
 
 
 class CustomerImageSerializer(serializers.ModelSerializer):
@@ -37,6 +38,24 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ['id','status','requested_by_name','reviewed_by_name','reviewed_at','created_at']
 
 
+# Truong tien va lich su goi cua sale/tele: khong tra cho BS/KTV.
+_MONEY_FIELDS = ('round1_value', 'round1_paid', 'round1_debt', 'total_value', 'total_paid', 'total_debt',
+                 'upsale_value')
+
+
+class HideMoneyMixin:
+    """BS/KTV: xoa so tien khoi du lieu tra ve (chan o may chu, khong chi an tren man hinh)."""
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if is_clinical(getattr(self.context.get('request'), 'user', None)):
+            for key in _MONEY_FIELDS:
+                if key in data:
+                    data[key] = None
+            if 'calls' in data:
+                data['calls'] = []
+        return data
+
+
 def _course_names(ids):
     if not ids:
         return []
@@ -50,7 +69,7 @@ def _last_done_appt(obj):
     return obj.appointments.filter(status='done').order_by('-scheduled_at').first()
 
 
-class CustomerListSerializer(serializers.ModelSerializer):
+class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
     """Danh sách — ít field, hiệu năng cao."""
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     source_display = serializers.CharField(source='get_source_display', read_only=True)
@@ -181,7 +200,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
         return {'latest': latest.approval_status, 'pending_count': pending_count}
 
 
-class CustomerDetailSerializer(serializers.ModelSerializer):
+class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
     """Chi tiết — full 5 tab."""
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     source_display = serializers.CharField(source='get_source_display', read_only=True)

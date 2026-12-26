@@ -18,6 +18,7 @@ import LieuTrinhTab from './tabs/LieuTrinhTab'
 import GoiTheTab    from './tabs/GoiTheTab'
 import AnhTab       from './tabs/AnhTab'
 import TuongTacTab  from './tabs/TuongTacTab'
+import BieuMauTT51Tab from './tabs/BieuMauTT51Tab'
 
 const ACCENT = '#1e40af'
 
@@ -67,6 +68,8 @@ function KpiRow({ customer, contracts, canMoney }) {
 const FULL_ROLES   = ['QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE', 'LEAD_TELE']
 const CSKH_ROLES   = ['CSKH', 'LEAD_CSKH']
 const LIMITED_ROLES = ['TELE', 'LE_TAN', 'MKT']
+// BS/KTV: chỉ xem hồ sơ khách có lịch với mình, không sửa / đặt lịch / gộp, không thấy tiền
+const CLINICAL_ROLES = ['BS', 'KTV']
 // SALE handled separately (own customers only)
 
 // Cấu trúc 8 tab giống Qub-X. Tab "soon" = chờ module (nhãn mờ, placeholder).
@@ -83,7 +86,7 @@ function getTabsForRole(role, from) {
   }
   tabs.push(
     { key: 'chamsoc',  label: 'Chăm sóc & khiếu nại', soon: true },
-    { key: 'bieumau',  label: 'Biểu mẫu', soon: true },
+    { key: 'bieumau',  label: 'Biểu mẫu' },
     { key: 'benhan',   label: 'Bệnh án điện tử', soon: true },
     { key: 'tuongtac', label: 'Tương tác' },
   )
@@ -156,6 +159,7 @@ export default function CustomerDetailPage() {
   const [showMerge, setShowMerge] = useState(false)
 
   const tabs = getTabsForRole(role, from)
+  const viewOnly = CLINICAL_ROLES.includes(role)
 
   const load = async () => {
     setLoading(true)
@@ -241,7 +245,7 @@ export default function CustomerDetailPage() {
   return (
     <AppLayout
       title="Hồ sơ khách hàng"
-      actions={<div style={{ display: 'flex', gap: 6 }}>{datLichBtn}{editBtn}{moreBtn}{backBtn}{refreshBtn}</div>}
+      actions={<div style={{ display: 'flex', gap: 6 }}>{!viewOnly && <>{datLichBtn}{editBtn}{moreBtn}</>}{backBtn}{refreshBtn}</div>}
     >
       {loading ? (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
@@ -252,7 +256,7 @@ export default function CustomerDetailPage() {
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
           <p style={{ fontSize: 40, margin: '0 0 8px' }}>🚫</p>
           <p style={{ fontSize: 16, fontWeight: 700, color: '#374151', margin: '0 0 6px' }}>Không có quyền xem hồ sơ này</p>
-          <p style={{ fontSize: 13 }}>Bạn chỉ được xem hồ sơ khách hàng do mình phụ trách.</p>
+          <p style={{ fontSize: 13 }}>{viewOnly ? 'Bạn chỉ được xem hồ sơ khách có lịch hẹn với mình.' : 'Bạn chỉ được xem hồ sơ khách hàng do mình phụ trách.'}</p>
         </div>
       ) : error ? (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
@@ -275,10 +279,11 @@ export default function CustomerDetailPage() {
           {/* Tab content */}
           {activeTab === 'tongquan'  && <TongQuanTab  customer={customer} contracts={contracts} appointments={appts} />}
           {activeTab === 'anh'       && <AnhTab customer={customer} images={customer.images ?? []} canUpload={canUploadPhoto(role)} />}
-          {activeTab === 'goi'       && <GoiTheTab customer={customer} contracts={contracts} />}
+          {activeTab === 'goi'       && <GoiTheTab customer={customer} contracts={contracts} viewOnly={viewOnly} />}
           {activeTab === 'thanhtoan' && <TaiChinhTab  contracts={contracts} customer={customer} onChanged={load} />}
           {activeTab === 'tuongtac'  && <TuongTacTab customer={customer} />}
-          {['chamsoc', 'benhan', 'bieumau'].includes(activeTab) && <ChoModuleTab tab={activeTab} />}
+          {activeTab === 'bieumau'   && <BieuMauTT51Tab customer={customer} />}
+          {['chamsoc', 'benhan'].includes(activeTab) && <ChoModuleTab tab={activeTab} />}
         </div>
       ) : null}
 

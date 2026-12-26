@@ -1,4 +1,7 @@
+import logging
+
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -13,10 +16,22 @@ from .serializers import (
 )
 from apps.accounts.models import FULL_ACCESS_ROLES
 from apps.accounts.permissions import IsLeTan
+from apps.customers.access import clinical_customer_ids, is_clinical
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
 
 LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
+logger = logging.getLogger(__name__)
+
+
+def _sync_tua(appt, actor):
+    """Chia tua. Hong thi bao loi ro + huy ca thao tac, khong luu nua voi."""
+    from apps.contracts.tua_sync import sync_tua_allocations
+    try:
+        sync_tua_allocations(appt, actor=actor)
+    except Exception:
+        logger.exception('Chia tua that bai, lich hen %s', appt.pk)
+        raise ValidationError({'detail': 'Không chia được tua nên chưa lưu gì. Thử lại, vẫn lỗi thì báo kỹ thuật.'})
 
 
 def _appointment_queryset(user):
@@ -25,7 +40,7 @@ def _appointment_queryset(user):
     - LE_TAN / FULL_ACCESS_ROLES → tất cả
     - SALE      → appointment KH của mình
     - CSKH      → appointment KH của mình
-    - doctor/ktv → appointment được assign cho mình
+    - BS/KTV (tư vấn, điều trị, KTV) → appointment được assign cho mình
     - TELE      → chỉ đọc, xem tất cả
     """
     qs = Appointment.objects.select_related(
@@ -38,7 +53,18 @@ def _appointment_queryset(user):
         return qs.filter(customer__sale=user)
     if user.role == 'CSKH':
         return qs.filter(customer__sale=user) | qs.filter(ktv=user)
-    return qs.filter(doctor=user) | qs.filter(ktv=user)
+    return qs.filter(doctor=user) | qs.filter(bs_dieu_tri=user) | qs.filter(ktv=user)
+
+
+def _appointment_read_queryset(user):
+    """CHI DE XEM: BS/KTV xem duoc moi buoi (ke ca cua nguoi khac) cua khach co lich gan cho minh.
+    Moi thao tac sua van dung _appointment_queryset (chi buoi cua chinh minh)."""
+    if not is_clinical(user):
+        return _appointment_queryset(user)
+    qs = Appointment.objects.select_related(
+        'customer', 'service', 'room', 'booked_by', 'doctor', 'ktv', 'sale'
+    )
+    return scope_by_clinic(qs, user).filter(customer_id__in=clinical_customer_ids(user))
 
 
 class AppointmentListCreateView(generics.ListCreateAPIView):
@@ -53,8 +79,10 @@ class AppointmentListCreateView(generics.ListCreateAPIView):
         return AppointmentCreateSerializer if self.request.method == 'POST' else AppointmentListSerializer
 
     def get_queryset(self):
-        qs = _appointment_queryset(self.request.user)
         p = self.request.query_params
+        # Xem theo 1 khach -> du lich su; con lich lam viec chung thi van chi buoi cua minh.
+        read = _appointment_read_queryset if p.get('customer_id') else _appointment_queryset
+        qs = read(self.request.user)
         if p.get('date'):
             qs = qs.filter(scheduled_at__date=p['date'])
         if p.get('date_from'):
@@ -96,7 +124,7 @@ def today_appointments(request):
     return Response({
         'date': str(today),
         'count': qs.count(),
-        'results': AppointmentListSerializer(qs, many=True).data,
+        'results': AppointmentListSerializer(qs, many=True, context={'request': request}).data,
     })
 
 
@@ -189,6 +217,8 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        if self.request.method == 'GET':
+            return _appointment_read_queryset(self.request.user)
         return _appointment_queryset(self.request.user)
 
     def get_serializer_class(self):
@@ -196,8 +226,19 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
             return AppointmentUpdateSerializer
         return AppointmentListSerializer
 
+    @transaction.atomic
     def perform_update(self, serializer):
+        old_status = serializer.instance.status
         appt = serializer.save()
+        if old_status == 'done' and appt.status != 'done':   # serializer da chan: chi QL/Chu DN
+            from apps.audit.services import log
+            from apps.contracts.sessions import cancel_sessions
+            undone = cancel_sessions(appt)
+            appt.checked_out_at = None
+            appt.save(update_fields=['checked_out_at'])
+            log(self.request.user, 'appointment.reopen', appt,
+                summary=f'Mở lại lượt đã về, hoàn {undone} buổi',
+                changes={'status': [old_status, appt.status]})
         # Sale lan dau tu van (vd walk-in) -> lam CHU khach neu khach CHUA co Sale chu.
         # => khach khong chot thi chinh Sale do cham tiep; khach quay lai -> luong binh thuong.
         if 'sale' in self.request.data and appt.sale_id and not appt.customer.sale_id:
@@ -216,11 +257,7 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
         # chua chot/huy/khong den -> tu huy tua dieu tri vi chua toi chang dieu tri).
         changed = set(self.request.data.keys()) & {'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'status'}
         if changed:
-            try:
-                from apps.contracts.tua_sync import sync_tua_allocations
-                sync_tua_allocations(appt, actor=self.request.user)
-            except Exception:
-                pass
+            _sync_tua(appt, self.request.user)
 
     def update(self, request, *args, **kwargs):
         # Tra ve FULL data (AppointmentListSerializer) sau update de frontend dong bo dung
@@ -231,7 +268,7 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         instance.refresh_from_db()
-        return Response(AppointmentListSerializer(instance).data)
+        return Response(AppointmentListSerializer(instance, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -264,7 +301,7 @@ def checkin_view(request, pk):
         body=f'Lịch hẹn #{appt.id} — {appt.scheduled_at:%H:%M %d/%m/%Y}',
         data={'appointment_id': appt.id, 'customer_id': appt.customer_id},
     )
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -296,7 +333,7 @@ def enqueue(request, pk):
     appt.status = 'waiting_treat' if visit_type == 'dieu_tri' else 'waiting_consult'
     appt.save(update_fields=['visit_type', 'status'])
 
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -323,7 +360,7 @@ def to_treatment(request, pk):
     appt.room       = None   # giải phóng phòng tư vấn
     appt.save(update_fields=['visit_type', 'status', 'room'])
 
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -340,16 +377,15 @@ def confirm_tua(request, pk):
     appt = Appointment.objects.filter(pk=pk).first()
     if not appt:
         return Response({'detail': 'Không tìm thấy lịch hẹn.'}, status=404)
-    if appt.status not in ('in_progress', 'done'):
-        return Response({'detail': 'Chỉ xác nhận tua khi đang/đã điều trị.'}, status=400)
+    if appt.status != 'done':
+        return Response({'detail': 'Cho khách về (Hoàn thành) trước rồi mới xác nhận tua.'}, status=400)
 
     via_zalo = request.data.get('via_zalo', False)
     appt.tua_confirmed          = True
     appt.tua_confirmed_via_zalo = via_zalo
-    appt.status = 'done'
-    appt.save()
+    appt.save(update_fields=['tua_confirmed', 'tua_confirmed_via_zalo'])
 
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -392,21 +428,23 @@ def assign_room(request, pk):
     except Exception:
         pass
 
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def checkout(request, pk):
     """
     POST /api/appointments/{id}/checkout/
     KH về: set status='done', checked_out_at=now(), room=None (giải phóng phòng).
     Chỉ gọi được khi status in ('consulting', 'in_progress').
+    Đổi trạng thái + trừ buổi + chia tua là MỘT việc: hỏng một khâu thì không khâu nào được lưu.
     """
     if request.user.role not in LETAN_ROLES:
         return Response({'detail': 'Chỉ Lễ tân mới cho KH về được.'}, status=403)
 
-    appt = Appointment.objects.filter(pk=pk).select_related('customer').first()
+    appt = Appointment.objects.select_for_update().filter(pk=pk).first()
     if not appt:
         return Response({'detail': 'Không tìm thấy lịch hẹn.'}, status=404)
     if appt.status not in ('consulting', 'in_progress'):
@@ -419,33 +457,12 @@ def checkout(request, pk):
     appt.notes = (appt.notes + f'\n[Khách về {now:%H:%M %d/%m/%Y} — ghi bởi {request.user.display_name}]').strip()
     appt.save(update_fields=['status', 'checked_out_at', 'room', 'notes'])
 
-    # Ghi nhận buổi liệu trình: tạo TreatmentSession cho mỗi gói được chọn (chống trùng theo appointment x course)
-    ghi_buoi = 0
-    course_ids = request.data.get('course_ids') or appt.treatment_course_ids or []
-    if course_ids:
-        from apps.contracts.models import TreatmentCourse, TreatmentSession
-        for cid in course_ids:
-            course = TreatmentCourse.objects.filter(id=cid, customer=appt.customer, is_deleted=False).first()
-            if not course:
-                continue
-            if TreatmentSession.objects.filter(appointment=appt, course=course, is_deleted=False).exists():
-                continue
-            TreatmentSession.objects.create(
-                course=course,
-                appointment=appt,
-                date=now.date(),
-                ktv=appt.ktv or appt.bs_dieu_tri,
-            )
-            ghi_buoi += 1
+    from apps.contracts.sessions import record_sessions
+    ghi_buoi = record_sessions(appt, request.data.get('course_ids') or appt.treatment_course_ids,
+                               date=timezone.localdate(now))
+    _sync_tua(appt, request.user)
 
-    # Chia tua 2 lop: tao TuaAllocation cho tung nguoi da gan + ban thong bao xac nhan
-    try:
-        from apps.contracts.tua_sync import sync_tua_allocations
-        sync_tua_allocations(appt, actor=request.user)
-    except Exception:
-        pass
-
-    data = AppointmentListSerializer(appt).data
+    data = AppointmentListSerializer(appt, context={'request': request}).data
     data['ghi_buoi'] = ghi_buoi
     return Response(data)
 
@@ -537,7 +554,7 @@ def walkin_create(request):
         'customer_id': customer.id,
         'customer_name': customer.full_name,
         'customer_phone': customer.phone,
-        'appointment': AppointmentListSerializer(appt).data,
+        'appointment': AppointmentListSerializer(appt, context={'request': request}).data,
     }, status=201)
 
 
@@ -605,4 +622,4 @@ def assign_sale(request, pk):
         sync_tua_allocations(appt, actor=request.user)
     except Exception:
         pass
-    return Response(AppointmentListSerializer(appt).data)
+    return Response(AppointmentListSerializer(appt, context={'request': request}).data)

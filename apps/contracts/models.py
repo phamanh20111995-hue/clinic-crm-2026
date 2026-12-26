@@ -60,9 +60,17 @@ class TreatmentCourse(models.Model):
     def so_buoi_da_dung(self):
         return self.sessions.filter(is_deleted=False).count()
 
+    # HD o trang thai nay thi goi moi duoc dung (tru buoi, tinh vao 'con lai')
+    USABLE_CONTRACT_STATUSES = ('pending_kt', 'approved')
+
+    @property
+    def usable(self):
+        c = self.contract
+        return not self.is_deleted and not c.is_deleted and c.approval_status in self.USABLE_CONTRACT_STATUSES
+
     @property
     def buoi_con_lai(self):
-        return max(0, self.so_buoi - self.so_buoi_da_dung)
+        return max(0, self.so_buoi - self.so_buoi_da_dung) if self.usable else 0
 
 
 class TreatmentSession(models.Model):

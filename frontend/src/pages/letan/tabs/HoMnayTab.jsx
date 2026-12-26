@@ -238,7 +238,10 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
     const val = value === '' ? null : value
     patchAppt({ ...appt, [field]: val, ...extra })
     try {
-      const res = await updateAppointment(appt.id, { [field]: val })
+      // "Đã về" phải qua checkout: trừ buổi + chia tua + nhả phòng
+      const res = field === 'status' && val === 'done'
+        ? await checkoutAppointment(appt.id)
+        : await updateAppointment(appt.id, { [field]: val })
       patchAppt(res.data)
       toast.success('Đã cập nhật')
     } catch (err) {
@@ -304,6 +307,10 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
     try { navigator.clipboard?.writeText(p); toast.success('Đã sao chép SĐT') } catch { toast.error('Không sao chép được') }
   }
 
+  // Đổi trạng thái từ menu / kéo thả: lỗi thì báo đúng lý do máy chủ trả về
+  const setStatus = (appt, status) =>
+    handleUpdateField(appt, 'status', status).catch(err => toast.error(err.response?.data?.detail ?? 'Lỗi cập nhật'))
+
   // Menu "..." trên card
   const handleAction = (appt, key) => {
     switch (key) {
@@ -312,11 +319,11 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
       case 'phanlai':   openStage(appt, stageOfStatus(appt.status), false); break
       case 'edit':      openEdit(appt); break
       case 'den':       handleCheckin(appt); break
-      case 'tuvan':     handleUpdateField(appt, 'status', 'consulting'); break
-      case 'dieutri':   handleUpdateField(appt, 'status', 'in_progress'); break
+      case 'tuvan':     setStatus(appt, 'consulting'); break
+      case 'dieutri':   setStatus(appt, 'in_progress'); break
       case 'hoanthanh': handleCheckoutDirect(appt); break
-      case 've_dat':    handleUpdateField(appt, 'status', 'pending'); break
-      case 've_tuvan':  handleUpdateField(appt, 'status', 'consulting'); break
+      case 've_dat':    setStatus(appt, 'pending'); break
+      case 've_tuvan':  setStatus(appt, 'consulting'); break
       case 'chuachot':  openCancel(appt, 'chua_chot'); break
       case 'datlai':    { setModalAppt(appt); setModal('datlich'); break }
       case 'huy':       openCancel(appt, 'huy'); break
@@ -340,7 +347,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   const handleMoveCard = (appt, laneKey) => {
     const s = appt.status
     if (laneKey === 'cho_den') {
-      if (s !== 'pending') handleUpdateField(appt, 'status', 'pending')
+      if (s !== 'pending') setStatus(appt, 'pending')
     } else if (laneKey === 'da_den') {          // Tư vấn → mở form phân phòng·Sale·BS tư vấn (Lưu/Bỏ qua đều chuyển sang Đang tư vấn)
       openStage(appt, 'tu_van', true)
     } else if (laneKey === 'dieu_tri') {        // Điều trị → mở form phân phòng ĐT·BS ĐT·KTV·Máy
@@ -511,7 +518,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
           )}
           onSkip={() => {
             const to = stageModal.stage === 'tu_van' ? 'consulting' : 'in_progress'
-            if (stageModal.appt.status !== to) handleUpdateField(stageModal.appt, 'status', to)
+            if (stageModal.appt.status !== to) setStatus(stageModal.appt, to)
             closeStage()
           }}
         />

@@ -7,10 +7,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.audit.services import diff, log, snapshot
+from apps.customers.access import is_clinical
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
 
 MANAGEMENT_ROLES = frozenset({'QUAN_LY', 'CHU_DN'})
 PAYMENT_ROLES = {'KE_TOAN'} | MANAGEMENT_ROLES
+PAYMENT_LOG_FIELDS = ('total', 'cash_amount', 'transfer_amount', 'received_at', 'note', 'verify_status', 'verify_note')
 
 
 def _num(v):
@@ -142,6 +145,8 @@ def _recompute_payment_status(contract):
 @permission_classes([IsAuthenticated])
 def contract_payments(request, pk):
     """GET: lich su thu cua HD. POST: thu tien (TM + CK + tra gop)."""
+    if is_clinical(request.user):
+        return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
     if not contract:
         return Response({'detail': 'Khong tim thay hop dong.'}, status=404)
@@ -209,6 +214,8 @@ def contract_payments(request, pk):
 @permission_classes([IsAuthenticated])
 def cong_no_list(request):
     """Danh sach HD da duyet con du no (final_amount - tong da thu > 0)."""
+    if is_clinical(request.user):
+        return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = (Contract.objects
           .filter(is_deleted=False, approval_status='approved').filter(**({'customer__sale_id': request.user.id} if getattr(request.user, 'role', None) == 'SALE' else {}))
           .select_related('customer')
@@ -236,6 +243,8 @@ def cong_no_list(request):
 @permission_classes([IsAuthenticated])
 def installment_list(request):
     """Theo doi khoan tra gop. Loc ?status= & ?provider_type="""
+    if is_clinical(request.user):
+        return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = (Installment.objects
           .select_related('payment', 'payment__contract', 'payment__contract__customer')
           .all())
@@ -356,10 +365,11 @@ def payments_mine(request):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def edit_payment(request, pk):
     """Nguoi ghi sua lai lan thu (TM/CK) khi bi bao lech -> reset ve 'cho_xac_nhan'.
-    V1: khong sua duoc lan thu co tra gop (de KT xu ly tay)."""
-    payment = Payment.objects.filter(pk=pk).first()
+    V1: khong sua duoc lan thu co tra gop (de KT xu ly tay). Gia tri cu -> moi luu vao nhat ky."""
+    payment = Payment.objects.select_for_update().filter(pk=pk).first()
     if not payment:
         return Response({'detail': 'Khong tim thay lan thu.'}, status=404)
     role = getattr(request.user, 'role', None)
@@ -376,10 +386,11 @@ def edit_payment(request, pk):
     transfer = _num(data.get('transfer_amount'))
     if cash < 0 or transfer < 0:
         return Response({'detail': 'So tien khong hop le.'}, status=400)
-    total = cash + transfer
+    total = cash + transfer + int(payment.card_amount)   # form nay khong sua phan quet the -> giu nguyen
     if total <= 0:
         return Response({'detail': 'Tong tien thu phai lon hon 0.'}, status=400)
 
+    before = snapshot(payment, PAYMENT_LOG_FIELDS)
     received_at = data.get('received_at')
     if received_at:
         try:
@@ -399,6 +410,9 @@ def edit_payment(request, pk):
     payment.verified_at = None
     payment.verify_note = ''
     payment.save()
+    log(request.user, 'payment.edit', payment, summary=f'Sửa lần thu của HĐ {payment.contract.contract_no}',
+        changes=diff(before, snapshot(payment, PAYMENT_LOG_FIELDS)),
+        reason=data.get('note', ''), clinic_id=payment.contract.clinic_id)
 
     _recompute_payment_status(payment.contract)
     return Response(PaymentOutSerializer(payment).data)

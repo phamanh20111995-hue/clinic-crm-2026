@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import intake_views
+from . import consent_views
 
 urlpatterns = [
     path('',                    views.CustomerListCreateView.as_view(), name='customer-list-create'),
@@ -20,4 +21,8 @@ urlpatterns = [
     path('<int:pk>/images/',      views.upload_image,                   name='customer-upload-image'),
     path('notes/',              views.CustomerNoteListCreateView.as_view(), name='customer-note-list'),
     path('notes/<int:pk>/',     views.CustomerNoteDeleteView.as_view(),     name='customer-note-delete'),
+    # E5 — Bieu mau TT51 (consent forms)
+    path('<int:pk>/consents/',     consent_views.consent_list_create, name='consent-list-create'),
+    path('consents/<int:pk>/',     consent_views.consent_detail,      name='consent-detail'),
+    path('consents/<int:pk>/sign/', consent_views.consent_sign,       name='consent-sign'),
 ]

@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 
 from .models import Contract, ContractCredit, Payment
 from .serializers import (
@@ -12,6 +13,7 @@ from .serializers import (
 )
 from .payment_api import build_installment
 from apps.accounts.models import MANAGEMENT_ROLES
+from apps.audit.services import log
 from apps.accounts.permissions import IsKeToan
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic
@@ -131,13 +133,14 @@ def approve_contract(request, pk):
     if request.user.role not in {'KE_TOAN'} | MANAGEMENT_ROLES:
         return Response({'detail': 'Chỉ Kế toán mới duyệt HĐ.'}, status=403)
 
-    contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
-    if not contract:
-        return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
-    if contract.approval_status != 'pending_kt':
-        return Response({'detail': 'HĐ chưa được submit hoặc đã xử lý.'}, status=400)
-
     with transaction.atomic():
+        # Khoa dong HD roi moi xet trang thai: 2 nguoi bam duyet cung luc chi 1 nguoi duoc
+        contract = Contract.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+        if not contract:
+            return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
+        if contract.approval_status != 'pending_kt':
+            return Response({'detail': 'HĐ chưa được submit hoặc đã xử lý.'}, status=400)
+
         contract.approval_status = 'approved'
         contract.approved_by = request.user
         contract.approved_at = timezone.now()
@@ -373,8 +376,11 @@ def delete_contract(request, pk):
         return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
     if contract.approval_status != 'draft':
         return Response({'detail': 'Chỉ xóa được HĐ ở trạng thái Nháp.'}, status=400)
-    contract.is_deleted = True
-    contract.save(update_fields=['is_deleted'])
+    with transaction.atomic():
+        contract.is_deleted = True
+        contract.save(update_fields=['is_deleted'])
+        contract.courses.filter(is_deleted=False).update(is_deleted=True)   # goi di theo HD
+        log(request.user, 'contract.delete', contract, summary=f'Xoá HĐ nháp {contract.contract_no}')
     return Response({'detail': 'Đã xóa HĐ nháp.'})
 
 
@@ -398,11 +404,19 @@ def pending_contracts(request):
     })
 
 from rest_framework.permissions import IsAuthenticated
+from apps.customers.access import clinical_customer_ids, is_clinical
 from .models import TreatmentCourse, TreatmentSession
 from .serializers import TreatmentCourseSerializer, TreatmentSessionSerializer
 
 
-class TreatmentCourseListCreateView(generics.ListCreateAPIView):
+def _clinical_only(qs, user, field):
+    """BS/KTV chi thay khach co lich voi minh."""
+    return qs.filter(**{f'{field}__in': clinical_customer_ids(user)}) if is_clinical(user) else qs
+
+
+# Goi lieu trinh chi sinh ra tu hop dong, buoi chi ghi khi khach ve (contracts/sessions.py).
+# Vi vay 4 API duoi day CHI DOC; dieu chinh buoi se di qua luong duyet rieng.
+class TreatmentCourseListCreateView(generics.ListAPIView):
     serializer_class = TreatmentCourseSerializer
     permission_classes = [IsAuthenticated]
 
@@ -410,32 +424,41 @@ class TreatmentCourseListCreateView(generics.ListCreateAPIView):
         qs = TreatmentCourse.objects.filter(is_deleted=False).select_related('service', 'customer', 'contract')
         customer_id = self.request.query_params.get('customer')
         contract_id = self.request.query_params.get('contract')
+        qs = _clinical_only(qs, self.request.user, 'customer_id')
         if customer_id:
             qs = qs.filter(customer_id=customer_id)
         if contract_id:
-            qs = qs.filter(contract_id=contract_id)
-        return qs
+            return qs.filter(contract_id=contract_id)
+        # Goi cua HD nhap / tu choi / da xoa: an, tru khi lo da lam buoi (giu lich su)
+        used = TreatmentSession.objects.filter(course=OuterRef('pk'), is_deleted=False)
+        return qs.filter(Q(contract__is_deleted=False, contract__approval_status__in=TreatmentCourse.USABLE_CONTRACT_STATUSES)
+                         | Exists(used))
 
 
-class TreatmentCourseDetailView(generics.RetrieveUpdateDestroyAPIView):
+class TreatmentCourseDetailView(generics.RetrieveAPIView):
     serializer_class = TreatmentCourseSerializer
     permission_classes = [IsAuthenticated]
-    queryset = TreatmentCourse.objects.filter(is_deleted=False)
+
+    def get_queryset(self):
+        return _clinical_only(TreatmentCourse.objects.filter(is_deleted=False), self.request.user, 'customer_id')
 
 
-class TreatmentSessionListCreateView(generics.ListCreateAPIView):
+class TreatmentSessionListCreateView(generics.ListAPIView):
     serializer_class = TreatmentSessionSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = TreatmentSession.objects.filter(is_deleted=False).select_related('ktv', 'course')
+        qs = _clinical_only(TreatmentSession.objects.filter(is_deleted=False).select_related('ktv', 'course'),
+                            self.request.user, 'course__customer_id')
         course_id = self.request.query_params.get('course')
         if course_id:
             qs = qs.filter(course_id=course_id)
         return qs
 
 
-class TreatmentSessionDetailView(generics.RetrieveUpdateDestroyAPIView):
+class TreatmentSessionDetailView(generics.RetrieveAPIView):
     serializer_class = TreatmentSessionSerializer
     permission_classes = [IsAuthenticated]
-    queryset = TreatmentSession.objects.filter(is_deleted=False)
+
+    def get_queryset(self):
+        return _clinical_only(TreatmentSession.objects.filter(is_deleted=False), self.request.user, 'course__customer_id')

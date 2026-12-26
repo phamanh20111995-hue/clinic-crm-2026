@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { getKham, khamCheckin, khamEnqueue, khamToTreat, khamCheckout } from '../../api/kham'
+import { getKham, khamCheckin, khamEnqueue, khamToTreat, khamCheckout, khamSetStatus } from '../../api/kham'
 import { getCustomerNotes, createCustomerNote, deleteCustomerNote } from '../../api/customerDetail'
 import IntakeQRCard from '../../components/customer/IntakeQRCard'
+import BieuMauTT51Tab from '../customer-detail/tabs/BieuMauTT51Tab'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
 
@@ -51,9 +52,13 @@ function PushStatusBtn({ appt, onPush }) {
   if (status === 'pending')
     return <button onClick={() => onPush(khamCheckin)} style={btnStyle('#1e40af')}>Khách đã đến</button>
   if (status === 'confirmed')
-    return <button onClick={() => onPush(khamEnqueue)} style={btnStyle('#6d28d9')}>Vào hàng chờ</button>
-  if (status === 'waiting_consult' || status === 'consulting')
-    return <button onClick={() => onPush(khamToTreat)} style={btnStyle('#15803d')}>Bắt đầu điều trị</button>
+    return <button onClick={() => onPush(id => khamEnqueue(id, appt.visit_type || 'tu_van'))} style={btnStyle('#6d28d9')}>Vào hàng chờ</button>
+  if (status === 'waiting_consult')
+    return <button onClick={() => onPush(id => khamSetStatus(id, 'consulting'))} style={btnStyle('#6d28d9')}>Bắt đầu tư vấn</button>
+  if (status === 'consulting')
+    return <button onClick={() => onPush(khamToTreat)} style={btnStyle('#15803d')}>Chuyển sang điều trị</button>
+  if (status === 'waiting_treat')
+    return <button onClick={() => onPush(id => khamSetStatus(id, 'in_progress'))} style={btnStyle('#15803d')}>Bắt đầu điều trị</button>
   if (status === 'in_progress')
     return <button onClick={() => onPush(khamCheckout)} style={btnStyle('#0f766e')}>Khách về</button>
   return null
@@ -68,7 +73,7 @@ function NoteAvatar({ name }) {
   return <div style={{ width: 30, height: 30, borderRadius: '50%', background: ACCENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, flexShrink: 0 }}>{initial}</div>
 }
 
-function NoteBox({ custId, apptId, channel, title, hint }) {
+function NoteBox({ custId, apptId, channel, title, hint, readOnly }) {
   const currentUser = useAuthStore(s => s.user)
   const role = getUserRole(currentUser)
   const [notes, setNotes] = useState([])
@@ -103,7 +108,7 @@ function NoteBox({ custId, apptId, channel, title, hint }) {
           <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f2044' }}>{title}</span>
           <span style={{ fontSize: 10.5, color: '#94a3b8' }}>{hint}</span>
         </div>
-        <textarea
+        {!readOnly && <><textarea
           value={text}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send() }}
@@ -116,7 +121,7 @@ function NoteBox({ custId, apptId, channel, title, hint }) {
             style={{ padding: '5px 16px', borderRadius: 7, border: 'none', background: !text.trim() || sending ? '#d1d5db' : ACCENT, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
             {sending ? 'Đang gửi…' : 'Ghi'}
           </button>
-        </div>
+        </div></>}
       </div>
       <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {notes.length === 0 ? (
@@ -152,7 +157,7 @@ function NoteBox({ custId, apptId, channel, title, hint }) {
   )
 }
 
-function TongQuanTab({ appt }) {
+function TongQuanTab({ appt, readOnly }) {
   const id = String(appt.id)
   const custId = appt.customer
   const staff = appt.bs_dieu_tri_name || appt.doctor_name || appt.ktv_name || '—'
@@ -163,9 +168,9 @@ function TongQuanTab({ appt }) {
     <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr 300px', gap: 16, alignItems: 'flex-start' }}>
       {/* CỘT TRÁI — 3 ô ghi chú */}
       <div>
-        <NoteBox custId={custId} apptId={id} channel="dieu_tri" title="🩺 Ghi chú bác sĩ" hint="→ kênh Điều trị · cả ekip xem" />
-        <NoteBox custId={custId} apptId={id} channel="cham_soc" title="💬 Ghi chú tư vấn" hint="→ kênh Chăm sóc" />
-        <NoteBox custId={custId} apptId={id} channel="noi_bo"   title="🗨 Bình luận"       hint="→ kênh Nội bộ" />
+        <NoteBox custId={custId} apptId={id} channel="dieu_tri" title="🩺 Ghi chú bác sĩ" hint="→ kênh Điều trị · cả ekip xem" readOnly={readOnly} />
+        <NoteBox custId={custId} apptId={id} channel="cham_soc" title="💬 Ghi chú tư vấn" hint="→ kênh Chăm sóc" readOnly={readOnly} />
+        <NoteBox custId={custId} apptId={id} channel="noi_bo"   title="🗨 Bình luận"       hint="→ kênh Nội bộ" readOnly={readOnly} />
       </div>
 
       {/* CỘT GIỮA — Buổi khám này */}
@@ -234,6 +239,7 @@ export default function KhamDetailPage() {
   const { id } = useParams()
   const nav = useNavigate()
   const [sp, setSp] = useSearchParams()
+  const me = useAuthStore(s => s.user)
   const activeTab = sp.get('tab') || 'tongquan'
 
   const [appt, setAppt]       = useState(null)
@@ -252,13 +258,13 @@ export default function KhamDetailPage() {
 
   useEffect(() => { load() }, [load])
 
-  const pushStatus = (fn) => async () => {
+  const pushStatus = async (fn) => {
     try {
       await fn(id)
       toast.success('Đã cập nhật')
       load()
-    } catch {
-      toast.error('Không đổi được trạng thái')
+    } catch (e) {
+      toast.error(e.response?.data?.detail ?? 'Không đổi được trạng thái')
     }
   }
 
@@ -279,6 +285,8 @@ export default function KhamDetailPage() {
   )
 
   const staff = appt.bs_dieu_tri_name || appt.doctor_name || appt.ktv_name
+  // BS/KTV mở buổi do người khác làm: chỉ xem
+  const readOnly = ['BS', 'KTV'].includes(getUserRole(me)) && ![appt.doctor, appt.bs_dieu_tri, appt.ktv].includes(me?.id)
 
   return (
     <div style={{ minHeight: '100vh', background: '#eef1f6', fontFamily: 'inherit' }}>
@@ -305,8 +313,9 @@ export default function KhamDetailPage() {
               <span style={{ fontSize: 12, color: '#64748b' }}>Dịch vụ: {appt.service_names.join(', ')}</span>
             )}
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button onClick={() => setShowQR(true)} style={{ border: '1px solid #dde3ef', background: '#fff', borderRadius: 7, padding: '6px 11px', cursor: 'pointer', fontSize: 12, color: '#374151', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>▣ QR tự khai</button>
-              <PushStatusBtn appt={appt} onPush={pushStatus} />
+              {readOnly && <span style={{ fontSize: 11.5, fontWeight: 700, background: '#f1f5f9', color: '#475569', padding: '4px 10px', borderRadius: 99, whiteSpace: 'nowrap' }}>👁 Buổi của người khác, chỉ xem</span>}
+              {!readOnly && <button onClick={() => setShowQR(true)} style={{ border: '1px solid #dde3ef', background: '#fff', borderRadius: 7, padding: '6px 11px', cursor: 'pointer', fontSize: 12, color: '#374151', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>▣ QR tự khai</button>}
+              {!readOnly && <PushStatusBtn appt={appt} onPush={pushStatus} />}
             </div>
           </div>
 
@@ -325,7 +334,7 @@ export default function KhamDetailPage() {
               <button key={tab.key} onClick={() => setSp({ tab: tab.key })}
                 style={{ padding: '12px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5, fontWeight: active ? 700 : 400, color: active ? ACCENT : '#64748b', borderBottom: active ? `2px solid ${ACCENT}` : '2px solid transparent', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 5 }}>
                 {tab.label}
-                {tab.key !== 'tongquan' && (
+                {tab.key !== 'tongquan' && tab.key !== 'bieumau' && (
                   <span style={{ fontSize: 9, background: '#fef3c7', color: '#92400e', padding: '1px 5px', borderRadius: 99, fontWeight: 700 }}>chờ</span>
                 )}
               </button>
@@ -335,7 +344,13 @@ export default function KhamDetailPage() {
 
         {/* TAB CONTENT */}
         {activeTab === 'tongquan' ? (
-          <TongQuanTab appt={appt} />
+          <TongQuanTab appt={appt} readOnly={readOnly} />
+        ) : activeTab === 'bieumau' ? (
+          <BieuMauTT51Tab
+            customer={{ id: appt.customer, full_name: appt.customer_name, phone: appt.customer_phone }}
+            appointmentId={id}
+            viewOnly={readOnly}
+          />
         ) : (
           <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, padding: '40px 24px', textAlign: 'center', color: '#64748b' }}>
             <div style={{ fontSize: 28, marginBottom: 10 }}>⏳</div>

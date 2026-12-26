@@ -1,6 +1,23 @@
 """Dong bo chia tua cho 1 buoi (Appointment) theo nguoi dang gan — maker-checker 2 lop.
 Goi tu: checkout (tao lan dau) va updateAppointment khi doi nguoi tren buoi da check-out."""
 
+import logging
+
+from django.db import transaction
+
+logger = logging.getLogger(__name__)
+
+
+def _after_commit(fn):
+    """Tin nhan/thong bao chi gui khi du lieu da luu xong. Gui hong -> ghi log, khong huy viec chinh."""
+    def run():
+        try:
+            fn()
+        except Exception:
+            logger.exception('Gui thong bao tua that bai')
+    transaction.on_commit(run)
+
+
 # (role TuaAllocation, field tren Appointment)
 # BS tu van / BS dieu tri / KTV: co tien tua theo dich vu.
 # SALE: van theo doi (tiep tua) de biet sale nao, nhung KHONG tinh tien (ho an doanh so) -> amount=0.
@@ -18,47 +35,42 @@ DIEU_TRI_STAGES = ('waiting_treat', 'in_progress', 'done')
 
 
 def _notify(user, title, body, data=None):
-    try:
+    def send():
         from apps.chat.notifications import send_notification
         send_notification(user, 'general', title, body=body, data=data or {})
-    except Exception:
-        pass
+    _after_commit(send)
 
 
 def _tua_msg(alloc):
     """Gửi tin tua (có nút Đồng ý/Từ chối) vào kênh Hệ thống của người nhận."""
-    try:
+    def send():
         from apps.chat.tua_messages import post_tua_message
         post_tua_message(alloc)
-    except Exception:
-        pass
+    _after_commit(send)
 
 
 def _recall_msg(alloc):
     """Thu hồi tin tua khi phần tua bị hủy/điều chỉnh (như Zalo)."""
-    try:
+    def send():
         from apps.chat.tua_messages import recall_tua_message
         recall_tua_message(alloc)
-    except Exception:
-        pass
+    _after_commit(send)
 
 
 def _log(alloc, event, reason=''):
     """Ghi nhật ký sự kiện tua vào kênh giám sát QL/CDN/KT."""
-    try:
+    def send():
         from apps.chat.tua_messages import log_tua
         log_tua(alloc, event, reason)
-    except Exception:
-        pass
+    _after_commit(send)
 
 
 def _notify_mgrs(title, body, data=None):
     """Chuông nổi bật cho Quản lý + Kế toán (việc cần chú ý)."""
-    try:
+    def send():
         from apps.chat.notifications import send_notification_to_roles
         send_notification_to_roles(['QUAN_LY', 'CHU_DN', 'KE_TOAN'], 'general', title, body=body, data=data or {})
-    except Exception:
-        pass
+    _after_commit(send)
 
 
 def sync_tua_allocations(appt, actor=None):

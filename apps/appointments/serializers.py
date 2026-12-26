@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Appointment, DayNote
+from apps.accounts.models import MANAGEMENT_ROLES
 from apps.customers.serializers import CustomerListSerializer
 
 
@@ -111,6 +112,19 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
             'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
             'treatment_course_ids', 'cancel_reason', 'cancel_note',
         ]
+
+    def validate(self, attrs):
+        """'done' chi vao bang checkout (tru buoi + chia tua). Da ve roi thi chi QL/Chu DN mo lai."""
+        old, new = self.instance.status, attrs.get('status', self.instance.status)
+        if new == 'done' and old != 'done':
+            raise serializers.ValidationError({'detail': 'Dùng nút "Hoàn thành" để cho khách về, hệ thống mới trừ buổi và chia tua.'})
+        if old == 'done':
+            if new != 'done' and self.context['request'].user.role not in MANAGEMENT_ROLES:
+                raise serializers.ValidationError({'detail': 'Khách đã về. Muốn mở lại lượt này, nhờ Quản lý.'})
+            ids = attrs.get('treatment_course_ids')
+            if new == 'done' and ids is not None and ids != self.instance.treatment_course_ids:
+                raise serializers.ValidationError({'detail': 'Khách đã về, buổi đã trừ nên không đổi gói được. Nhờ Quản lý mở lại lượt này.'})
+        return attrs
 
 
 # Status automatically set based on visit_type when assigning a room
