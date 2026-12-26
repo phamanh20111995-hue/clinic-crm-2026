@@ -67,7 +67,7 @@ function Payslip({ rec, onCong }) {
         {row('P2 · Năng lực + phụ cấp', p2)}
         {row('P3 · Hiệu suất (hoa hồng/tua/thưởng)', p3, { color: '#6d28d9' })}
         {row('Khấu trừ kỷ luật (muộn/vắng)', rec.deductions, { minus: true, muted: true, color: rec.deductions > 0 ? '#dc2626' : '#94a3b8' })}
-        {row('Bảo hiểm (10.5%)', rec.bh_deduct, { minus: true, muted: true, color: rec.bh_deduct > 0 ? '#dc2626' : '#94a3b8' })}
+        {row('Bảo hiểm', rec.bh_deduct, { minus: true, muted: true, color: rec.bh_deduct > 0 ? '#dc2626' : '#94a3b8' })}
         {row('Thuế TNCN', rec.tncn_deduct, { minus: true, muted: true, color: rec.tncn_deduct > 0 ? '#dc2626' : '#94a3b8' })}
         {row('Thực nhận (sau BH, thuế)', rec.total, { bold: true })}
         {row('Tạm ứng đã trừ', rec.advance_deduct, { minus: true, muted: true, color: rec.advance_deduct > 0 ? '#dc2626' : '#94a3b8' })}

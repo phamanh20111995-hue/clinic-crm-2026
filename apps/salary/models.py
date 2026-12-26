@@ -71,7 +71,7 @@ class MonthlySalary(models.Model):
     month = models.IntegerField()
     year = models.IntegerField()
     working_days = models.IntegerField(default=0)
-    actual_days = models.IntegerField(default=0, help_text='Ngày thực tế có mặt')
+    actual_days = models.DecimalField(max_digits=5, decimal_places=2, default=0, help_text='Công thực tế (nghỉ nửa ngày = 0.5)')
     late_minutes_total = models.IntegerField(default=0)
     absent_days = models.IntegerField(default=0)
     base = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='P1 - luong vi tri (da chia cong)')
@@ -80,7 +80,7 @@ class MonthlySalary(models.Model):
     commission = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='P3 - hoa hong thuc thu')
     tua_income = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='P3 - tua BS/KTV')
     deductions = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='Khấu trừ kỷ luật (đi muộn/vắng)')
-    bh_deduct = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='Bảo hiểm bắt buộc NV đóng (10.5%)')
+    bh_deduct = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='Bảo hiểm bắt buộc NV đóng')
     tncn_deduct = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='Thuế TNCN lũy tiến')
     advance_deduct = models.DecimalField(max_digits=12, decimal_places=0, default=0, help_text='Tạm ứng đã chi trong tháng (trừ ra Thực lãnh)')
     bonus = models.DecimalField(max_digits=12, decimal_places=0, default=0)
@@ -89,6 +89,7 @@ class MonthlySalary(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                     null=True, blank=True, related_name='approved_salaries')
     approved_at = models.DateTimeField(null=True, blank=True)
+    calc = models.JSONField(default=dict, blank=True, help_text='Bản chụp quy tắc và từng bước tính lúc tính lương')
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

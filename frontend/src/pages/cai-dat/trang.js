@@ -1,5 +1,5 @@
 import {
-  IconCreditCard, IconGitMerge,
+  IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
@@ -23,6 +23,12 @@ export const GROUPS = [
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
+  ] },
+  { label: 'Nhân sự, lương', Icon: IconId, pages: [
+    { key: 'ca-cong', label: 'Ca làm, tính công', Icon: IconCalendarStats, find: 'giờ làm công chuẩn ngày nghỉ chủ nhật chấm công nửa ngày' },
+    { key: 'di-muon', label: 'Đi muộn', Icon: IconClockExclamation, find: 'phạt trừ lương phút trễ' },
+    { key: 'thue-bao-hiem', label: 'Thuế, bảo hiểm', Icon: IconPercentage, find: 'tncn bhxh bhyt bhtn giảm trừ người phụ thuộc trần' },
+    { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
     { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },

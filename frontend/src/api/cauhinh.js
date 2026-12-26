@@ -23,4 +23,6 @@ export const getFlows = () => api.get('/api/duyet/flows/')
 export const saveFlow = (code, data) => api.put(`/api/duyet/flows/${code}/`, data)
 export const previewFlow = (params) => api.get('/api/duyet/preview/', { params })
 
+export const getSalaryRules = ({ salary, dependents }) => api.get('/api/salary/rules/', { params: { salary, dependents } })
+
 export const getAuditLog = (params) => api.get('/api/audit/', { params })

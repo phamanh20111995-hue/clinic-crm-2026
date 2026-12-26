@@ -5,24 +5,30 @@ import { Head, Loading, LoadError } from './ui'
 const ACTION = {
   'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.delete': 'Xoá hợp đồng nháp', 'appointment.reopen': 'Mở lại lượt đã về',
   'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
-  'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
+  'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
 }
 const FIELD = {
   total: 'Tổng', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
+  title: 'Tên ca', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
   name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
 const VALUE = { cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
-  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
+ none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
 const SCOPE = { mine: 'của mình', team: 'nhóm mình', all: 'tất cả' }
-const SUB = { prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở' }
+const SUB = { prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở',
+  self: 'giảm trừ bản thân', dependent: 'người phụ thuộc', brackets: 'biểu thuế', bhxh: 'BHXH', bhyt: 'BHYT', bhtn: 'BHTN', cap: 'trần BHXH, BHYT', cap_bhtn: 'trần BHTN', law: 'văn bản' }
+const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-function show(v) {
+function show(v, key) {
+  if (key === 'salary.late_mode') return { off: 'không trừ', personal: 'chỉ mức riêng', all: 'trừ mọi người' }[v]
+  if (key === 'salary.days_off') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không nghỉ ngày nào'
   if (v === null || v === undefined || v === '') return '(trống)'
   if (v === true) return 'bật'
   if (v in SCOPE) return SCOPE[v]
   if (v === false) return 'tắt'
   if (typeof v === 'number') return v.toLocaleString('vi-VN')
+  if (Array.isArray(v)) return v.length ? v.map(x => (Array.isArray(x) ? `${x[0] === null ? 'còn lại' : `đến ${show(x[0])}`}: ${show(x[1])}` : show(x))).join('; ') : 'theo mặc định'
   if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== null && x !== '').map(([k, x]) => `${SUB[k] ?? k} ${show(x)}`).join(', ')
   return VALUE[v] ?? v
 }
@@ -55,8 +61,8 @@ export default function NhatKyPage() {
           <tbody>{data.results.map(r => (
             <tr key={r.id}>
               <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-              <td>{r.actor_name || 'Hệ thống'}</td><td>{ACTION[r.action] ?? r.action}</td>
-              <td>{r.summary}{Object.entries(r.changes).map(([k, [a, b]]) => <div key={k} className="cd-sm"><span className="cd-mut">{FIELD[k] ? `${FIELD[k]}: ` : k.includes(': ') ? `${k}: ` : ''}{show(a)} → </span>{show(b)}</div>)}</td>
+              <td>{r.actor_name || 'Hệ thống'}</td><td style={{ whiteSpace: 'nowrap' }}>{ACTION[r.action] ?? r.action}</td>
+              <td>{r.summary}{Object.entries(r.changes).map(([k, [a, b]]) => <div key={k} className="cd-sm"><span className="cd-mut">{FIELD[k] ? `${FIELD[k]}: ` : k.includes(': ') ? `${k}: ` : ''}{show(a, k)} → </span>{show(b, k)}</div>)}</td>
             </tr>))}</tbody>
         </table>{!data.results.length && <div className="cd-em">Chưa có thao tác nào khớp.</div>}</div>
         <div className="cd-save" style={{ marginTop: 10, boxShadow: 'none' }}><span className="cd-mut">{data.count} dòng</span>

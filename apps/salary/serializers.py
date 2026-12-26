@@ -31,6 +31,7 @@ class MonthlySalarySerializer(serializers.ModelSerializer):
     user_role = serializers.CharField(source='user.role', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     approved_by_name = serializers.SerializerMethodField()
+    actual_days = serializers.FloatField(read_only=True)
     # Gop 3P de hien thi
     p1_position = serializers.DecimalField(source='base', max_digits=12, decimal_places=0, read_only=True)
     p2_person = serializers.SerializerMethodField()
@@ -48,7 +49,7 @@ class MonthlySalarySerializer(serializers.ModelSerializer):
             'p1_position', 'p2_person', 'p3_performance',
             'status', 'status_display',
             'approved_by', 'approved_by_name', 'approved_at',
-            'notes', 'created_at',
+            'calc', 'notes', 'created_at',
         )
         read_only_fields = fields
 

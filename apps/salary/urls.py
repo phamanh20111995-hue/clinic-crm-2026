@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('rules/', views.salary_rules, name='salary-rules'),
     path('monthly/', views.monthly_salary, name='salary-monthly'),
     path('calculate/', views.calculate_salary, name='salary-calculate'),
     path('<int:pk>/approve/', views.approve_salary, name='salary-approve'),

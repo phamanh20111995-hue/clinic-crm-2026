@@ -17,7 +17,7 @@ import KhoTab from './tabs/KhoTab'
 import HoSoThueTab from './tabs/HoSoThueTab'
 import Luong3PTab from './tabs/Luong3PTab'
 import ChamCongTab from './tabs/ChamCongTab'
-import CaLamViecTab from './tabs/CaLamViecTab'
+import CaLamViecTab from '../schedule/tabs/CaLamViecTab'
 
 const ACCENT = '#b45309'
 

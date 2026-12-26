@@ -7,8 +7,10 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Sum
 
+from apps.cauhinh.services import get_setting
 from apps.quyen.services import can
 from apps.quyen.views import needs
+from . import rules
 from .models import SalaryConfig, MonthlySalary, CommissionRate, COMMISSION_ROLE_CHOICES
 from .serializers import (
     SalaryConfigSerializer, MonthlySalarySerializer,
@@ -69,7 +71,7 @@ def _commission_for(user, year, month):
         ).select_related('contract')
         for cr in credits:
             c = cr.contract
-            if credit_role == 'TELE' and not _is_first_contract(c):
+            if credit_role == 'TELE' and get_setting('comm.tele_first_only') and not _is_first_contract(c):
                 continue
             tt = _thuc_thu_thang(c, year, month)
             if tt <= 0:
@@ -431,31 +433,6 @@ def monthly_salary(request):
 
 # ─── Tính lương tự động (3P + BH + TNCN → net) ────────────────────────────────
 
-# Bảo hiểm bắt buộc phần NV đóng: BHXH 8% + BHYT 1.5% + BHTN 1% = 10.5%
-BH_RATE_NV = 0.105
-GIAM_TRU_BAN_THAN = 11_000_000      # /tháng
-GIAM_TRU_NGUOI_PHU_THUOC = 4_400_000  # /tháng/người
-# Biểu thuế TNCN lũy tiến từng phần (7 bậc, theo tháng): (trần bậc, thuế suất)
-_TNCN_BRACKETS = [
-    (5_000_000, 0.05), (10_000_000, 0.10), (18_000_000, 0.15),
-    (32_000_000, 0.20), (52_000_000, 0.25), (80_000_000, 0.30), (float('inf'), 0.35),
-]
-
-
-def _tncn(assessable):
-    """Thuế TNCN lũy tiến từng phần. assessable = thu nhập tính thuế/tháng (đã trừ BH + giảm trừ)."""
-    if assessable <= 0:
-        return 0.0
-    tax, lower = 0.0, 0
-    for upper, rate in _TNCN_BRACKETS:
-        if assessable > lower:
-            tax += (min(assessable, upper) - lower) * rate
-            lower = upper
-        else:
-            break
-    return tax
-
-
 def _advance_for(user, year, month):
     """Tong tam ung luong DA CHI cua user trong thang (de xuat chi loai 'luong_ung', status da_chi).
     Ung cho ai = advance_for; neu khong set thi mac dinh = nguoi tao (requested_by)."""
@@ -468,38 +445,28 @@ def _advance_for(user, year, month):
     return sum(int(e.amount) for e in qs)
 
 
-def _approved_leave_in_month(user, year, month):
-    """Nghỉ phép ĐÃ DUYỆT rơi trong tháng. Trả về (set ngày nghỉ full-day, tổng công nghỉ).
-    Quy đổi: cả ngày=1, nửa ngày=0.5, theo giờ=giờ/8. Dùng để: loại ngày đã xin nghỉ khỏi
-    'vắng không phép' (nghỉ phép KHÔNG bị phạt) + biết có dữ liệu nghỉ hay chưa.
-    Policy phòng khám (chốt 2026-11): CỨ NGHỈ LÀ KHÔNG TÍNH CÔNG ngày đó (chưa có phép năm hưởng lương)."""
+def _leave_by_day(user, year, month, hours_per_day):
+    """{ngày: phần công nghỉ} của các đơn ĐÃ DUYỆT trong tháng. Cả ngày = 1, nửa ngày = 0.5, theo giờ = giờ / giờ một công.
+    Chốt 2026-11: nghỉ phần nào thì không tính công phần đó (chưa có phép năm hưởng lương), và không bị phạt vắng."""
     import calendar, datetime as dt
     from apps.attendance.models import LeaveRequest
     first = dt.date(year, month, 1)
     last = dt.date(year, month, calendar.monthrange(year, month)[1])
-    full_dates = set()
-    total = 0.0
-    for lv in LeaveRequest.objects.filter(user=user, status='approved',
-                                          start_date__lte=last, end_date__gte=first):
-        s = lv.start_date if lv.start_date > first else first
-        e = lv.end_date if lv.end_date < last else last
-        if e < s:
-            continue
+    days = {}
+    for lv in LeaveRequest.objects.filter(user=user, status='approved', start_date__lte=last, end_date__gte=first):
+        part = 1.0
         if lv.duration_type in ('half_morning', 'half_afternoon'):
-            total += 0.5
+            part = 0.5
         elif lv.duration_type == 'hourly':
+            part = 0.5
             if lv.start_time and lv.end_time:
-                hrs = (lv.end_time.hour + lv.end_time.minute / 60.0) - (lv.start_time.hour + lv.start_time.minute / 60.0)
-                total += max(0.0, min(hrs / 8.0, 1.0))
-            else:
-                total += 0.5
-        else:
-            d = s
-            while d <= e:
-                full_dates.add(d)
-                total += 1.0
-                d += dt.timedelta(days=1)
-    return full_dates, total
+                minutes = (lv.end_time.hour - lv.start_time.hour) * 60 + lv.end_time.minute - lv.start_time.minute
+                part = max(0.0, minutes / 60 / hours_per_day)
+        d = max(lv.start_date, first)
+        while d <= min(lv.end_date, last):
+            days[d] = min(days.get(d, 0) + part, 1.0)
+            d += dt.timedelta(days=1)
+    return days
 
 
 def _calculate_one(user, month, year, overwrite=False):
@@ -515,39 +482,32 @@ def _calculate_one(user, month, year, overwrite=False):
     except SalaryConfig.DoesNotExist:
         return None, False
 
-    # 1. Chấm công + nghỉ phép (policy: CỨ NGHỈ LÀ KHÔNG TÍNH CÔNG ngày đó; nghỉ đã duyệt KHÔNG phạt)
+    # 1. Chấm công + nghỉ phép
     from apps.attendance.models import AttendanceRecord, ShiftAssignment
     import calendar, datetime as dt
-    att_qs = AttendanceRecord.objects.filter(user=user, date__year=year, date__month=month)
-
-    # Ngày nghỉ phép ĐÃ DUYỆT trong tháng
-    leave_dates, leave_days = _approved_leave_in_month(user, year, month)
-
+    clinic_id = user.home_clinic_id
+    leave = _leave_by_day(user, year, month, get_setting('salary.hours_per_day', clinic_id))
+    records = list(AttendanceRecord.objects.filter(user=user, date__year=year, date__month=month))
     PRESENT = ('on_time', 'late', 'early')
-    present_days = att_qs.filter(status__in=PRESENT).count()   # ngày thật sự đi làm = hưởng công
-    # Vắng KHÔNG phép (trừ công + phạt). Loại ngày đã có đơn nghỉ duyệt → nghỉ phép KHÔNG bị phạt.
-    absent_days = att_qs.filter(status='absent').exclude(date__in=leave_dates).count()
-    late_minutes_total = sum(r.late_minutes for r in att_qs.filter(status__in=PRESENT))
+    # Vắng KHÔNG phép: đã có đơn nghỉ duyệt thì không tính
+    absent_days = sum(1 for r in records if r.status == 'absent' and r.date not in leave)
+    late_by_day = [r.late_minutes for r in records if r.status in PRESENT and r.late_minutes > 0]
+    late_minutes_total = sum(late_by_day)
 
-    working_days = ShiftAssignment.objects.filter(
-        user=user, date__year=year, date__month=month,
-    ).values('date').distinct().count()
-    if working_days == 0:
-        working_days = sum(
-            1 for d in range(1, calendar.monthrange(year, month)[1] + 1)
-            if dt.date(year, month, d).weekday() < 6
-        )
+    # Ngày công chuẩn: ngày có ca đã duyệt; chưa xếp ca thì mọi ngày trừ ngày nghỉ trong tuần
+    workdays = set(ShiftAssignment.objects.filter(
+        user=user, date__year=year, date__month=month, status='approved').values_list('date', flat=True))
+    if not workdays:
+        off = get_setting('salary.days_off', clinic_id)
+        month_days = (dt.date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1))
+        workdays = {d for d in month_days if d.weekday() not in off}
+    working_days = len(workdays)
 
-    # Công hưởng lương = ngày đi làm thật (nghỉ phép & vắng đều KHÔNG hưởng công).
-    actual_days = present_days
-    # An toàn: CHƯA có bất kỳ dữ liệu chấm công/nghỉ nào ⇒ coi như đi đủ (chưa bật chấm công) ⇒ trả full P1/P2.
-    has_att_data = att_qs.exists() or leave_days > 0
-    if not has_att_data:
-        ratio = 1.0
-    elif working_days:
-        ratio = min(present_days / working_days, 1.0)
-    else:
-        ratio = 0.0
+    # Công thực tế: đi làm = 1, trừ phần đã nghỉ trong ngày. Chưa chấm công ngày nào trong tháng thì coi như
+    # đi đủ, chỉ trừ ngày nghỉ (nếu không, một đơn nghỉ sẽ làm mất cả tháng lương).
+    came = {r.date for r in records if r.status in PRESENT} if records else workdays
+    actual_days = round(sum(1 - leave.get(d, 0) for d in came), 2)
+    ratio = min(actual_days / working_days, 1.0)
 
     # 2. P1 — Lương vị trí (chia theo công)
     base = Decimal(str(round(float(cfg.base_salary) * ratio)))
@@ -560,23 +520,19 @@ def _calculate_one(user, month, year, overwrite=False):
     tua_income = _tua_for(user, year, month)
     bonus = existing.bonus if existing else Decimal('0')  # giu thuong tay da nhap
 
-    # 5. Khấu trừ kỷ luật (đi muộn / vắng)
-    deductions = (
-        Decimal(str(int(cfg.late_deduct_per_minute) * late_minutes_total))
-        + Decimal(str(int(cfg.absent_deduct_per_day) * absent_days))
-    )
+    # 5. Trừ đi muộn / vắng
+    late_deduct = rules.late_fine(late_by_day, cfg.late_deduct_per_minute, clinic_id)
+    absent_deduct = int(cfg.absent_deduct_per_day) * absent_days
+    deductions = Decimal(late_deduct + absent_deduct)
 
-    # 6. Bảo hiểm bắt buộc NV đóng (10.5% trên lương đóng BH; mặc định = P1, KHÔNG chia công)
-    bh_base = int(cfg.bh_salary) if int(cfg.bh_salary or 0) > 0 else int(cfg.base_salary or 0)
-    bh_deduct = Decimal(str(round(bh_base * BH_RATE_NV)))
+    # 6. Bảo hiểm NV đóng trên lương đóng BH (mặc định = P1, KHÔNG chia công)
+    ins = rules.insurance(cfg.bh_salary or cfg.base_salary or 0, year, month)
+    bh_deduct = Decimal(ins['total'])
 
-    # 7. Thuế TNCN lũy tiến (giảm trừ bản thân + người phụ thuộc)
+    # 7. Thuế TNCN
     gross = base + competency + allowance + commission + tua_income + bonus
-    assessable = (
-        float(gross) - float(bh_deduct)
-        - GIAM_TRU_BAN_THAN - GIAM_TRU_NGUOI_PHU_THUOC * int(getattr(cfg, 'dependents', 0) or 0)
-    )
-    tncn_deduct = Decimal(str(round(_tncn(assessable))))
+    tax = rules.income_tax(gross - bh_deduct, cfg.dependents, year, month)
+    tncn_deduct = Decimal(tax['total'])
 
     # 8. Thực nhận (net) = gross − khấu trừ kỷ luật − BH − TNCN
     total = max(gross - deductions - bh_deduct - tncn_deduct, Decimal('0'))
@@ -587,16 +543,30 @@ def _calculate_one(user, month, year, overwrite=False):
     salary, created = MonthlySalary.objects.update_or_create(
         user=user, month=month, year=year,
         defaults={
-            'working_days': working_days, 'actual_days': actual_days,
+            'working_days': working_days, 'actual_days': Decimal(str(actual_days)),
             'late_minutes_total': late_minutes_total, 'absent_days': absent_days,
             'base': base, 'competency': competency, 'allowance': allowance,
             'commission': commission, 'tua_income': tua_income, 'bonus': bonus,
             'advance_deduct': advance_deduct,
             'deductions': deductions, 'bh_deduct': bh_deduct, 'tncn_deduct': tncn_deduct,
             'total': total, 'status': 'draft',
+            'calc': {'insurance': ins, 'tax': tax, 'late': late_deduct, 'absent': absent_deduct, 'gross': int(gross)},
         },
     )
     return salary, created
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, needs('settings.update')])
+def salary_rules(request):
+    """GET /api/salary/rules/?salary=&dependents= — mức thuế, bảo hiểm theo từng mốc hiệu lực, kèm thử tính."""
+    def num(name, top):
+        raw = request.query_params.get(name) or '0'
+        return min(int(raw), top) if raw.isdigit() else 0
+    today = timezone.localdate().strftime('%Y-%m')
+    rows = rules.timeline(num('salary', 10 ** 10), num('dependents', 50))
+    current = max((r['from'] for r in rows if r['from'] <= today), default=rows[0]['from'])
+    return Response({'current': current, 'periods': rows})
 
 
 @api_view(['POST'])
@@ -681,7 +651,7 @@ def approve_salary(request, pk):
         send_notification(
             salary.user, 'general',
             f'Lương {salary.month}/{salary.year} {label}',
-            body=f'Tổng: {salary.total:,.0f} VNĐ',
+            body='Mở Hồ sơ của tôi, tab Thu nhập & Bảng lương để xem.',   # không gửi số tiền qua thông báo
             data={'salary_id': salary.id},
         )
     except Exception:

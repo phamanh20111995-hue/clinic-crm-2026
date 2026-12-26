@@ -5,6 +5,8 @@ import logging
 
 from django.db import transaction
 
+from apps.cauhinh.services import get_setting
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,14 +22,13 @@ def _after_commit(fn):
 
 # (role TuaAllocation, field tren Appointment)
 # BS tu van / BS dieu tri / KTV: co tien tua theo dich vu.
-# SALE: van theo doi (tiep tua) de biet sale nao, nhung KHONG tinh tien (ho an doanh so) -> amount=0.
+# SALE: van theo doi (tiep tua); co tinh tien hay khong theo Cai dat 'comm.sale_tua' (mac dinh khong, ho an doanh so).
 ROLE_FIELDS = [
     ('BS_TU_VAN', 'doctor'),
     ('BS_DIEU_TRI', 'bs_dieu_tri'),
     ('KTV', 'ktv'),
     ('SALE', 'sale'),
 ]
-NO_MONEY_ROLES = {'SALE'}
 # Tua DIEU TRI (BS dieu tri + KTV) chi chia khi luot DA sang chang dieu tri (khach chot -> chuyen dieu tri).
 # Chang tu van chi chia Sale + BS tu van. Khach chua chot -> KHONG co tua dieu tri.
 DIEU_TRI_ROLES = {'BS_DIEU_TRI', 'KTV'}
@@ -116,8 +117,8 @@ def sync_tua_allocations(appt, actor=None):
                 _notify(a.user, 'Tua đã hủy',
                         f'Phần tua {role_label} buổi "{khach}" đã được điều chỉnh/hủy.',
                         {'appointment': appt.id})
-            # Dong cho nguoi hien tai — Sale khong tinh tien (amount=0)
-            amt = 0 if role in NO_MONEY_ROLES else default_amount
+            # Dong cho nguoi hien tai
+            amt = 0 if role == 'SALE' and not get_setting('comm.sale_tua', appt.clinic_id) else default_amount
             alloc = qs.filter(user_id=uid).first()
             if alloc is None:
                 alloc = TuaAllocation.objects.create(

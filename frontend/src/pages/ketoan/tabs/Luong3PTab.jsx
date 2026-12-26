@@ -169,7 +169,7 @@ function BangLuong() {
 
   const exportXlsx = () => {
     if (!toExport.length) return toast.error('Không có dòng nào để xuất (kiểm tra bộ lọc)')
-    const head = ['Nhân sự', 'Bộ phận', 'Vai trò', 'Ngày đi làm', 'Công chuẩn', 'Phút muộn', 'P1 vị trí', 'P2 NL+PC', 'P3 hiệu suất', 'Khấu trừ', 'BH 10.5%', 'TNCN', 'Thực nhận', 'Tạm ứng', 'Thực lãnh', 'Trạng thái']
+    const head = ['Nhân sự', 'Bộ phận', 'Vai trò', 'Ngày đi làm', 'Công chuẩn', 'Phút muộn', 'P1 vị trí', 'P2 NL+PC', 'P3 hiệu suất', 'Khấu trừ', 'Bảo hiểm', 'TNCN', 'Thực nhận', 'Tạm ứng', 'Thực lãnh', 'Trạng thái']
     const rows = toExport.map(r => [r.user_name, DEPT_OF[r.user_role] || 'Khác', r.user_role, r.actual_days, r.working_days, r.late_minutes_total, r.base, p2(r), p3(r), r.deductions, r.bh_deduct, r.tncn_deduct, r.total, r.advance_deduct, (r.thuc_lanh ?? r.total), r.status_display || r.status])
     const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
     const numCols = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
@@ -225,7 +225,7 @@ function BangLuong() {
           <th style={{ ...th, width: 32, textAlign: 'center' }}><input type="checkbox" checked={allFilteredPicked} onChange={toggleAll} style={{ cursor: 'pointer' }} title="Chọn tất cả (theo bộ lọc)" /></th>
           <th style={th}>Nhân sự</th><th style={th}>Vai trò</th><th style={thR}>Công</th>
           <th style={thR}>P1 · Vị trí</th><th style={thR}>P2 · Năng lực+PC</th><th style={thR}>P3 · Hiệu suất</th>
-          <th style={thR}>Khấu trừ</th><th style={thR}>BH (10.5%)</th><th style={thR}>TNCN</th><th style={thR}>Thực nhận</th><th style={thR}>Tạm ứng</th><th style={thR}>Thực lãnh</th><th style={th}>Trạng thái</th><th style={thAction}></th>
+          <th style={thR}>Khấu trừ</th><th style={thR}>Bảo hiểm</th><th style={thR}>TNCN</th><th style={thR}>Thực nhận</th><th style={thR}>Tạm ứng</th><th style={thR}>Thực lãnh</th><th style={th}>Trạng thái</th><th style={thAction}></th>
         </tr></thead>
         <tbody>
           {paged.length === 0 ? (
@@ -240,8 +240,8 @@ function BangLuong() {
               <td style={tdR} title={`Năng lực ${fmt(r.competency)} + Phụ cấp ${fmt(r.allowance)}`}>{fmt(p2(r))}</td>
               <td style={tdR} title={`Hoa hồng ${fmt(r.commission)} + Tua ${fmt(r.tua_income)} + Thưởng ${fmt(r.bonus)}`}><b style={{ color: '#6d28d9' }}>{fmt(p3(r))}</b></td>
               <td style={{ ...tdR, color: r.deductions > 0 ? '#dc2626' : '#94a3b8' }}>{r.deductions > 0 ? '−' + fmt(r.deductions) : '0'}</td>
-              <td style={{ ...tdR, color: r.bh_deduct > 0 ? '#dc2626' : '#94a3b8' }} title="BHXH 8% + BHYT 1.5% + BHTN 1%">{r.bh_deduct > 0 ? '−' + fmt(r.bh_deduct) : '0'}</td>
-              <td style={{ ...tdR, color: r.tncn_deduct > 0 ? '#dc2626' : '#94a3b8' }} title="Thuế TNCN lũy tiến">{r.tncn_deduct > 0 ? '−' + fmt(r.tncn_deduct) : '0'}</td>
+              <td style={{ ...tdR, color: r.bh_deduct > 0 ? '#dc2626' : '#94a3b8' }} title={r.calc?.insurance ? `BHXH ${fmt(r.calc.insurance.bhxh)} + BHYT ${fmt(r.calc.insurance.bhyt)} + BHTN ${fmt(r.calc.insurance.bhtn)}` : undefined}>{r.bh_deduct > 0 ? '−' + fmt(r.bh_deduct) : '0'}</td>
+              <td style={{ ...tdR, color: r.tncn_deduct > 0 ? '#dc2626' : '#94a3b8' }} title={r.calc?.tax ? `Thu nhập tính thuế ${fmt(r.calc.tax.taxable)}, mức từ kỳ ${r.calc.tax.from.slice(5)}/${r.calc.tax.from.slice(0, 4)}` : 'Thuế TNCN'}>{r.tncn_deduct > 0 ? '−' + fmt(r.tncn_deduct) : '0'}</td>
               <td style={{ ...tdR, fontWeight: 600, color: '#334155' }} title="Thực nhận (lương sau BH, TNCN)">{fmt(r.total)}</td>
               <td style={{ ...tdR, color: r.advance_deduct > 0 ? '#dc2626' : '#94a3b8' }} title="Tạm ứng đã chi trong tháng">{r.advance_deduct > 0 ? '−' + fmt(r.advance_deduct) : '0'}</td>
               <td style={{ ...tdR, fontWeight: 700, color: '#0f2044' }} title="Thực lãnh = Thực nhận − Tạm ứng">{fmt(r.thuc_lanh ?? r.total)}đ</td>

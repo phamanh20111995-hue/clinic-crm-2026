@@ -5,11 +5,29 @@ from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
 
 
 class WorkShiftSerializer(serializers.ModelSerializer):
-    name_display = serializers.CharField(source='get_name_display', read_only=True)
+    name_display = serializers.CharField(source='title', read_only=True)
+    label = serializers.CharField(max_length=50, write_only=True, error_messages={'blank': 'Nhập tên ca.'})
 
     class Meta:
         model = WorkShift
-        fields = ('id', 'name', 'name_display', 'start_time', 'end_time', 'allowed_late_minutes')
+        fields = ('id', 'name', 'name_display', 'label', 'start_time', 'end_time', 'allowed_late_minutes', 'is_active')
+        read_only_fields = ('name',)
+
+    def validate(self, attrs):
+        get = lambda f: attrs.get(f, getattr(self.instance, f, None))
+        if get('end_time') <= get('start_time'):
+            raise serializers.ValidationError({'detail': 'Giờ kết thúc phải sau giờ bắt đầu.'})
+        if not 0 <= (get('allowed_late_minutes') if get('allowed_late_minutes') is not None else 5) <= 240:
+            raise serializers.ValidationError({'detail': 'Số phút cho phép muộn từ 0 đến 240.'})
+        if 'label' in attrs and any(s.title.lower() == attrs['label'].strip().lower() for s in WorkShift.objects.all() if s != self.instance):
+            raise serializers.ValidationError({'detail': 'Đã có ca tên này.'})
+        return attrs
+
+    def create(self, validated_data):
+        n = 1
+        while WorkShift.objects.filter(name=f'ca{n}').exists():
+            n += 1
+        return super().create({**validated_data, 'name': f'ca{n}'})
 
 
 class ShiftAssignmentSerializer(serializers.ModelSerializer):
@@ -61,6 +79,8 @@ class ShiftAssignmentCreateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         user = self.context['request'].user
+        if not attrs['shift'].is_active:
+            raise serializers.ValidationError({'detail': 'Ca này đã ngưng dùng.'})
         if ShiftAssignment.objects.filter(
             user=user, shift=attrs['shift'], date=attrs['date']
         ).exists():

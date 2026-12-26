@@ -3,13 +3,10 @@ from django.conf import settings
 
 
 class WorkShift(models.Model):
-    SHIFT_CHOICES = [
-        ('sang', 'Sáng 08-12'),
-        ('chieu', 'Chiều 12-17'),
-        ('toi', 'Tối 17-20'),
-        ('full', 'Full 08-17'),
-    ]
-    name = models.CharField(max_length=10, choices=SHIFT_CHOICES, unique=True)
+    BUILT_IN = {'sang': 'Sáng', 'chieu': 'Chiều', 'toi': 'Tối', 'full': 'Cả ngày'}
+    name = models.CharField(max_length=10, unique=True, help_text='Ma ca, khong doi sau khi tao')
+    label = models.CharField(max_length=50, blank=True, help_text='Ten hien thi')
+    is_active = models.BooleanField(default=True)
     start_time = models.TimeField()
     end_time = models.TimeField()
     allowed_late_minutes = models.IntegerField(default=5)
@@ -18,8 +15,12 @@ class WorkShift(models.Model):
         verbose_name = 'Ca làm việc'
         ordering = ['start_time']
 
+    @property
+    def title(self):
+        return self.label or self.BUILT_IN.get(self.name, self.name)
+
     def __str__(self):
-        return self.get_name_display()
+        return f'{self.title} {self.start_time:%H:%M}-{self.end_time:%H:%M}'
 
 
 class ShiftAssignment(models.Model):

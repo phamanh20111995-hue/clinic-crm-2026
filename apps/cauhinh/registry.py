@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from rest_framework.exceptions import ValidationError
 
+from apps.salary.rules import check_insurance, check_late_tiers, check_tax
+
 DATE_PARTS = {'': '', 'YY': '%y', 'YYYY': '%Y', 'YYMM': '%y%m', 'YYYYMM': '%Y%m', 'YYMMDD': '%y%m%d', 'YYYYMMDD': '%Y%m%d'}
 RESETS = {'none': '', 'year': '%Y', 'month': '%Y%m', 'day': '%Y%m%d'}
 _NEEDS = {'none': 0, 'year': 1, 'month': 2, 'day': 3}
@@ -23,6 +25,12 @@ def _int(lo, hi):
             raise ValueError(f'Phải là số từ {lo} đến {hi}.')
         return v
     return check
+
+
+def _weekdays(v):
+    if not isinstance(v, list) or any(d not in range(7) or isinstance(d, bool) for d in v) or len(set(v)) > 6:
+        raise ValueError('Chọn từ 0 đến 6 ngày nghỉ.')
+    return sorted(set(v))
 
 
 def _choice(*allowed):
@@ -80,6 +88,15 @@ SETTINGS = {
     'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    # Lương (cách tính: apps/salary/rules.py)
+    'salary.tax': Def([], check_tax, 'Thuế TNCN', per_clinic=False),
+    'salary.insurance': Def([], check_insurance, 'Bảo hiểm bắt buộc', per_clinic=False),
+    'salary.late_mode': Def('personal', _choice('off', 'personal', 'all'), 'Trừ lương khi đi muộn'),
+    'salary.late_tiers': Def([[5, 5000], [None, 50000]], check_late_tiers, 'Mức trừ đi muộn chung'),
+    'salary.hours_per_day': Def(8, _int(1, 24), 'Một ngày công bằng bao nhiêu giờ'),
+    'salary.days_off': Def([6], _weekdays, 'Ngày nghỉ trong tuần khi chưa xếp ca'),
+    'comm.tele_first_only': Def(True, _bool, 'Tele chỉ hưởng hoa hồng hợp đồng đầu tiên của khách', per_clinic=False),
+    'comm.sale_tua': Def(False, _bool, 'Sale cũng được hưởng tiền tua'),
     # Quy tắc đánh mã
     'code.contract': Def(_c('HĐ', 'YYYY', 'year', 4), _code, 'Mã hợp đồng'),
     'code.deposit': Def(_c('DC', '', 'none', 4), _code, 'Mã phiếu cọc'),

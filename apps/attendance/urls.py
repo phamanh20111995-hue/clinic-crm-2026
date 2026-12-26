@@ -8,6 +8,7 @@ urlpatterns = [
     path('sync/', views.sync_zkteco, name='attendance-sync'),
     path('manual/', views.manual_attendance, name='attendance-manual'),
     # Ca làm việc
+    path('shifts/<int:pk>/', views.ShiftDetailView.as_view(), name='shift-detail'),
     path('shifts/', views.ShiftListCreateView.as_view(), name='shift-list-create'),
     path('shift-assignments/', views.ShiftAssignmentListCreateView.as_view(), name='shift-assignment-list-create'),
     path('shift-assignments/department-week/', views.department_week_shifts, name='department-week-shifts'),

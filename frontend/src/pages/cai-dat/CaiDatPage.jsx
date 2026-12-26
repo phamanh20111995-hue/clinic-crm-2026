@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { IconChevronRight, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
+import { IconChevronRight, IconInfoCircle, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
 import { useCan } from '../../store/configStore'
 import { GROUPS, ALL_PAGES, canOpen } from './trang'
@@ -13,6 +13,10 @@ import LyDoPage from './LyDoPage'
 import DanhMaPage from './DanhMaPage'
 import ChamSocPage from './ChamSocPage'
 import LuongDuyetPage from './LuongDuyetPage'
+import ThuePage from './ThuePage'
+import CaLamPanel from './CaLamPanel'
+import BacPhut from './BacPhut'
+import { DI_MUON, HOA_HONG, LICH_HEN, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import './caidat.css'
 
@@ -23,7 +27,17 @@ const VIEWS = {
   'luong-duyet': (p) => <LuongDuyetPage {...p} />,
   'phan-quyen': (p) => <PhanQuyenPage {...p} />,
   'danh-ma': () => <DanhMaPage />,
-  'quy-dinh-lich': (p) => <QuyDinhPage {...p} />,
+  'quy-dinh-lich': (p) => <QuyDinhPage key="lich" title="Quy định lịch hẹn" blocks={LICH_HEN} {...p} />,
+  'ca-cong': (p) => <QuyDinhPage key="cong" title="Ca làm, tính công" blocks={TINH_CONG} {...p}>{() => <CaLamPanel />}</QuyDinhPage>,
+  'di-muon': (p) => <QuyDinhPage key="muon" title="Đi muộn" blocks={DI_MUON} extraKeys={['salary.late_tiers']} {...p}>
+    {f => <>
+      {f.value('salary.late_mode') === 'all' && <BacPhut rows={f.value('salary.late_tiers')} onChange={v => f.set('salary.late_tiers', v)}
+        onReset={f.info['salary.late_tiers'].overridden && !f.dirty && !f.busy ? () => f.reset('salary.late_tiers') : undefined} />}
+      {f.value('salary.late_mode') !== 'off' && <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Điều 127 Bộ luật Lao động cấm phạt tiền, cắt lương thay cho kỷ luật lao động. Cách an toàn hơn là không trừ, đưa đi muộn vào điểm xét thưởng.</div>}
+    </>}
+  </QuyDinhPage>,
+  'thue-bao-hiem': () => <ThuePage />,
+  'hoa-hong': (p) => <QuyDinhPage key="hh" title="Hoa hồng, tua" blocks={HOA_HONG} {...p} />,
   'cho-doi': () => <DanhMucPage kind="wait_rule" />,
   'ly-do': (p) => <LyDoPage {...p} />,
   nguon: () => <DanhMucPage kind="source" />,

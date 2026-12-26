@@ -207,7 +207,7 @@ export default function CaLamViecTab() {
           </tbody>
         </table>
       </KetoanListShell>
-      {regOpen && <RegisterModal shifts={shifts} clinics={clinics} onClose={() => setRegOpen(false)} onDone={() => { setRegOpen(false); load() }} />}
+      {regOpen && <RegisterModal shifts={shifts.filter(s => s.is_active !== false)} clinics={clinics} onClose={() => setRegOpen(false)} onDone={() => { setRegOpen(false); load() }} />}
     </>
   )
 }

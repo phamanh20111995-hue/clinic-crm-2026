@@ -4,6 +4,8 @@ import { getSettings, saveSettings } from '../../api/cauhinh'
 import useConfigStore from '../../store/configStore'
 import { showErr } from './ui'
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
 /** Nháp + lưu cho một nhóm cài đặt. clinic null = dùng chung toàn hệ. */
 export default function useSettingsForm(keys, clinic, onDirty) {
   const [info, setInfo] = useState(null)
@@ -17,7 +19,7 @@ export default function useSettingsForm(keys, clinic, onDirty) {
   }, [clinic])
   useEffect(load, [load])
 
-  const dirty = keys.some(k => k in draft && draft[k] !== info?.[k]?.value)
+  const dirty = keys.some(k => k in draft && !same(draft[k], info?.[k]?.value))
   useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false) }, [dirty, onDirty])
 
   const send = async (values, msg) => {
@@ -36,7 +38,7 @@ export default function useSettingsForm(keys, clinic, onDirty) {
     value: (k) => (k in draft ? draft[k] : info?.[k]?.value),
     set: (k, v) => setDraft(d => ({ ...d, [k]: v })),
     discard: () => setDraft({}),
-    save: () => send(Object.fromEntries(keys.filter(k => k in draft && draft[k] !== info[k].value).map(k => [k, draft[k]])), 'Đã lưu cài đặt'),
+    save: () => send(Object.fromEntries(keys.filter(k => k in draft && !same(draft[k], info[k].value)).map(k => [k, draft[k]])), 'Đã lưu cài đặt'),
     reset: (k) => send({ [k]: null }, 'Đã dùng lại cài đặt chung'),
   }
 }

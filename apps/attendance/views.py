@@ -7,7 +7,9 @@ from django.db import transaction
 from django.contrib.auth import get_user_model
 
 from apps.duyet.services import can_approve, current_step, notify, sign, signed_by, start
+from apps.audit.services import diff, log, snapshot
 from apps.quyen.services import can
+from apps.quyen.views import needs
 from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
 from .pagination import ShiftAssignmentPagination
 from .serializers import (
@@ -17,6 +19,7 @@ from .serializers import (
 )
 
 User = get_user_model()
+SHIFT_FIELDS = ('title', 'start_time', 'end_time', 'allowed_late_minutes', 'is_active')
 
 def _notify_next(obj, notif_type, title, body, data):
     """Bao nguoi duyet buoc dang cho."""
@@ -72,6 +75,21 @@ class ShiftListCreateView(generics.ListCreateAPIView):
         if not _is_hr(request.user):
             return Response({'detail': 'Không có quyền tạo ca.'}, status=403)
         return super().create(request, *args, **kwargs)
+
+
+class ShiftDetailView(generics.UpdateAPIView):
+    """PATCH /api/attendance/shifts/{id}/ — sửa giờ, tên, ngưng dùng. Không xoá: ca đã xếp còn trỏ tới."""
+    permission_classes = [IsAuthenticated, needs('attendance.manage')]
+    queryset = WorkShift.objects.all()
+    serializer_class = WorkShiftSerializer
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        before = snapshot(serializer.instance, SHIFT_FIELDS)
+        shift = serializer.save()
+        changes = diff(before, snapshot(shift, SHIFT_FIELDS))
+        if changes:
+            log(self.request.user, 'shift.update', shift, summary=shift.title, changes=changes)
 
 
 class ShiftAssignmentListCreateView(generics.ListCreateAPIView):

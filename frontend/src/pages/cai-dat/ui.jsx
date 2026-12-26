@@ -4,7 +4,8 @@ import { IconX } from '@tabler/icons-react'
 
 export const errText = (e, fallback = 'Không lưu được') => {
   const d = e?.response?.data
-  if (typeof d?.detail === 'string') return d.detail
+  const text = Array.isArray(d?.detail) ? d.detail[0] : d?.detail
+  if (typeof text === 'string') return text
   return e?.response ? fallback : 'Mất kết nối máy chủ, thử lại sau.'
 }
 export const showErr = (e, fallback) => toast.error(errText(e, fallback))

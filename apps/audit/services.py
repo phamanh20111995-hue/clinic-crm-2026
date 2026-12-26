@@ -6,7 +6,7 @@
 
 Gọi trong cùng transaction với việc sửa: sửa hỏng thì nhật ký cũng không còn, và ngược lại.
 """
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from .models import ActivityLog
@@ -15,6 +15,8 @@ from .models import ActivityLog
 def _plain(value):
     if isinstance(value, Decimal):
         return int(value) if value == value.to_integral_value() else str(value)
+    if isinstance(value, time):
+        return value.strftime('%H:%M')
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return value
