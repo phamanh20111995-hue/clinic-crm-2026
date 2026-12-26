@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.permissions import IsAuthenticated
@@ -7,14 +8,13 @@ from rest_framework.parsers import MultiPartParser, FormParser
 
 import calendar
 from apps.cauhinh.codes import next_code
+from apps.quyen.services import can
 from .models import (
     ExpenseRequest, ExpenseApproval, ExpensePayout, Payment,
     CashReconciliation, CashDeposit, Deposit,
     build_expense_chain, EXPENSE_OWNER_THRESHOLD,
 )
 
-MANAGEMENT_ROLES = frozenset({'QUAN_LY', 'CHU_DN'})
-PAY_ROLES = {'KE_TOAN'} | MANAGEMENT_ROLES  # ai duoc ghi "da chi"
 
 
 def _num(v):
@@ -234,6 +234,8 @@ def expense_list_create(request):
         qs = qs.filter(clinic_id=clinic_id)
     if scope == 'mine':
         qs = qs.filter(requested_by=request.user)
+    if not can(request.user, 'expense.read_all'):      # cua minh, hoac minh la nguoi ky
+        qs = qs.filter(Q(requested_by=request.user) | Q(approvals__role=request.user.role)).distinct()
     rows = [_expense_row(e, request.user) for e in qs[:500]]
     if scope == 'to_approve':
         rows = [r for r in rows if r['can_i_approve']]
@@ -307,7 +309,7 @@ def expense_reject(request, pk):
 @permission_classes([IsAuthenticated])
 def expense_pay(request, pk):
     """Ghi 'da chi' sau khi duyet xong (feed so quy chi). Body {paid_method, paid_at, note}."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
     e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
     if not e:
@@ -345,7 +347,7 @@ def expense_edit(request, pk):
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.status not in ('cho_duyet', 'tu_choi'):
         return Response({'detail': 'Chi sua duoc khi cho duyet hoac bi tu choi.'}, status=400)
-    is_owner = (e.requested_by_id == request.user.id) or getattr(request.user, 'role', None) in MANAGEMENT_ROLES
+    is_owner = (e.requested_by_id == request.user.id) or can(request.user, 'expense.manage')
     if not is_owner:
         return Response({'detail': 'Chi nguoi tao (hoac quan ly) duoc sua.'}, status=403)
     d = request.data or {}
@@ -401,7 +403,7 @@ def expense_delete(request, pk):
     e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay.'}, status=404)
-    is_owner = (e.requested_by_id == request.user.id) or getattr(request.user, 'role', None) in MANAGEMENT_ROLES
+    is_owner = (e.requested_by_id == request.user.id) or can(request.user, 'expense.manage')
     if not is_owner:
         return Response({'detail': 'Khong co quyen xoa.'}, status=403)
     if e.status == 'da_chi':
@@ -415,7 +417,7 @@ def expense_delete(request, pk):
 @permission_classes([IsAuthenticated])
 def expense_payout_pay(request, pk):
     """Ghi chi 1 KY tra gop. Body {method, paid_at, note}. Het ky -> de xuat chuyen 'da_chi'."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
     po = ExpensePayout.objects.select_related('request').filter(pk=pk).first()
     if not po:
@@ -468,7 +470,7 @@ def cash_book(request):
     """So quy tien mat: so du dau ky + thu TM - chi TM - nop quy = ton cuoi ky.
     So du dau ky lay tu lan DOI SOAT KET gan nhat truoc 'from' (tien_dem) + phat sinh toi dau ky.
     Query: from, to (YYYY-MM-DD), clinic_id."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     frm = request.query_params.get('from')
     to = request.query_params.get('to')
@@ -542,7 +544,7 @@ def cash_book(request):
 @permission_classes([IsAuthenticated])
 def cash_deposit(request):
     """Phieu nop quy ngan hang. GET: danh sach gan day. POST {date, amount, bank_note, note, clinic_id}."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     if request.method == 'GET':
         qs = CashDeposit.objects.select_related('clinic', 'deposited_by').all()[:100]

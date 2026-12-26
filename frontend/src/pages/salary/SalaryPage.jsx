@@ -4,15 +4,13 @@ import Spinner from '../../components/ui/Spinner'
 import Badge from '../../components/ui/Badge'
 import api from '../../api/client'
 import { fmtMoney, fmtDateTime } from '../../utils/format'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import toast from 'react-hot-toast'
 
 const ST_COLOR = { draft: 'gray', approved: 'green', paid: 'blue' }
 const ST_LABEL = { draft: 'Nháp', approved: 'Đã duyệt', paid: 'Đã thanh toán' }
 
 export default function SalaryPage() {
-  const { user } = useAuthStore()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
@@ -20,7 +18,7 @@ export default function SalaryPage() {
   const [loading, setLoading] = useState(true)
   const [calcLoading, setCalcLoading] = useState(false)
 
-  const isHR = ['KE_TOAN','QUAN_LY','CHU_DN'].includes(getUserRole(user))
+  const isHR = useCan()('salary.manage')
 
   const load = () => {
     setLoading(true)

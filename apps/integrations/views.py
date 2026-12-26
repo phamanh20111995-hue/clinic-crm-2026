@@ -11,6 +11,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from django.utils import timezone
 
+from apps.quyen.services import can
 from .models import ZaloConfig, ZaloUserBinding, ZaloMessageLog
 from .zalo_client import ZaloOAClient, ZaloAPIError, send_appointment_reminder, send_tua_confirm_link
 
@@ -168,7 +169,7 @@ def confirm_tua_via_zalo(request):
 @permission_classes([IsAuthenticated])
 def zalo_message_logs(request):
     """GET /api/integrations/zalo/logs/ — lịch sử tin nhắn Zalo."""
-    if request.user.role not in ('QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_CSKH', 'CSKH'):
+    if not can(request.user, 'zalo.logs'):
         return Response({'detail': 'Không có quyền.'}, status=403)
     qs = ZaloMessageLog.objects.all()[:100]
     from .serializers import ZaloMessageLogSerializer

@@ -15,4 +15,8 @@ export const getCareRules = () => api.get(`${B}/care-rules/`)
 export const saveCareRule = (data) => api.put(`${B}/care-rules/`, data)
 export const deleteCareRule = (service) => api.delete(`${B}/care-rules/`, { params: { service } })
 
+export const getRolePerms = () => api.get('/api/quyen/roles/')
+export const saveRolePerms = (role, perms) => api.put(`/api/quyen/roles/${role}/`, { perms })
+export const resetRolePerms = (role) => api.delete(`/api/quyen/roles/${role}/`)
+
 export const getAuditLog = (params) => api.get('/api/audit/', { params })

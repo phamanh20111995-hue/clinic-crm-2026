@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { IconX } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
+import { useCan } from '../../../store/configStore'
 import { createCustomerNote } from '../../../api/customerDetail'
 
 const ACCENT = '#6d28d9'
@@ -15,6 +16,8 @@ const CHANNELS = [
 
 // Ghi nhanh 1 tương tác cho khách (menu "..."). Lưu vào CustomerNote theo kênh.
 export default function GhiNhanhModal({ customer, onClose, onDone }) {
+  const can = useCan()
+  const channels = CHANNELS.filter(c => c.key !== 'khai_thac' || can('notes.consult'))
   const [channel, setChannel] = useState('cham_soc')
   const [content, setContent] = useState('')
   const [saving, setSaving]   = useState(false)
@@ -45,7 +48,7 @@ export default function GhiNhanhModal({ customer, onClose, onDone }) {
         <div style={{ padding: '14px 18px' }}>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Kênh</label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {CHANNELS.map(ch => (
+            {channels.map(ch => (
               <button key={ch.key} onClick={() => setChannel(ch.key)}
                 style={{ padding: '6px 12px', borderRadius: 7, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600,
                   border: channel === ch.key ? `1px solid ${ACCENT}` : '1px solid #dde3ef',

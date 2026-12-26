@@ -1,12 +1,13 @@
 import { NavLink } from 'react-router-dom'
 import useAuthStore from '../../store/authStore'
+import { useCan } from '../../store/configStore'
 import { getNavItems, getRoleAccent, getUserRole } from '../../utils/rolesV2'
 
 export default function BottomNav() {
   const { user } = useAuthStore()
   const role = getUserRole(user)
   const accent = getRoleAccent(role)
-  const items = getNavItems(role).slice(0, 5)
+  const items = getNavItems(useCan()).slice(0, 5)
 
   return (
     <nav

@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react'
 import { IconCoin, IconPlus, IconRefresh, IconX, IconArrowRight, IconWallet, IconReceipt, IconArrowBackUp, IconBan } from '@tabler/icons-react'
 import { getDeposits, getDepositContracts, applyDeposit, settleDeposit, deleteDeposit } from '../../../api/deposits'
-import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
+import { useCan } from '../../../store/configStore'
 import KetoanListShell from '../components/KetoanListShell'
 import ChotHDModal from '../../sale/modals/ChotHDModal'
 import toast from 'react-hot-toast'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
-const PAY_ROLES = ['KE_TOAN', 'QUAN_LY', 'CHU_DN']
 const SM = {
   giu: { label: 'Đang giữ', bg: '#cffafe', color: '#0e7490' },
   da_dung: { label: 'Đã trừ HĐ', bg: '#dcfce7', color: '#15803d' },
@@ -23,9 +21,8 @@ const VM = {
 const COLS = ['Mã', 'Ngày', 'Khách', 'Số tiền', 'HTTT', 'Lý do / Kết quả', 'Xác nhận', 'Trạng thái', '']
 
 export default function DatCocTab() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
-  const canManage = PAY_ROLES.includes(role)
+  const can = useCan()
+  const canManage = can('deposits.confirm')
 
   const [rows, setRows] = useState([])
   const [filter, setFilter] = useState('all')

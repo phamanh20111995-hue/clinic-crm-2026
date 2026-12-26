@@ -12,34 +12,20 @@ from .serializers import (
     ContractCreateSerializer, ContractUpdateSerializer,
 )
 from .payment_api import build_installment
-from apps.accounts.models import MANAGEMENT_ROLES
 from apps.audit.services import log
-from apps.accounts.permissions import IsKeToan
+from apps.quyen.services import can, contract_q, customer_q, scope
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic
 from apps.inventory.models import Product, StockMovement
 
 
 def _contract_queryset(user):
-    """
-    RBAC:
-    - QUAN_LY / CHU_DN      → tất cả
-    - KE_TOAN               → tất cả (cần duyệt)
-    - LEAD_SALE             → tất cả của team Sale
-    - SALE                  → HĐ do mình tạo
-    - CSKH / LEAD_CSKH      → HĐ KH của mình
-    """
+    """Hop dong trong pham vi cua nguoi dung (quyen 'contracts.read')."""
     qs = Contract.objects.filter(is_deleted=False).select_related(
         'customer', 'created_by', 'approved_by', 'appointment'
     )
     qs = scope_by_clinic(qs, user)  # Dot 2C: loc theo co so
-    if user.role in MANAGEMENT_ROLES or user.role in ('KE_TOAN', 'LEAD_SALE'):
-        return qs
-    if user.role == 'SALE':
-        return qs.filter(created_by=user)
-    if user.role in ('CSKH', 'LEAD_CSKH'):
-        return qs.filter(customer__sale__isnull=False) | qs.filter(customer__tele=user)
-    return qs.none()
+    return qs.filter(contract_q(user, scope(user, 'contracts.read')))
 
 
 class ContractListCreateView(generics.ListCreateAPIView):
@@ -62,8 +48,7 @@ class ContractListCreateView(generics.ListCreateAPIView):
         return qs.order_by('-created_at')
 
     def create(self, request, *args, **kwargs):
-        allowed = {'SALE', 'CSKH', 'LEAD_SALE', 'LEAD_CSKH'} | MANAGEMENT_ROLES
-        if request.user.role not in allowed:
+        if not can(request.user, 'contracts.create'):
             return Response({'detail': 'Không có quyền tạo hợp đồng.'}, status=403)
         return super().create(request, *args, **kwargs)
 
@@ -81,6 +66,8 @@ class ContractDetailView(generics.RetrieveUpdateAPIView):
         return ContractDetailSerializer
 
     def update(self, request, *args, **kwargs):
+        if not can(request.user, 'contracts.create'):
+            return Response({'detail': 'Bạn không có quyền sửa hợp đồng.'}, status=403)
         contract = self.get_object()
         if contract.approval_status != 'draft':
             return Response({'detail': 'Chỉ cập nhật được HĐ ở trạng thái Nháp.'}, status=400)
@@ -95,8 +82,7 @@ def submit_contract(request, pk):
     Sale/CSKH submit HĐ lên KT duyệt.
     draft → pending_kt
     """
-    allowed = {'SALE', 'CSKH', 'LEAD_SALE', 'LEAD_CSKH'} | MANAGEMENT_ROLES
-    if request.user.role not in allowed:
+    if not can(request.user, 'contracts.create'):
         return Response({'detail': 'Không có quyền submit.'}, status=403)
 
     contract = _contract_queryset(request.user).filter(pk=pk).first()
@@ -130,7 +116,7 @@ def approve_contract(request, pk):
     KT duyệt HĐ → pending_kt → approved.
     Ghi nhận approved_by, approved_at.
     """
-    if request.user.role not in {'KE_TOAN'} | MANAGEMENT_ROLES:
+    if not can(request.user, 'contracts.approve'):
         return Response({'detail': 'Chỉ Kế toán mới duyệt HĐ.'}, status=403)
 
     with transaction.atomic():
@@ -285,7 +271,7 @@ def deliver_contract(request, pk):
     contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
     if not contract:
         return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
-    if not (contract.created_by_id == request.user.id or request.user.role in MANAGEMENT_ROLES):
+    if not (contract.created_by_id == request.user.id or can(request.user, 'contracts.manage')):
         return Response({'detail': 'Chỉ Sale của HĐ hoặc Quản lý mới giao hàng.'}, status=403)
     if contract.approval_status != 'approved':
         return Response({'detail': 'HĐ chưa duyệt, không thể giao hàng.'}, status=400)
@@ -335,7 +321,7 @@ def reject_contract(request, pk):
     KT từ chối HĐ. Body: {"reason": "..."}
     pending_kt → rejected
     """
-    if request.user.role not in {'KE_TOAN'} | MANAGEMENT_ROLES:
+    if not can(request.user, 'contracts.approve'):
         return Response({'detail': 'Chỉ Kế toán mới từ chối HĐ.'}, status=403)
 
     contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
@@ -371,6 +357,8 @@ def delete_contract(request, pk):
     POST /api/contracts/{id}/delete/
     Soft delete — chỉ xóa được HĐ draft. CLAUDE.md: không xóa cứng.
     """
+    if not can(request.user, 'contracts.create'):
+        return Response({'detail': 'Bạn không có quyền xoá hợp đồng nháp.'}, status=403)
     contract = _contract_queryset(request.user).filter(pk=pk).first()
     if not contract:
         return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
@@ -391,7 +379,7 @@ def pending_contracts(request):
     GET /api/contracts/pending/
     KT xem danh sách HĐ chờ duyệt — realtime dashboard.
     """
-    if request.user.role not in {'KE_TOAN'} | MANAGEMENT_ROLES:
+    if not can(request.user, 'contracts.approve'):
         return Response({'detail': 'Không có quyền.'}, status=403)
 
     qs = Contract.objects.filter(
@@ -404,14 +392,13 @@ def pending_contracts(request):
     })
 
 from rest_framework.permissions import IsAuthenticated
-from apps.customers.access import clinical_customer_ids, is_clinical
 from .models import TreatmentCourse, TreatmentSession
 from .serializers import TreatmentCourseSerializer, TreatmentSessionSerializer
 
 
-def _clinical_only(qs, user, field):
-    """BS/KTV chi thay khach co lich voi minh."""
-    return qs.filter(**{f'{field}__in': clinical_customer_ids(user)}) if is_clinical(user) else qs
+def _in_scope(qs, user, prefix):
+    """Goi / buoi cua khach minh duoc xem ho so."""
+    return qs.filter(customer_q(user, scope(user, 'customers.read'), prefix))
 
 
 # Goi lieu trinh chi sinh ra tu hop dong, buoi chi ghi khi khach ve (contracts/sessions.py).
@@ -424,7 +411,7 @@ class TreatmentCourseListCreateView(generics.ListAPIView):
         qs = TreatmentCourse.objects.filter(is_deleted=False).select_related('service', 'customer', 'contract')
         customer_id = self.request.query_params.get('customer')
         contract_id = self.request.query_params.get('contract')
-        qs = _clinical_only(qs, self.request.user, 'customer_id')
+        qs = _in_scope(qs, self.request.user, 'customer__')
         if customer_id:
             qs = qs.filter(customer_id=customer_id)
         if contract_id:
@@ -440,7 +427,7 @@ class TreatmentCourseDetailView(generics.RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return _clinical_only(TreatmentCourse.objects.filter(is_deleted=False), self.request.user, 'customer_id')
+        return _in_scope(TreatmentCourse.objects.filter(is_deleted=False), self.request.user, 'customer__')
 
 
 class TreatmentSessionListCreateView(generics.ListAPIView):
@@ -448,8 +435,8 @@ class TreatmentSessionListCreateView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = _clinical_only(TreatmentSession.objects.filter(is_deleted=False).select_related('ktv', 'course'),
-                            self.request.user, 'course__customer_id')
+        qs = _in_scope(TreatmentSession.objects.filter(is_deleted=False).select_related('ktv', 'course'),
+                            self.request.user, 'course__customer__')
         course_id = self.request.query_params.get('course')
         if course_id:
             qs = qs.filter(course_id=course_id)
@@ -461,4 +448,4 @@ class TreatmentSessionDetailView(generics.RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return _clinical_only(TreatmentSession.objects.filter(is_deleted=False), self.request.user, 'course__customer_id')
+        return _in_scope(TreatmentSession.objects.filter(is_deleted=False), self.request.user, 'course__customer__')

@@ -7,8 +7,7 @@ import EmptyState from '../../components/ui/EmptyState'
 import { getAppointments, checkinAppointment } from '../../api/appointments'
 import { fmtDateTime, fmtPhone } from '../../utils/format'
 import toast from 'react-hot-toast'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 
 const STATUS = {
   pending:     { label: 'Chờ xác nhận', color: 'yellow' },
@@ -19,7 +18,6 @@ const STATUS = {
 }
 
 export default function AppointmentsPage() {
-  const { user } = useAuthStore()
   const [appts, setAppts] = useState([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
@@ -49,7 +47,7 @@ export default function AppointmentsPage() {
     }
   }
 
-  const isLeTan = ['LE_TAN', 'QUAN_LY', 'CHU_DN'].includes(getUserRole(user))
+  const isLeTan = useCan()('appointments.reception')
 
   return (
     <DashboardLayout title="Lịch hẹn">

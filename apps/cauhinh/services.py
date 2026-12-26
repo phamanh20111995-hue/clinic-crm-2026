@@ -3,8 +3,8 @@ import time
 
 from django.db import transaction
 
-from apps.accounts.models import MANAGEMENT_ROLES
 from apps.audit.services import log
+from apps.quyen.services import can
 
 from .models import CatalogItem, Setting
 from .registry import SETTINGS, clean
@@ -43,8 +43,7 @@ def is_overridden(key, clinic_id):
 
 
 def can_edit_settings(user):
-    """Gói phân quyền sẽ thay thân hàm này bằng quyền 'settings.update'."""
-    return getattr(user, 'role', None) in MANAGEMENT_ROLES
+    return can(user, 'settings.update')
 
 
 @transaction.atomic

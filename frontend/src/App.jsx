@@ -1,8 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import useAuthStore from './store/authStore'
-import { getUserRole, getHomeRoute } from './utils/rolesV2'
+import { getUserRole, getHomeRoute, getNavItems, SETTINGS_PERMS } from './utils/rolesV2'
 
+import useConfigStore, { useCan } from './store/configStore'
+import RequirePerm      from './components/common/RequirePerm'
 import LoginPage        from './pages/auth/LoginPage'
 import LayoutDemoPage   from './pages/demo/LayoutDemoPage'
 import TelePage         from './pages/tele/TelePage'
@@ -31,22 +33,31 @@ import LockProvider      from './components/layout/LockProvider'
 import IntakePage        from './pages/intake/IntakePage'
 import KhamDetailPage   from './pages/kham/KhamDetailPage'
 
-function PrivateRoute({ children }) {
+function PrivateRoute({ children, perm }) {
   const user = useAuthStore(s => s.user)
-  return user ? children : <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/login" replace />
+  return perm ? <RequirePerm perm={perm}>{children}</RequirePerm> : children
 }
 
 // Redirect `/` to each role's home screen instead of the old v1 Dashboard
 function HomeRedirect() {
   const user = useAuthStore(s => s.user)
   if (!user) return <Navigate to="/login" replace />
-  const home = getHomeRoute(getUserRole(user))
-  return <Navigate to={home} replace />
+  return <HomeOf role={getUserRole(user)} />
+}
+
+// Màn chính của vai; màn đó bị tắt quyền thì về Tổng quan
+function HomeOf({ role }) {
+  const can = useCan()
+  const ready = useConfigStore(s => s.perms || s.failed)
+  if (!ready) return null
+  const home = getHomeRoute(role)
+  return <Navigate to={getNavItems(can).some(i => i.path === home) ? home : '/kpi'} replace />
 }
 
 // Shortcut: shell page bọc PrivateRoute
-const Shell = (title, subtitle, icon) => (
-  <PrivateRoute><PlaceholderPage title={title} subtitle={subtitle} icon={icon} /></PrivateRoute>
+const Shell = (title, subtitle, icon, perm = 'screen.new') => (
+  <PrivateRoute perm={perm}><PlaceholderPage title={title} subtitle={subtitle} icon={icon} /></PrivateRoute>
 )
 
 export default function App() {
@@ -72,29 +83,29 @@ export default function App() {
         <Route path="/" element={<HomeRedirect />} />
 
         {/* ── v2 screens ── */}
-        <Route path="/tele"         element={<PrivateRoute><TelePage /></PrivateRoute>} />
-        <Route path="/letan"        element={<PrivateRoute><LetanPage /></PrivateRoute>} />
-        <Route path="/sale"         element={<PrivateRoute><SalePage /></PrivateRoute>} />
-        <Route path="/ketoan"       element={<PrivateRoute><KetoanPage /></PrivateRoute>} />
-        <Route path="/marketing"    element={<PrivateRoute><MarketingPage /></PrivateRoute>} />
-        <Route path="/cskh"         element={<PrivateRoute><CskhPage /></PrivateRoute>} />
+        <Route path="/tele"         element={<PrivateRoute perm={['screen.tele', 'screen.truc']}><TelePage /></PrivateRoute>} />
+        <Route path="/letan"        element={<PrivateRoute perm="screen.letan"><LetanPage /></PrivateRoute>} />
+        <Route path="/sale"         element={<PrivateRoute perm="screen.sale"><SalePage /></PrivateRoute>} />
+        <Route path="/ketoan"       element={<PrivateRoute perm="screen.ketoan"><KetoanPage /></PrivateRoute>} />
+        <Route path="/marketing"    element={<PrivateRoute perm="screen.marketing"><MarketingPage /></PrivateRoute>} />
+        <Route path="/cskh"         element={<PrivateRoute perm="screen.cskh"><CskhPage /></PrivateRoute>} />
         <Route path="/kpi"          element={<PrivateRoute><KpiPage /></PrivateRoute>} />
-        <Route path="/customers"    element={<PrivateRoute><CustomersPage /></PrivateRoute>} />
+        <Route path="/customers"    element={<PrivateRoute perm="screen.customers"><CustomersPage /></PrivateRoute>} />
         <Route path="/customers/:id"element={<PrivateRoute><CustomerDetailPage /></PrivateRoute>} />
         <Route path="/kham/:id"     element={<PrivateRoute><KhamDetailPage /></PrivateRoute>} />
         <Route path="/chat"         element={<PrivateRoute><ChatPage /></PrivateRoute>} />
         <Route path="/lich-lam-viec" element={<PrivateRoute><SchedulePage /></PrivateRoute>} />
 
         {/* ── HCNS workspace (mới) ── */}
-        <Route path="/hcns"         element={<PrivateRoute><HcnsPage /></PrivateRoute>} />
+        <Route path="/hcns"         element={<PrivateRoute perm="screen.hcns"><HcnsPage /></PrivateRoute>} />
 
         {/* ── Thông tin của tôi (self-service cá nhân) ── */}
         <Route path="/me"           element={<PrivateRoute><MeProfilePage /></PrivateRoute>} />
 
         {/* ── Module shell mới (Phase A — chưa nối backend) ── */}
-        <Route path="/data"        element={Shell('Data', 'Quản lý data thô theo nguồn — tách từ Tele (cùng nguồn dữ liệu, khác view).', '🔀')} />
-        <Route path="/bac-si-ktv"  element={Shell('Bác sĩ / KTV', 'Workspace chuyên môn Bác sĩ & KTV.', '🩺')} />
-        <Route path="/quan-ly"     element={Shell('Quản lý', 'Khu điều hành của Quản lý cơ sở.', '🛡️')} />
+        <Route path="/data"        element={Shell('Data', 'Quản lý data thô theo nguồn — tách từ Tele (cùng nguồn dữ liệu, khác view).', '🔀', 'screen.data')} />
+        <Route path="/bac-si-ktv"  element={Shell('Bác sĩ / KTV', 'Workspace chuyên môn Bác sĩ & KTV.', '🩺', 'screen.bskt')} />
+        <Route path="/quan-ly"     element={Shell('Quản lý', 'Khu điều hành của Quản lý cơ sở.', '🛡️', 'screen.quanly')} />
         <Route path="/live-chat"   element={Shell('Live Chat', 'Chat với khách từ Facebook, Zalo, Website... (khác Chat nội bộ).', '💬')} />
         <Route path="/rio-rewards" element={Shell('RIO Rewards', 'Loyalty khách hàng: tích điểm, ví điểm, hạng, đổi quà, voucher, referral.', '🎁')} />
         <Route path="/rnd"         element={Shell('R&D', 'Nghiên cứu & phát triển dịch vụ/phác đồ: đề tài, SOP, pilot, safety.', '🧪')} />
@@ -102,13 +113,13 @@ export default function App() {
         <Route path="/bao-cao"     element={Shell('Báo cáo & Phân tích', 'Tổng hợp dữ liệu quan trọng từ nhiều bộ phận cho quản lý.', '📊')} />
         <Route path="/ket-noi"     element={Shell('Kết nối kênh', 'Kết nối Facebook, Zalo, Website, payment gateway...', '🔌')} />
         <Route path="/du-lieu"     element={Shell('Dữ liệu & Danh mục', 'Quản lý danh mục dùng chung: nguồn, tỉnh/thành, nhóm KH, dịch vụ...', '🗂️')} />
-        <Route path="/cai-dat"     element={<PrivateRoute><CaiDatPage /></PrivateRoute>} />
+        <Route path="/cai-dat"     element={<PrivateRoute perm={SETTINGS_PERMS}><CaiDatPage /></PrivateRoute>} />
 
         {/* ── v1 screens kept alive (not linked from sidebar) ── */}
-        <Route path="/tele-queue"   element={<PrivateRoute><TeleQueuePage /></PrivateRoute>} />
-        <Route path="/appointments" element={<PrivateRoute><AppointmentsPage /></PrivateRoute>} />
-        <Route path="/rooms"        element={<PrivateRoute><RoomsPage /></PrivateRoute>} />
-        <Route path="/contracts"    element={<PrivateRoute><ContractsPage /></PrivateRoute>} />
+        <Route path="/tele-queue"   element={<PrivateRoute perm="leads.call"><TeleQueuePage /></PrivateRoute>} />
+        <Route path="/appointments" element={<PrivateRoute perm="screen.letan"><AppointmentsPage /></PrivateRoute>} />
+        <Route path="/rooms"        element={<PrivateRoute perm="screen.letan"><RoomsPage /></PrivateRoute>} />
+        <Route path="/contracts"    element={<PrivateRoute perm="contracts.read"><ContractsPage /></PrivateRoute>} />
         <Route path="/attendance"   element={<PrivateRoute><AttendancePage /></PrivateRoute>} />
         <Route path="/salary"       element={<PrivateRoute><SalaryPage /></PrivateRoute>} />
         <Route path="/dashboard"    element={<PrivateRoute><DashboardPage /></PrivateRoute>} />

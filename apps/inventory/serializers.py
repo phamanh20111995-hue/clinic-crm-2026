@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 from apps.cauhinh.codes import next_code
+from apps.quyen.services import can
 from .models import Supplier, Product, StockEntry, StockEntryLine, StockMovement, SupplierPayment
 
 
@@ -25,6 +26,12 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def get_profit(self, obj):
         return obj.sell_price - obj.cost_price
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if not can(getattr(self.context.get('request'), 'user', None), 'inventory.manage'):   # nguoi ban khong thay gia von
+            data['cost_price'] = data['profit'] = None
+        return data
 
     def get_is_low_stock(self, obj):
         return obj.stock <= obj.min_stock

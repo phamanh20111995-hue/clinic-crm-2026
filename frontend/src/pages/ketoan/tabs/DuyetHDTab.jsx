@@ -4,6 +4,7 @@ import { getContracts } from '../../../api/ketoan'
 import { getPendingPayments, verifyPayment } from '../../../api/payments'
 import { getDeposits, verifyDeposit } from '../../../api/deposits'
 import toast from 'react-hot-toast'
+import { useCan } from '../../../store/configStore'
 import DuyetModal from '../modals/DuyetModal'
 import TuChoiModal from '../modals/TuChoiModal'
 import SuaTruocModal from '../modals/SuaTruocModal'
@@ -21,24 +22,28 @@ export default function DuyetHDTab() {
   const [tuChoiTarget, setTuChoiTarget] = useState(null)
   const [suaTarget, setSuaTarget] = useState(null)
 
+  const can = useCan()
+  const canHd = can('contracts.approve'), canThu = can('payments.verify'), canCoc = can('deposits.confirm')   // chỉ kéo việc mình xử lý được
+
   const load = useCallback(async () => {
+    const none = { data: [] }
     setLoading(true)
     try {
       const [rc, rp, rd] = await Promise.all([
-        getContracts({ approval_status: 'pending_kt' }),
-        getPendingPayments(),
-        getDeposits({ verify_status: 'cho_xac_nhan' }).catch(() => ({ data: [] })),
+        canHd ? getContracts({ approval_status: 'pending_kt' }) : none,
+        canThu ? getPendingPayments() : none,
+        canCoc ? getDeposits({ verify_status: 'cho_xac_nhan' }).catch(() => none) : none,
       ])
       setContracts(rc.data?.results ?? rc.data ?? [])
       setPayments(rp.data ?? [])
       // lấy cả cọc chờ xác nhận + cọc lệch (2 lần gọi gộp: load thêm lệch)
       const [waiting, lech] = await Promise.all([
         Promise.resolve(rd.data ?? []),
-        getDeposits({ verify_status: 'lech' }).then(r => r.data ?? []).catch(() => []),
+        canCoc ? getDeposits({ verify_status: 'lech' }).then(r => r.data ?? []).catch(() => []) : [],
       ])
       setDeposits([...(Array.isArray(waiting) ? waiting : []), ...(Array.isArray(lech) ? lech : [])])
     } catch { } finally { setLoading(false) }
-  }, [])
+  }, [canHd, canThu, canCoc])
 
   useEffect(() => { load() }, [load])
 

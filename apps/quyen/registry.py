@@ -1,0 +1,153 @@
+"""Khai báo mọi quyền. CHỈ khai quyền mà máy chủ thật sự kiểm tra; quyền chưa có tác dụng thì không để ở đây.
+
+P(mã, tên, mặc định, scoped): scoped = có phạm vi 'mine' (của mình) / 'team' (bộ phận mình) / 'all'.
+Mặc định lấy từ bảng quyền đã chốt; việc không có trong bảng thì giữ như trước khi có màn Phân quyền.
+Chủ DN luôn đủ quyền nên không khai."""
+from dataclasses import dataclass
+
+QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, BS, KTV = (
+    'QUAN_LY', 'KE_TOAN', 'LE_TAN', 'LEAD_SALE', 'SALE', 'LEAD_TELE', 'TELE', 'LEAD_CSKH', 'CSKH',
+    'LEAD_MKT', 'MKT', 'LEAD_TRUC_PAGE', 'TRUC_PAGE', 'BS', 'KTV')
+OWNER = 'CHU_DN'
+SCOPES = ('mine', 'team', 'all')
+
+
+@dataclass(frozen=True)
+class P:
+    code: str
+    label: str
+    default: dict
+    scoped: bool = False
+    help: str = ''
+
+
+def _on(*roles):
+    return {r: True for r in roles}
+
+
+def _sc(all=(), team=(), mine=()):
+    return {**dict.fromkeys(mine, 'mine'), **dict.fromkeys(team, 'team'), **dict.fromkeys(all, 'all')}
+
+
+_FRONT = (QL, KT, LT, LS, S, LTE, T, LC, C, LTP, TP)          # các vai làm việc trực tiếp với hồ sơ khách
+_MONEY = _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, C))   # xem tiền: quản lý/kế toán, lead xem bộ phận, nhân viên xem khách mình
+
+GROUPS = [
+    ('Màn làm việc', 'screen', [
+        P('screen.data', 'Data', _on(QL, LTE, T, TP)),
+        P('screen.tele', 'Tele', _on(QL, LTE, T)),
+        P('screen.truc', 'Trực page (nhập data)', _on(QL, LTE, TP)),
+        P('screen.marketing', 'Marketing', _on(QL, LM, M)),
+        P('screen.cskh', 'CSKH', _on(QL, LC, C)),
+        P('screen.sale', 'Sale', _on(QL, LS, S)),
+        P('screen.letan', 'Lễ tân', _on(QL, LT)),
+        P('screen.bskt', 'Bác sĩ / KTV', _on(QL, BS, KTV)),
+        P('screen.ketoan', 'Kế toán', _on(QL, KT)),
+        P('screen.hcns', 'HCNS', _on(QL)),
+        P('screen.quanly', 'Quản lý', _on(QL)),
+        P('screen.customers', 'Khách hàng tổng hợp', _on(QL, KT)),
+        P('screen.new', 'Các màn đang xây', _on(QL), help='Live Chat, Rewards, R&D, AI Hub, Báo cáo, Kết nối kênh, Dữ liệu.'),
+    ]),
+    ('Lịch hẹn', 'appointments', [
+        P('appointments.read', 'Xem', _sc(all=(QL, KT, LT, LS, LTE, T, LC, C), mine=(S, TP, BS, KTV)), True),
+        P('appointments.create', 'Tạo', _on(*_FRONT)),
+        P('appointments.update', 'Sửa, đổi trạng thái', _on(*_FRONT, BS, KTV), help='Chỉ các lịch trong phạm vi được xem.'),
+        P('appointments.reschedule', 'Đổi giờ lịch do bộ phận khác đặt', _on(*(r for r in _FRONT if r != LT)),
+          help='Tắt thì chỉ đổi giờ được lịch khách vãng lai, nếu Quy định lịch hẹn đang bật luật này.'),
+        P('appointments.reception', 'Đón khách: báo đến, phân phòng, khách vãng lai', _on(QL, LT)),
+        P('appointments.to_treatment', 'Chuyển khách sang điều trị', _on(QL, LT, LS, S)),
+        P('appointments.checkout', 'Cho khách về, trừ buổi', _on(QL, LT)),
+        P('appointments.reopen', 'Mở lại lượt đã về, hoàn buổi', _on(QL)),
+    ]),
+    ('Khách hàng', 'customers', [
+        P('customers.read', 'Xem hồ sơ', _sc(all=(QL, KT, LT, LS, LTE, LC, C, TP), mine=(S, T, BS, KTV)), True,
+          'Của mình: khách mình phụ trách hoặc có lịch với mình.'),
+        P('customers.create', 'Tạo', _on(*_FRONT)),
+        P('customers.update', 'Sửa', _on(*_FRONT)),
+        P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LC, C, TP)),
+        P('customers.merge', 'Gộp khách trùng', _on(QL)),
+        P('customers.view_money', 'Xem tiền của khách', _MONEY, True, 'Tổng giá trị, đã thu, upsale. Còn nợ là quyền riêng ở dưới.'),
+        P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all'}, True),
+        P('customers.view_round1', 'Xem tiền vòng 1', _sc(all=(QL,), team=(LTE,), mine=(T,)), True),
+    ]),
+    ('Gán người phụ trách', 'assign', [
+        P('assign.tele', 'Gán Tele', _on(QL, LTE, TP)),
+        P('assign.sale', 'Gán Sale', _on(QL, LS, LT)),
+        P('assign.cskh', 'Gán CSKH', _on(QL, LC)),
+        P('assign.ads', 'Gán Ads', _on(QL, LM, TP)),
+    ]),
+    ('Data, cuộc gọi', 'leads', [
+        P('leads.call', 'Gọi và ghi kết quả', _sc(all=(QL, LTE), mine=(T,)), True),
+        P('leads.return', 'Duyệt hoàn số', _on(QL, LTE)),
+    ]),
+    ('Hợp đồng', 'contracts', [
+        P('contracts.read', 'Xem', _MONEY, True),
+        P('contracts.create', 'Tạo, sửa nháp, gửi duyệt', _on(QL, KT, LS, S, LC, C)),
+        P('contracts.approve', 'Duyệt, từ chối', _on(QL, KT)),
+        P('contracts.manage', 'Giao hàng của hợp đồng người khác', _on(QL)),
+    ]),
+    ('Thu tiền, đặt cọc', 'payments', [
+        P('payments.create', 'Ghi thu', _on(QL, KT, S)),
+        P('payments.verify', 'Xác nhận thu, tiền trả góp về', _on(QL, KT)),
+        P('deposits.read', 'Xem phiếu cọc', _MONEY, True),
+        P('deposits.create', 'Tạo phiếu cọc', _on(QL, KT, LS, S, LTE, LC, C)),
+        P('deposits.confirm', 'Xác nhận, trừ, hoàn, mất cọc', _on(QL, KT)),
+        P('deposits.manage', 'Xoá phiếu cọc của người khác', _on(QL)),
+    ]),
+    ('Sổ quỹ, đề xuất chi', 'cashbook', [
+        P('cashbook.manage', 'Sổ quỹ, đối soát két, tiền về ngân hàng', _on(QL, KT)),
+        P('expense.read_all', 'Xem đề xuất chi của mọi người', _on(QL, KT), help='Ai cũng xem được đề xuất của mình và đề xuất chờ mình duyệt.'),
+        P('expense.pay', 'Ghi chi', _on(QL, KT)),
+        P('expense.manage', 'Sửa, xoá đề xuất của người khác', _on(QL)),
+    ]),
+    ('Tua, lương, công', 'hr', [
+        P('tua.manage', 'Xem và sửa tua của mọi người', _on(QL, KT, LT)),
+        P('tua.confirm_any', 'Xác nhận tua thay người khác', _on(QL)),
+        P('tua.view_money', 'Xem số tiền tua', _on(QL, KT)),
+        P('salary.manage', 'Tính lương, đặt mức, xem lương mọi người', _on(QL, KT)),
+        P('attendance.manage', 'Quản lý ca, chấm công', _on(QL, KT)),
+        P('attendance.read_all', 'Xem ca và đơn nghỉ mọi bộ phận', _on(QL)),
+    ]),
+    ('Ghi chú, sơ đồ', 'clinical', [
+        P('notes.consult', 'Xem và ghi kênh Khai thác, lịch sử gọi', _on(*_FRONT, LM, M)),
+        P('notes.manage', 'Xoá ghi chú của người khác', _on(QL)),
+        P('charts.read', 'Xem sơ đồ điều trị', _on(QL, KT, LT, LS, S, LTE, T, LC, C, BS, KTV)),
+        P('charts.update', 'Đánh dấu sơ đồ', _on(QL, LS, S, BS)),
+        P('charts.manage', 'Sửa danh mục, xoá sơ đồ của người khác', _on(QL)),
+    ]),
+    ('Kho', 'inventory', [
+        P('inventory.manage', 'Nhập kho, giá vốn, nhà cung cấp, sản phẩm', _on(QL, KT)),
+    ]),
+    ('Báo cáo', 'reports', [
+        P('reports.read', 'Xem KPI', _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, T, C, LT, LM, M, LTP, TP, BS, KTV)), True),
+        P('reports.page', 'Xem KPI Trực page', _on(QL, KT, LS)),
+        P('reports.targets', 'Đặt chỉ tiêu', _on(QL, KT, LS, LTE, LC)),
+        P('reports.revenue', 'Xem doanh thu chi tiết', _on(QL, KT)),
+    ]),
+    ('Quản trị', 'admin', [
+        P('users.manage', 'Tạo, sửa tài khoản', _on(QL)),
+        P('branches.manage', 'Sửa cơ sở, tầng, phòng, máy', _on(QL)),
+        P('branches.all', 'Thấy mọi cơ sở', {}, help='Bật thì không cần gán từng cơ sở.'),
+        P('settings.update', 'Sửa Cài đặt', _on(QL)),
+        P('roles.update', 'Sửa Phân quyền', _on(QL)),
+        P('audit.read', 'Xem nhật ký thao tác', _on(QL)),
+        P('chat.manage', 'Quản lý nhóm chat của người khác', _on(QL)),
+        P('support.manage', 'Xử lý báo cáo sự cố', _on(QL)),
+        P('zalo.logs', 'Xem nhật ký tin Zalo', _on(QL, KT, LC, C)),
+    ]),
+]
+PERMS = {p.code: p for _, _, items in GROUPS for p in items}
+
+
+def default_perms(role):
+    return {code: p.default.get(role, False) for code, p in PERMS.items()}
+
+
+def clean_value(code, value):
+    """ValueError nếu giá trị không hợp với loại quyền."""
+    p = PERMS.get(code)
+    if p is None:
+        raise ValueError(f'Không có quyền "{code}".')
+    if value is False or (p.scoped and value in SCOPES) or (not p.scoped and value is True):
+        return value
+    raise ValueError(f'Giá trị của quyền "{p.label}" không hợp lệ.')

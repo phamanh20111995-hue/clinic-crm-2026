@@ -7,17 +7,14 @@ import TelePageView from './views/TelePageView'
 import CustomerFormModal from '../customers/CustomerFormModal'
 import ChotHDModal from '../sale/modals/ChotHDModal'
 import { IconLayoutGrid, IconPhone, IconPlus } from '@tabler/icons-react'
-import { getUserRole } from '../../utils/rolesV2'
-
-const CAN_TRUC = ['QUAN_LY', 'CHU_DN', 'LEAD_TELE', 'LEAD_SALE', 'LEAD_CSKH', 'TRUC_PAGE']
-const CAN_TELE = ['TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN']
+import { useCan } from '../../store/configStore'
 
 export default function TelePage() {
   const { user } = useAuthStore()
-  const role = getUserRole(user)
+  const can = useCan()
 
-  const canTrucPage = CAN_TRUC.includes(role)
-  const canTele     = CAN_TELE.includes(role)
+  const canTrucPage = can('screen.truc')
+  const canTele     = can('screen.tele')
 
   const defaultMode = (canTrucPage && !canTele) ? 'truc'
                     : (canTele && !canTrucPage)  ? 'tele'
@@ -29,7 +26,7 @@ export default function TelePage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const rawMode = searchParams.get('mode')
-  const mode = (rawMode === 'truc' || rawMode === 'tele') ? rawMode : defaultMode
+  const mode = (rawMode === 'truc' && canTrucPage) || (rawMode === 'tele' && canTele) ? rawMode : defaultMode
   const setMode = (m) => setSearchParams(p => { const n = new URLSearchParams(p); n.set('mode', m); return n }, { replace: true })
 
   const isTruc = mode === 'truc'
@@ -87,7 +84,7 @@ export default function TelePage() {
 
   const topbarActions = (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      {NewDataBtn}
+      {can('customers.create') && NewDataBtn}
       {ModeToggle}
     </div>
   )
@@ -99,14 +96,6 @@ export default function TelePage() {
       actions={topbarActions}
       bare
     >
-      {/* Unauthorized */}
-      {!canTrucPage && !canTele && (
-        <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
-          <p style={{ fontSize: 40, marginBottom: 12 }}>🔒</p>
-          <p>Bạn không có quyền truy cập màn này.</p>
-        </div>
-      )}
-
       {/* Trực page */}
       {canTrucPage && isTruc && (
         <TrucPageView

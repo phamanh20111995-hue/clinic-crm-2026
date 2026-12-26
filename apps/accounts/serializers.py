@@ -2,7 +2,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth.password_validation import validate_password
 from .models import User, Clinic, ROLE_CHOICES
-from .scoping import ALL_CLINIC_ROLES
+from .scoping import sees_all_clinics
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -55,10 +55,10 @@ class UserDetailSerializer(serializers.ModelSerializer):
     is_all_clinics = serializers.SerializerMethodField()
 
     def get_is_all_clinics(self, obj):
-        return obj.role in ALL_CLINIC_ROLES
+        return sees_all_clinics(obj)
 
     def get_my_clinics(self, obj):
-        if obj.role in ALL_CLINIC_ROLES:
+        if sees_all_clinics(obj):
             qs = Clinic.objects.filter(is_active=True)
         else:
             qs = Clinic.objects.filter(user_access__user=obj, is_active=True).distinct()
@@ -85,6 +85,14 @@ class MeUpdateSerializer(serializers.ModelSerializer):
                   'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact']
 
 
+def _guard_owner(serializer, attrs):
+    """Chi Chu DN moi tao, sua hoac phong ai do thanh Chu DN (chan tu nang quyen)."""
+    me = getattr(serializer.context.get('request'), 'user', None)
+    target = getattr(serializer.instance, 'role', None)
+    if 'CHU_DN' in (attrs.get('role'), target) and getattr(me, 'role', None) != 'CHU_DN':
+        raise serializers.ValidationError({'detail': 'Chỉ Chủ doanh nghiệp mới sửa được tài khoản Chủ doanh nghiệp.'})
+
+
 class UserCreateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
     password_confirm = serializers.CharField(write_only=True)
@@ -99,6 +107,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password_confirm'):
             raise serializers.ValidationError({'password_confirm': 'Mật khẩu không khớp.'})
+        _guard_owner(self, attrs)
         return attrs
 
     def create(self, validated_data):
@@ -118,6 +127,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         home = attrs.get('home_clinic', getattr(self.instance, 'home_clinic', None))
         if clinic_ids is not None and home is not None and home.id not in clinic_ids:
             raise serializers.ValidationError({'home_clinic': 'Co so chinh phai nam trong cac co so da gan.'})
+        _guard_owner(self, attrs)
         return attrs
 
     def update(self, instance, validated_data):

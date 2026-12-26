@@ -2,8 +2,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from rest_framework import generics, permissions
 
-from apps.accounts.models import MANAGEMENT_ROLES
 from apps.chat.notifications import send_notification
+from apps.quyen.services import can, roles_with
 from .models import IssueReport
 from .serializers import IssueReportSerializer
 
@@ -15,7 +15,7 @@ ALLOWED_CONTEXT_KEYS = {'route', 'app_version', 'browser', 'os', 'screen'}
 
 def _can_handle(user):
     return bool(user and user.is_authenticated and (
-        getattr(user, 'role', None) in MANAGEMENT_ROLES
+        can(user, 'support.manage')
         or getattr(user, 'is_tech_support', False)
     ))
 
@@ -28,7 +28,7 @@ class CanHandleIssues(permissions.BasePermission):
 
 def _issue_recipients(exclude_user_id=None):
     qs = User.objects.filter(is_active=True).filter(
-        Q(role__in=MANAGEMENT_ROLES) | Q(is_tech_support=True)
+        Q(role__in=roles_with('support.manage')) | Q(is_tech_support=True)
     )
     if exclude_user_id:
         qs = qs.exclude(id=exclude_user_id)

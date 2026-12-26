@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.contrib.auth import get_user_model
 
+from apps.quyen.services import can
 from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
 from .pagination import ShiftAssignmentPagination
 from .serializers import (
@@ -15,9 +16,6 @@ from .serializers import (
 )
 
 User = get_user_model()
-
-MANAGEMENT_ROLES = frozenset(['QUAN_LY', 'CHU_DN'])
-FULL_HR_ROLES = frozenset(['QUAN_LY', 'CHU_DN', 'KE_TOAN'])
 
 LEAVE_APPROVER_MAP = {
     'TELE':           ['LEAD_TELE'],
@@ -76,7 +74,7 @@ def _department_roles(dept):
 
 
 def _is_hr(user):
-    return user.role in FULL_HR_ROLES
+    return can(user, 'attendance.manage')
 
 
 # ─── Ca làm việc ──────────────────────────────────────────────────────────────
@@ -113,7 +111,7 @@ class ShiftAssignmentListCreateView(generics.ListCreateAPIView):
         if status_filter:
             qs = qs.filter(status=status_filter)
         user = self.request.user
-        if user.role not in MANAGEMENT_ROLES:
+        if not can(user, 'attendance.read_all'):
             if not _is_hr(user):
                 own_ids = set(qs.filter(user=user).values_list('id', flat=True))
                 approvable_ids = {
@@ -346,7 +344,7 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
         if status_filter:
             qs = qs.filter(status=status_filter)
         # QUAN_LY/CHU_DN see everything; others see own + approvable
-        if user.role in MANAGEMENT_ROLES:
+        if can(user, 'attendance.read_all'):
             return qs
         own_ids = set(qs.filter(user=user).values_list('id', flat=True))
         approvable_ids = {
@@ -413,7 +411,7 @@ def resubmit_leave(request, pk):
     leave = LeaveRequest.objects.filter(pk=pk).select_related('user').first()
     if not leave:
         return Response({'detail': 'Không tìm thấy đơn nghỉ phép.'}, status=404)
-    if leave.user_id != request.user.id and getattr(request.user, 'role', None) not in MANAGEMENT_ROLES:
+    if leave.user_id != request.user.id and not can(request.user, 'attendance.read_all'):
         return Response({'detail': 'Chỉ người tạo (hoặc quản lý) được sửa lại đơn.'}, status=403)
     if leave.status != 'rejected':
         return Response({'detail': 'Chỉ sửa lại được đơn đang bị từ chối.'}, status=400)
@@ -604,7 +602,7 @@ def department_week_shifts(request):
     week_end = week_start + timedelta(days=6)
 
     department = request.query_params.get('department')
-    if request.user.role in MANAGEMENT_ROLES and department:
+    if can(request.user, 'attendance.read_all') and department:
         if department not in DEPARTMENT_GROUPS:
             return Response({'detail': 'department không hợp lệ'}, status=400)
         dept = department

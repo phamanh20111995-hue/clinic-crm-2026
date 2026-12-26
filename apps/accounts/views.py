@@ -15,7 +15,7 @@ from .serializers import (
     UserCreateSerializer, UserUpdateSerializer,
     ChangePasswordSerializer, ClinicSerializer, ClinicWriteSerializer, MeUpdateSerializer,
 )
-from .permissions import CanManageUsers
+from apps.quyen.views import needs
 
 
 class LoginView(TokenObtainPairView):
@@ -98,7 +98,7 @@ def users_lite(request):
 
 class UserListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/auth/users/ — Chỉ Management."""
-    permission_classes = [IsAuthenticated, CanManageUsers]
+    permission_classes = [IsAuthenticated, needs('users.manage')]
 
     def get_queryset(self):
         qs = User.objects.all()
@@ -117,7 +117,7 @@ class UserListCreateView(generics.ListCreateAPIView):
 class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /api/auth/users/{id}/"""
     queryset = User.objects.all()
-    permission_classes = [IsAuthenticated, CanManageUsers]
+    permission_classes = [IsAuthenticated, needs('users.manage')]
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
@@ -126,6 +126,8 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
+        if user.role == 'CHU_DN' and request.user.role != 'CHU_DN':
+            return Response({'detail': 'Chỉ Chủ doanh nghiệp mới khoá được tài khoản Chủ doanh nghiệp.'}, status=403)
         if user == request.user:
             return Response(
                 {'detail': 'Không thể vô hiệu hoá chính mình.'},
@@ -205,9 +207,9 @@ class ClinicListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        from .scoping import ALL_CLINIC_ROLES
+        from .scoping import sees_all_clinics
         qs = Clinic.objects.all().order_by('-is_main', 'name')
-        if self.request.user.role not in ALL_CLINIC_ROLES:
+        if not sees_all_clinics(self.request.user):
             qs = qs.filter(is_active=True)
         return qs
 
@@ -216,7 +218,7 @@ class ClinicListCreateView(generics.ListCreateAPIView):
 
     def get_permissions(self):
         if self.request.method == 'POST':
-            return [IsAuthenticated(), CanManageUsers()]
+            return [IsAuthenticated(), needs('branches.manage')()]
         return [IsAuthenticated()]
 
     def perform_create(self, serializer):
@@ -226,7 +228,7 @@ class ClinicListCreateView(generics.ListCreateAPIView):
 class ClinicDetailView(generics.RetrieveUpdateAPIView):
     """GET / PATCH /api/auth/clinics/{id}/ — sua co so (quan ly)."""
     queryset = Clinic.objects.all()
-    permission_classes = [IsAuthenticated, CanManageUsers]
+    permission_classes = [IsAuthenticated, needs('branches.manage')]
 
     def get_serializer_class(self):
         return ClinicWriteSerializer if self.request.method in ('PUT', 'PATCH') else ClinicSerializer

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAuthStore from '../../store/authStore'
 import { getNavGroups, getUserRole, getRoleLabel } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import { logout as apiLogout } from '../../api/auth'
 
 // ── Sidebar v2 — nhóm + menu "Công việc theo bộ phận" xổ + hồ sơ ở đáy ──
@@ -10,7 +11,7 @@ export default function SidebarV2() {
   const navigate = useNavigate()
   const location = useLocation()
   const role = getUserRole(user)
-  const groups = getNavGroups(role)
+  const groups = getNavGroups(useCan())
   const [openDept, setOpenDept] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const pfRef = useRef(null)

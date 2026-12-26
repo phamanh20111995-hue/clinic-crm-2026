@@ -5,8 +5,7 @@ import {
   IconChartBar, IconCoin, IconFileText, IconUserPlus, IconSchool, IconDeviceLaptop,
   IconReportAnalytics, IconRobot,
 } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import AppLayout from '../../components/layout/AppLayout'
 // Tái dùng component có sẵn (không duplicate) — HCNS = admin view của cùng dữ liệu
 import ChamCongTab from '../ketoan/tabs/ChamCongTab'
@@ -16,16 +15,15 @@ import CaLamViecTab from '../schedule/tabs/CaLamViecTab'
 import LichBoPhanTab from '../schedule/tabs/LichBoPhanTab'
 
 const ACCENT = '#0891b2'
-const ALLOWED = ['HCNS', 'QUAN_LY', 'CHU_DN']
 
 const TABS = [
   { k: 'tongquan', l: 'Tổng quan',        icon: IconLayoutDashboard },
   { k: 'nhansu',   l: 'Nhân sự',          icon: IconUsers },
-  { k: 'chamcong', l: 'Chấm công',        icon: IconFingerprint,   reuse: 1 },
+  { k: 'chamcong', l: 'Chấm công',        icon: IconFingerprint,   reuse: 1, perm: 'attendance.manage' },
   { k: 'lichca',   l: 'Lịch & Ca',        icon: IconCalendarTime,  reuse: 1 },
   { k: 'phepvang', l: 'Phép & Vắng mặt',  icon: IconCalendarOff,   reuse: 1 },
   { k: 'kpi',      l: 'KPI & Đánh giá',   icon: IconChartBar },
-  { k: 'luong',    l: 'Lương & Chính sách', icon: IconCoin,        reuse: 1 },
+  { k: 'luong',    l: 'Lương & Chính sách', icon: IconCoin,        reuse: 1, perm: 'salary.manage' },
   { k: 'hdld',     l: 'Hợp đồng lao động', icon: IconFileText },
   { k: 'tuyendung', l: 'Tuyển dụng',      icon: IconUserPlus },
   { k: 'daotao',   l: 'Đào tạo',          icon: IconSchool },
@@ -37,25 +35,13 @@ const REUSE = ['chamcong', 'lichca', 'phepvang', 'luong']
 const scrollWrap = { flex: 1, minHeight: 0, minWidth: 0, overflowX: 'hidden', overflowY: 'auto' }
 
 export default function HcnsPage() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
-  const VALID = TABS.map(t => t.k)
+  const can = useCan()
+  const tabs = TABS.filter(t => !t.perm || can(t.perm))
+  const VALID = tabs.map(t => t.k)
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = VALID.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'tongquan'
   const setTab = (k) => setSearchParams({ tab: k }, { replace: true })
   const [lichSub, setLichSub] = useState('ca')
-
-  if (!ALLOWED.includes(role)) {
-    return (
-      <AppLayout title="HCNS">
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '50vh', gap: 8 }}>
-          <div style={{ fontSize: 32 }}>🔒</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f2044' }}>Bạn không có quyền truy cập workspace HCNS</div>
-          <div style={{ fontSize: 12, color: '#64748b' }}>Liên hệ quản lý để được cấp quyền</div>
-        </div>
-      </AppLayout>
-    )
-  }
 
   const cur = TABS.find(t => t.k === tab)
   const isReuse = REUSE.includes(tab)
@@ -66,7 +52,7 @@ export default function HcnsPage() {
     <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Subnav */}
       <div className="subnav-scroll" style={{ height: 40, background: '#fff', borderBottom: '1px solid #dde3ef', display: 'flex', alignItems: 'center', paddingLeft: 8, paddingRight: 8, gap: 2, flexShrink: 0, overflowX: 'auto', overflowY: 'hidden' }}>
-        {TABS.map(t => {
+        {tabs.map(t => {
           const Icon = t.icon
           const active = tab === t.k
           return (

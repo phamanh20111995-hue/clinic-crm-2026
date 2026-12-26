@@ -4,8 +4,7 @@ import Spinner from '../../components/ui/Spinner'
 import Badge from '../../components/ui/Badge'
 import api from '../../api/client'
 import { fmtDate } from '../../utils/format'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import toast from 'react-hot-toast'
 
 const STATUS_COLOR = {
@@ -16,7 +15,6 @@ const STATUS_LABEL = {
 }
 
 export default function AttendancePage() {
-  const { user } = useAuthStore()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
@@ -27,7 +25,7 @@ export default function AttendancePage() {
   const [leaveForm, setLeaveForm] = useState({ start_date: '', end_date: '', leave_type: 'annual', reason: '' })
   const [leaveLoading, setLeaveLoading] = useState(false)
 
-  const isHR = ['KE_TOAN','QUAN_LY','CHU_DN'].includes(getUserRole(user))
+  const isHR = useCan()('attendance.manage')
 
   const loadMonthly = () => {
     setLoading(true)

@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { IconChartBar, IconEdit, IconSpeakerphone, IconFileAnalytics, IconLayoutKanban, IconCalendarMonth, IconChecks, IconUsers, IconChartPie, IconCalendar } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
 import AppLayout from '../../components/layout/AppLayout'
+import useAuthStore from '../../store/authStore'
 import TongQuanTab      from './tabs/TongQuanTab'
 import NhapChiPhiTab    from './tabs/NhapChiPhiTab'
 import ChienDichTab     from './tabs/ChienDichTab'
@@ -16,7 +15,6 @@ import TongQuanContentTab from './tabs/TongQuanContentTab'
 import AppointmentsTab    from '../shared/AppointmentsTab'
 
 const ACCENT  = '#0284c7'
-const ALLOWED = ['MKT', 'LEAD_MKT', 'QUAN_LY', 'CHU_DN']
 
 const TABS = [
   { k: 'tq',       l: 'Tổng quan',         icon: IconChartBar },
@@ -35,7 +33,6 @@ const TABS = [
 
 export default function MarketingPage() {
   const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
   const [nhapPlatform, setNhapPlatform] = useState('fb')
   const VALID_TABS = TABS.filter(Boolean).map(t => t.k)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -44,18 +41,6 @@ export default function MarketingPage() {
 
   const now = new Date()
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-
-  if (!ALLOWED.includes(role)) {
-    return (
-      <AppLayout title="Marketing">
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '50vh', gap: 8 }}>
-          <div style={{ fontSize: 32 }}>🔒</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f2044' }}>Bạn không có quyền truy cập màn Marketing</div>
-          <div style={{ fontSize: 12, color: '#64748b' }}>Liên hệ quản lý để được cấp quyền</div>
-        </div>
-      </AppLayout>
-    )
-  }
 
   const handleGoNhap = (platform) => {
     setNhapPlatform(platform)

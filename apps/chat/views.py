@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from datetime import timedelta
 
+from apps.quyen.services import can
 from .models import ChatChannel, Message, Notification
 from .serializers import (
     ChatChannelSerializer, ChatChannelCreateSerializer,
@@ -221,7 +222,7 @@ def add_members(request, pk):
         return Response({'detail': 'Chỉ thêm thành viên vào nhóm.'}, status=status.HTTP_400_BAD_REQUEST)
     is_owner = request.user == channel.created_by
     is_admin = channel.admins.filter(pk=request.user.pk).exists()
-    if not is_owner and not is_admin and request.user.role not in ('QUAN_LY', 'CHU_DN'):
+    if not is_owner and not is_admin and not can(request.user, 'chat.manage'):
         return Response({'detail': 'Không có quyền thêm thành viên.'}, status=status.HTTP_403_FORBIDDEN)
 
     from django.contrib.auth import get_user_model
@@ -256,7 +257,7 @@ def remove_member(request, pk):
 
     is_owner = request.user == channel.created_by
     is_admin = channel.admins.filter(pk=request.user.pk).exists()
-    if not is_owner and not is_admin and request.user.role not in ('QUAN_LY', 'CHU_DN'):
+    if not is_owner and not is_admin and not can(request.user, 'chat.manage'):
         return Response({'detail': 'Không có quyền xóa thành viên.'}, status=status.HTTP_403_FORBIDDEN)
 
     user_id = request.data.get('user_id')
@@ -281,7 +282,7 @@ def disband_channel(request, pk):
     channel = get_object_or_404(ChatChannel, pk=pk, members=request.user)
     if channel.channel_type != 'group':
         return Response({'detail': 'Không thể giải tán kênh trực tiếp.'}, status=status.HTTP_400_BAD_REQUEST)
-    if request.user != channel.created_by and request.user.role not in ('QUAN_LY', 'CHU_DN'):
+    if request.user != channel.created_by and not can(request.user, 'chat.manage'):
         return Response({'detail': 'Chỉ trưởng nhóm mới giải tán được nhóm.'}, status=status.HTTP_403_FORBIDDEN)
     channel.delete()
     return Response({'detail': 'Đã giải tán nhóm.'})

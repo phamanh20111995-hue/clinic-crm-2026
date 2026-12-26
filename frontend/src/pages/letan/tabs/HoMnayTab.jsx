@@ -1,4 +1,4 @@
-import { useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog } from '../../../store/configStore'
 import { waitAlert } from '../../../utils/waitAlert'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -14,12 +14,9 @@ import CancelApptModal from '../modals/CancelApptModal'
 import DatLichModal from '../modals/DatLichModal'
 import DayNoteModal from '../modals/DayNoteModal'
 import StageAssignModal from '../modals/StageAssignModal'
-import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
 import toast from 'react-hot-toast'
 
 // Vai duoc xem doanh thu tren man le tan (le tan CHI xem cong no, KHONG doanh thu)
-const REVENUE_ROLES = ['QUAN_LY', 'CHU_DN', 'KE_TOAN']
 
 const ACCENT = '#b45309'
 
@@ -52,7 +49,7 @@ function StatCard({ label, value, accent }) {
 export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   const waitRules = useCatalog('wait_rule')
   const navigate = useNavigate()
-  const canSeeRevenue = REVENUE_ROLES.includes(getUserRole(useAuthStore(s => s.user)))
+  const canSeeRevenue = useCan()('reports.revenue')
   const [appts, setAppts]         = useState([])
   const [rooms, setRooms]         = useState([])
   const [bsList, setBsList]       = useState([])
@@ -470,7 +467,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
             viewDate={viewDate}
             onDateChange={setViewDate}
             onOpenAppt={(appt) => { const cid = appt.customer ?? appt.customer_detail?.id; if (cid) navigate('/customers/' + cid + '?from=letan') }}
-            onCreateAt={(dateStr) => onWalkIn?.(dateStr)}
+            onCreateAt={onWalkIn}
           />
         )}
       </div>

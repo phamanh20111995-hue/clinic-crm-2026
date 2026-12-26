@@ -2,12 +2,15 @@ import { useState, useEffect } from 'react'
 import toast from 'react-hot-toast'
 import { IconPencil } from '@tabler/icons-react'
 import { getUsers, updateUser, getRoles } from '../../api/auth'
+import useAuthStore from '../../store/authStore'
+import { getUserRole } from '../../utils/rolesV2'
 import { getClinics } from '../../api/clinics'
 
 const inp = { width: '100%', padding: '8px 10px', border: '1px solid #dde3ef', borderRadius: 8, fontSize: 13, fontFamily: 'inherit' }
 const lbl = { fontSize: 12, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 4 }
 
 export default function PhanQuyenTab() {
+  const isOwner = getUserRole(useAuthStore((s) => s.user)) === 'CHU_DN'
   const [users, setUsers] = useState([])
   const [clinics, setClinics] = useState([])
   const [roles, setRoles] = useState([])
@@ -55,8 +58,8 @@ export default function PhanQuyenTab() {
   return (
     <div>
       <div style={{ marginBottom: 14 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f2044' }}>Phân quyền & Phạm vi</h2>
-        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>Gán mỗi nhân sự vào cơ sở được phép làm việc. Quản lý / Chủ DN thấy mọi cơ sở.</p>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f2044' }}>Người dùng và cơ sở</h2>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>Mỗi người thuộc một vai trò và chỉ thấy các cơ sở được gán. Chủ doanh nghiệp thấy mọi cơ sở.</p>
       </div>
 
       <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 12, overflow: 'hidden' }}>
@@ -89,9 +92,9 @@ export default function PhanQuyenTab() {
                         : <span style={{ color: '#cbd5e1' }}>Chưa gán</span>)}
                 </td>
                 <td style={{ padding: '9px 12px', textAlign: 'right' }}>
-                  <button onClick={() => open(u)} title="Sửa" style={{ border: '1px solid #dde3ef', background: '#fff', borderRadius: 7, padding: '4px 8px', cursor: 'pointer', color: '#334155' }}>
+                  {(isOwner || u.role !== 'CHU_DN') && <button onClick={() => open(u)} title="Sửa" style={{ border: '1px solid #dde3ef', background: '#fff', borderRadius: 7, padding: '4px 8px', cursor: 'pointer', color: '#334155' }}>
                     <IconPencil size={15} />
-                  </button>
+                  </button>}
                 </td>
               </tr>
             ))}
@@ -107,7 +110,7 @@ export default function PhanQuyenTab() {
             <div style={{ display: 'grid', gap: 14 }}>
               <div><label style={lbl}>Vai trò</label>
                 <select style={inp} value={role} onChange={(e) => setRole(e.target.value)}>
-                  {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                  {roles.filter((r) => isOwner || r.value !== 'CHU_DN').map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </select>
               </div>
               {role === 'CHU_DN' ? (

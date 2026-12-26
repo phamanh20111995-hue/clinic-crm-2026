@@ -2,12 +2,11 @@ import { useState, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { IconChevronRight, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
-import { GROUPS, ALL_PAGES } from './trang'
+import { useCan } from '../../store/configStore'
+import { GROUPS, ALL_PAGES, canOpen } from './trang'
 import { Dialog, Head } from './ui'
 import CoSoTab from './CoSoTab'
-import PhanQuyenTab from './PhanQuyenTab'
+import PhanQuyenPage from './PhanQuyenPage'
 import DanhMucPage from './DanhMucPage'
 import QuyDinhPage from './QuyDinhPage'
 import LyDoPage from './LyDoPage'
@@ -20,7 +19,7 @@ const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(
 
 const VIEWS = {
   'co-so': () => <div className="cd-card"><CoSoTab /></div>,
-  'tai-khoan': () => <div className="cd-card"><PhanQuyenTab /></div>,
+  'phan-quyen': (p) => <PhanQuyenPage {...p} />,
   'danh-ma': () => <DanhMaPage />,
   'quy-dinh-lich': (p) => <QuyDinhPage {...p} />,
   'cho-doi': () => <DanhMucPage kind="wait_rule" />,
@@ -32,10 +31,12 @@ const VIEWS = {
 }
 
 export default function CaiDatPage() {
-  const role = getUserRole(useAuthStore(s => s.user))
+  const can = useCan()
+  const pages = useMemo(() => ALL_PAGES.filter(canOpen(can)), [can])
+  const groups = GROUPS.map(g => ({ ...g, pages: g.pages.filter(canOpen(can)) })).filter(g => g.pages.length)
   const [params, setParams] = useSearchParams()
-  const key = VIEWS[params.get('trang')] ? params.get('trang') : null
-  const page = ALL_PAGES.find(p => p.key === key)
+  const page = pages.find(p => p.key === params.get('trang'))
+  const key = page?.key ?? null
   const [open, setOpen] = useState(() => new Set())
   const [q, setQ] = useState('')
   const [askLeave, setAskLeave] = useState(null)       // trang định sang khi còn thay đổi chưa lưu
@@ -44,12 +45,8 @@ export default function CaiDatPage() {
 
   const found = useMemo(() => {
     const words = plain(q.trim()).split(/\s+/).filter(Boolean)
-    return words.length ? ALL_PAGES.filter(p => words.every(w => plain(`${p.label} ${p.find}`).includes(w))) : null
-  }, [q])
-
-  if (role && !['QUAN_LY', 'CHU_DN'].includes(role)) {
-    return <AppLayout title="Cài đặt"><div style={{ padding: 40, textAlign: 'center', color: '#64708a' }}>Bạn không có quyền vào Cài đặt.</div></AppLayout>
-  }
+    return words.length ? pages.filter(p => words.every(w => plain(`${p.label} ${p.find}`).includes(w))) : null
+  }, [q, pages])
 
   const go = (k, force) => {
     if (k === key) return
@@ -75,7 +72,7 @@ export default function CaiDatPage() {
           <div className="cd-list">
             {found ? (found.length ? found.map(item) : <div className="cd-mut" style={{ padding: 10 }}>Không có cài đặt nào khớp.</div>) : <>
               <button className={`cd-g${key ? '' : ' on'}`} onClick={() => go(null)}><IconLayoutGrid size={16} /> Tổng quan</button>
-              {GROUPS.map(g => {
+              {groups.map(g => {
                 const isOpen = open.has(g.label) || g.pages.some(p => p.key === key)
                 return (
                   <div key={g.label}>
@@ -94,7 +91,7 @@ export default function CaiDatPage() {
           {key ? VIEWS[key]({ onDirty }) : <>
             <Head title="Cài đặt" />
             <div className="cd-card">
-              {GROUPS.map(g => (
+              {groups.map(g => (
                 <div key={g.label} className="cd-og">
                   <div className="cd-ct" style={{ margin: 0 }}><span className="cd-ci"><g.Icon size={17} /></span>{g.label}</div>
                   <div className="cd-chips">{g.pages.map(p => <button key={p.key} className="cd-chip" onClick={() => go(p.key)}><p.Icon size={15} />{p.label}</button>)}</div>

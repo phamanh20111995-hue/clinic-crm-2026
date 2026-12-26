@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -6,11 +7,10 @@ from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
-from apps.customers.access import is_clinical
+from apps.customers.access import get_viewable_customer
+from apps.quyen.services import can, contract_q, customer_q, scope
 from .models import Deposit, Contract
 
-MANAGEMENT_ROLES = frozenset({'QUAN_LY', 'CHU_DN'})
-PAY_ROLES = {'KE_TOAN'} | MANAGEMENT_ROLES
 DEPOSIT_LOG_FIELDS = ('amount', 'cash_amount', 'transfer_amount', 'method', 'reason', 'so_phieu',
                       'nguoi_nhan_id', 'received_at', 'verify_status', 'verify_note')
 
@@ -68,7 +68,7 @@ def _deposit_row(d, user=None):
         'settle_method': d.settle_method,
         'settle_note': d.settle_note,
         'created_at': d.created_at.isoformat(),
-        'can_i_verify': bool(user and d.verify_status in ('cho_xac_nhan', 'lech') and getattr(user, 'role', None) in PAY_ROLES and user.id != d.received_by_id),
+        'can_i_verify': bool(user and d.verify_status in ('cho_xac_nhan', 'lech') and can(user, 'deposits.confirm') and user.id != d.received_by_id),
     }
 
 
@@ -90,12 +90,16 @@ def _split_amounts(data):
 def deposit_list_create(request):
     """GET: danh sach coc (filter status, customer_id). POST: tao phieu coc (bat ky nhan su)."""
     if request.method == 'POST':
+        if not can(request.user, 'deposits.create'):
+            return Response({'detail': 'Bạn không có quyền tạo phiếu cọc. Báo Kế toán viết cọc.'}, status=403)
         d = request.data or {}
         amount, cash, trans, method = _split_amounts(d)
         if amount <= 0:
             return Response({'detail': 'So tien coc phai lon hon 0.'}, status=400)
         if not d.get('customer'):
             return Response({'detail': 'Thieu khach hang.'}, status=400)
+        if not get_viewable_customer(request.user, d['customer']):
+            return Response({'detail': 'Khách này ngoài phạm vi của bạn.'}, status=404)
         dep = Deposit.objects.create(
             code=next_code('deposit', _num(d.get('clinic_id')) or None),
             customer_id=d.get('customer'),
@@ -114,9 +118,10 @@ def deposit_list_create(request):
         )
         return Response(_deposit_row(dep, request.user), status=201)
 
-    if is_clinical(request.user):
+    sc = scope(request.user, 'deposits.read')
+    if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
-    qs = Deposit.objects.select_related('customer', 'received_by', 'verified_by', 'nguoi_nhan', 'applied_contract', 'settled_by').prefetch_related('applied_contract__applied_deposits').filter(is_deleted=False)
+    qs = Deposit.objects.select_related('customer', 'received_by', 'verified_by', 'nguoi_nhan', 'applied_contract', 'settled_by').prefetch_related('applied_contract__applied_deposits').filter(customer_q(request.user, sc, 'customer__') | Q(received_by=request.user), is_deleted=False)
     status = request.query_params.get('status')
     verify_status = request.query_params.get('verify_status')
     customer_id = request.query_params.get('customer_id')
@@ -133,12 +138,13 @@ def deposit_list_create(request):
 @permission_classes([IsAuthenticated])
 def deposit_customer_contracts(request):
     """HD cua 1 khach (da duyet, con no) de tru coc vao — gom ca DV/SP khach doi sang."""
-    if is_clinical(request.user):
+    sc = scope(request.user, 'contracts.read')
+    if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     customer_id = request.query_params.get('customer_id')
     if not customer_id:
         return Response([])
-    qs = Contract.objects.prefetch_related('payments', 'applied_deposits').filter(customer_id=customer_id, is_deleted=False, approval_status='approved')
+    qs = Contract.objects.prefetch_related('payments', 'applied_deposits').filter(contract_q(request.user, sc), customer_id=customer_id, is_deleted=False, approval_status='approved')
     rows = []
     for c in qs:
         rows.append({
@@ -153,7 +159,7 @@ def deposit_customer_contracts(request):
 @permission_classes([IsAuthenticated])
 def deposit_apply(request, pk):
     """Tru coc vao 1 HD (dich vu ban dau HOAC SP/DV khach doi sang). Body {contract_id}."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'deposits.confirm'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     dep = Deposit.objects.filter(pk=pk, is_deleted=False).first()
     if not dep:
@@ -180,7 +186,7 @@ def deposit_apply(request, pk):
 @permission_classes([IsAuthenticated])
 def deposit_settle(request, pk):
     """Tat toan coc: action=hoan (tra khach) hoac mat (PK giu -> thu nhap khac). Body {action, settle_method, note}."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'deposits.confirm'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     dep = Deposit.objects.filter(pk=pk, is_deleted=False).first()
     if not dep:
@@ -209,7 +215,7 @@ def deposit_delete(request, pk):
     dep = Deposit.objects.filter(pk=pk, is_deleted=False).first()
     if not dep:
         return Response({'detail': 'Khong tim thay.'}, status=404)
-    is_owner = (dep.received_by_id == request.user.id) or getattr(request.user, 'role', None) in MANAGEMENT_ROLES
+    is_owner = (dep.received_by_id == request.user.id) or can(request.user, 'deposits.manage')
     if not is_owner:
         return Response({'detail': 'Khong co quyen xoa.'}, status=403)
     if dep.status != 'giu':
@@ -223,7 +229,7 @@ def deposit_delete(request, pk):
 @permission_classes([IsAuthenticated])
 def deposit_verify(request, pk):
     """KT xac nhan thu coc hoac bao lech (maker-checker). Body {action: xac_nhan|lech, note}."""
-    if getattr(request.user, 'role', None) not in PAY_ROLES:
+    if not can(request.user, 'deposits.confirm'):
         return Response({'detail': 'Khong co quyen xac nhan.'}, status=403)
     dep = Deposit.objects.filter(pk=pk, is_deleted=False).first()
     if not dep:
@@ -259,7 +265,7 @@ def deposit_edit(request, pk):
         return Response({'detail': 'Khong tim thay coc.'}, status=404)
     if dep.verify_status not in ('cho_xac_nhan', 'lech') or dep.status != 'giu':
         return Response({'detail': 'Chi sua duoc phieu coc dang cho xac nhan / bi lech.'}, status=400)
-    is_owner = request.user.id in (dep.received_by_id, dep.nguoi_nhan_id) or getattr(request.user, 'role', None) in (MANAGEMENT_ROLES | {'KE_TOAN'})
+    is_owner = request.user.id in (dep.received_by_id, dep.nguoi_nhan_id) or can(request.user, 'deposits.confirm')
     if not is_owner:
         return Response({'detail': 'Chi nguoi ghi (hoac KT/QL) duoc sua.'}, status=403)
     d = request.data or {}

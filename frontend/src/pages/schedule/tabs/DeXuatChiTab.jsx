@@ -4,6 +4,7 @@ import { getExpenses, approveExpense, rejectExpense, deleteExpense, payExpense }
 import { getClinics } from '../../../api/clinics'
 import useAuthStore from '../../../store/authStore'
 import { getUserRole } from '../../../utils/rolesV2'
+import { useCan } from '../../../store/configStore'
 import ChiModal from '../../ketoan/modals/ChiModal'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import toast from 'react-hot-toast'
@@ -90,6 +91,7 @@ function GhiChiModal({ expense, onClose, onDone }) {
 export default function DeXuatChiTab() {
   const user = useAuthStore(s => s.user)
   const role = getUserRole(user)
+  const can = useCan()
   const isApprover = APPROVER_ROLES.includes(role)
 
   const [view, setView] = useState('mine')
@@ -216,7 +218,7 @@ export default function DeXuatChiTab() {
                       <button onClick={() => doApprove(e)} style={{ padding: '3px 9px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', marginLeft: 4 }}><IconCheck size={11} style={{ verticalAlign: 'middle' }} /> Duyệt</button>
                       <button onClick={() => doReject(e)} style={{ padding: '3px 9px', border: 'none', borderRadius: 6, background: '#dc2626', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', marginLeft: 4 }}><IconX size={11} style={{ verticalAlign: 'middle' }} /></button>
                     </>}
-                    {e.status === 'da_duyet' && (role === 'KE_TOAN' || role === 'QUAN_LY' || role === 'CHU_DN' || e.requested_by_name === user?.display_name) &&
+                    {e.status === 'da_duyet' && can('expense.pay') &&
                       <button onClick={() => setGhiChi(e)} style={{ padding: '3px 10px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', marginLeft: 4 }}>Ghi chi</button>}
                     {view === 'mine' && e.status === 'tu_choi' && <button onClick={() => { setEditing(e); setShowModal(true) }} style={{ padding: '3px 10px', border: 'none', borderRadius: 6, background: '#b45309', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', marginLeft: 4 }}>Sửa & gửi lại</button>}
                     {view === 'mine' && e.status === 'cho_duyet' && canEdit(e) && <>

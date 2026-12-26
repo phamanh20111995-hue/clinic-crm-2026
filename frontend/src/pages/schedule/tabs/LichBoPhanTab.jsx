@@ -5,9 +5,9 @@ import { getClinics } from '../../../api/clinics'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import useAuthStore from '../../../store/authStore'
 import { getUserRole } from '../../../utils/rolesV2'
+import { useCan } from '../../../store/configStore'
 
 const ACCENT = '#0369a1'
-const MANAGEMENT = ['QUAN_LY', 'CHU_DN', 'KE_TOAN']
 const DAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN']
 const DEPARTMENTS = ['Tele', 'Sale', 'CSKH', 'MKT', 'Trực page', 'Y tế', 'Lễ tân', 'Kế toán', 'Ban quản lý']
 const SHIFT_BG = { sang: ['#dbeafe', '#1e40af'], chieu: ['#fef3c7', '#92400e'], toi: ['#ede9fe', '#6d28d9'], full: ['#dcfce7', '#15803d'] }
@@ -29,7 +29,7 @@ const inp = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7,
 export default function LichBoPhanTab() {
   const user = useAuthStore(s => s.user)
   const role = getUserRole(user)
-  const isManagement = MANAGEMENT.includes(role)
+  const isManagement = useCan()('attendance.read_all')
 
   const [weekStart, setWeekStart] = useState(() => getMonday())
   const [data, setData] = useState({ department: null, assignments: [] })

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import Modal from '../../components/ui/Modal'
 import { createCustomer, updateCustomer, checkPhone } from '../../api/customers'
 import { getMktUsers, getTeleUsers, getServices, getAllUsers } from '../../api/letan'
-import { useCatalog, catalogOptions } from '../../store/configStore'
+import { useCan, useCatalog, catalogOptions } from '../../store/configStore'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
 import toast from 'react-hot-toast'
@@ -42,10 +42,11 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
   const groups = useCatalog('group')
   const currentUser = useAuthStore(s => s.user)
   const myRole = getUserRole(currentUser)
-  const canAssignCskh = ['LEAD_CSKH', 'QUAN_LY', 'CHU_DN'].includes(myRole)
-  const canAssignTele = ['LEAD_TELE', 'QUAN_LY', 'CHU_DN', 'TRUC_PAGE'].includes(myRole)
-  const canAssignSale = ['LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'LE_TAN'].includes(myRole)
-  const canAssignAds  = ['LEAD_MKT', 'QUAN_LY', 'CHU_DN', 'TRUC_PAGE'].includes(myRole)
+  const can = useCan()
+  const canAssignCskh = can('assign.cskh')
+  const canAssignTele = can('assign.tele')
+  const canAssignSale = can('assign.sale')
+  const canAssignAds = can('assign.ads')
   const isLetan      = myRole === 'LE_TAN'
   const isWalkin     = form => form.source === 'walkin'
   const lockStyle    = { background: '#f8fafc', cursor: 'not-allowed' }

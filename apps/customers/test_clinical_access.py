@@ -60,8 +60,8 @@ class ClinicalAccessTests(APITestCase):
         for who in ('lan', 'ktv'):
             self.client.force_authenticate(self.u[who])
             r = self.client.patch(f'/api/customers/{self.customer.id}/', {'full_name': 'X'}, format='json')
-            self.assertEqual(r.status_code, 404)
-            self.assertEqual(self.rows(self.get(who, '/api/customers/')), [])
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual([c['id'] for c in self.rows(self.get(who, '/api/customers/'))], [self.customer.id])   # chỉ khách có lịch với mình
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.full_name, 'Khách A')
 

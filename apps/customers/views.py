@@ -17,40 +17,19 @@ from .serializers import (
     CustomerImageSerializer, CallHistorySerializer,
     ReturnRequestSerializer, CustomerCskhAssignSerializer,
 )
-from .access import clinical_customer_ids, get_viewable_customer, in_charge_q, is_clinical
+from .access import get_viewable_customer
 from .pagination import CustomerPagination
-from apps.accounts.permissions import IsLeadTele, IsLeadOrAbove, HasFullCustomerAccess
+from apps.quyen.services import appointment_q, can, customer_q, department, scope
 from apps.chat.notifications import send_notification, send_notification_to_roles
 
 
 def _customer_queryset(user, detail=False):
-    """
-    RBAC filter theo CLAUDE.md:
-    - FULL_ACCESS_ROLES → tất cả KH chưa xoá
-    - SALE → chỉ KH do mình phụ trách
-    - TELE → KH được assign (hàng chờ)
-    """
-    from apps.accounts.models import FULL_ACCESS_ROLES
-    qs = Customer.objects.filter(is_deleted=False)
+    """Khach trong pham vi cua nguoi dung (quyen 'customers.read'). Dung cho moi noi dong toi ho so khach."""
+    qs = Customer.objects.filter(is_deleted=False).select_related('tele', 'sale', 'cskh', 'ads', 'truc_page')
     if detail:
-        qs = qs.select_related('tele','sale','cskh','created_by').prefetch_related('calls','images')
-    else:
-        qs = qs.select_related('tele','sale','cskh')
-
-    if user.role in FULL_ACCESS_ROLES:
-        return qs
-    if user.role == 'SALE':
-        return qs.filter(sale=user)
-    if user.role == 'TELE':
-        return qs.filter(tele=user)
-    if user.role == 'CSKH':
-        return qs.filter(cskh=user)
-    if user.role == 'LEAD_CSKH':
-        return qs
-    if user.role == 'TRUC_PAGE':
-        return qs
-    # Vai trò khác không có quyền xem hồ sơ KH
-    return qs.none()
+        qs = qs.select_related('created_by').prefetch_related('calls', 'images')
+    sc = scope(user, 'customers.read')
+    return qs if sc == 'all' else qs.filter(customer_q(user, sc))
 
 
 class CustomerFilter(django_filters.FilterSet):
@@ -105,6 +84,11 @@ class CustomerListCreateView(generics.ListCreateAPIView):
     def get_serializer_class(self):
         return CustomerCreateSerializer if self.request.method == 'POST' else CustomerListSerializer
 
+    def create(self, request, *args, **kwargs):
+        if not can(request.user, 'customers.create'):
+            return Response({'detail': 'Bạn không có quyền tạo khách.'}, status=403)
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         customer = serializer.save()
         try:
@@ -129,12 +113,12 @@ class CustomerDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        if self.request.method == 'GET' and is_clinical(user):
-            # BS/KTV: CHI XEM ho so khach co lich gan cho minh (sua van bi chan ben duoi).
-            return (Customer.objects.filter(is_deleted=False, pk__in=clinical_customer_ids(user))
-                    .select_related('tele', 'sale', 'cskh', 'created_by').prefetch_related('images'))
-        return _customer_queryset(user, detail=True)
+        return _customer_queryset(self.request.user, detail=True)
+
+    def update(self, request, *args, **kwargs):
+        if not can(request.user, 'customers.update'):
+            return Response({'detail': 'Bạn không có quyền sửa hồ sơ khách.'}, status=403)
+        return super().update(request, *args, **kwargs)
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
@@ -164,7 +148,7 @@ def check_phone(request):
 @permission_classes([IsAuthenticated])
 def assign_customer(request, pk):
     """POST /api/customers/{id}/assign/ – Phân công Tele/Sale (Lead+)."""
-    if request.user.role not in ('LEAD_TELE','LEAD_SALE','QUAN_LY','CHU_DN'):
+    if not all(can(request.user, f'assign.{f}') for f in ('tele', 'sale') if f in request.data):
         return Response({'detail': 'Không có quyền phân công.'}, status=403)
     customer = Customer.objects.filter(pk=pk, is_deleted=False).first()
     if not customer:
@@ -189,7 +173,7 @@ def assign_customer(request, pk):
 @permission_classes([IsAuthenticated])
 def assign_cskh(request, pk):
     """POST /api/customers/{id}/assign-cskh/ – Phân công CSKH (Lead CSKH+)."""
-    if request.user.role not in ('LEAD_CSKH', 'QUAN_LY', 'CHU_DN'):
+    if not can(request.user, 'assign.cskh'):
         return Response({'detail': 'Không có quyền phân công CSKH.'}, status=403)
     customer = Customer.objects.filter(pk=pk, is_deleted=False).first()
     if not customer:
@@ -210,13 +194,15 @@ def assign_cskh(request, pk):
             )
     except Exception:
         pass
-    return Response(CustomerDetailSerializer(customer).data)
+    return Response(CustomerDetailSerializer(customer, context={'request': request}).data)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upload_image(request, pk):
     """POST /api/customers/{id}/images/ – Upload ảnh KH."""
+    if not can(request.user, 'customers.photos'):
+        return Response({'detail': 'Bạn không có quyền tải ảnh lên hồ sơ.'}, status=403)
     customer = _customer_queryset(request.user).filter(pk=pk).first()
     if not customer:
         return Response({'detail': 'Không tìm thấy KH.'}, status=404)
@@ -250,7 +236,8 @@ def page_stats(request):
     ) + Coalesce(
         Sum('contracts__transfer_amount', filter=Q(contracts__sale_round='sale')), 0, output_field=DecimalField()
     )
-    agg = qs.aggregate(round1_value=zero, round1_paid=paid)
+    sc = scope(request.user, 'customers.view_round1')
+    agg = qs.filter(customer_q(request.user, sc)).aggregate(round1_value=zero, round1_paid=paid)
     r1_value = float(agg['round1_value'] or 0)
     r1_paid = float(agg['round1_paid'] or 0)
     r1_debt = r1_value - r1_paid
@@ -259,9 +246,9 @@ def page_stats(request):
         'total': total,
         'dat_lich': dat_lich,
         'nong_today': nong_today,
-        'round1_value': r1_value,
-        'round1_paid': r1_paid,
-        'round1_debt': r1_debt,
+        'round1_value': r1_value if sc else None,
+        'round1_paid': r1_paid if sc else None,
+        'round1_debt': r1_debt if sc else None,
     })
 
 @api_view(['GET'])
@@ -275,8 +262,8 @@ def cskh_stats(request):
     today = timezone.localdate()
 
     qs = _customer_queryset(user).filter(is_customer=True)
-    if user.role == 'CSKH':
-        qs = qs.filter(cskh=user)
+    if department(user.role) and not user.role.startswith('LEAD_'):   # nhan vien: so cua khach minh cham
+        qs = qs.filter(**{department(user.role)[0]: user})
 
     total = qs.count()
 
@@ -326,7 +313,8 @@ def customers_stats(request):
     new_month = qs.filter(created_at__year=today.year, created_at__month=today.month).count()
     cham_soc = qs.filter(status='dang_cham_soc').count()
 
-    con = Contract.objects.filter(customer__in=qs, approval_status='approved', is_deleted=False)
+    money = scope(user, 'customers.view_money')
+    con = Contract.objects.filter(customer_q(user, money, 'customer__'), customer__in=qs, approval_status='approved', is_deleted=False)
     agg = con.aggregate(
         revenue=Coalesce(Sum('final_amount'),    Value(0), output_field=DecimalField()),
         paid_ck=Coalesce(Sum('transfer_amount'), Value(0), output_field=DecimalField()),
@@ -340,9 +328,9 @@ def customers_stats(request):
         'total':     total,
         'new_month': new_month,
         'cham_soc':  cham_soc,
-        'revenue':   revenue,
-        'paid':      paid,
-        'debt':      debt,
+        'revenue':   revenue if money else None,
+        'paid':      paid if money else None,
+        'debt':      debt if money else None,
     })
 
 
@@ -400,11 +388,8 @@ def sale_stats(request):
     })
 
 def _hidden_channels(user):
-    """Phan quyen kenh ghi chu theo vai. BS/KTV khong xem/ghi kenh Khai thac."""
-    role = getattr(user, 'role', None)
-    if role in ('BS', 'KTV'):
-        return {'khai_thac'}
-    return set()
+    """Kenh Khai thac (tu van, gia) can quyen 'notes.consult'."""
+    return set() if can(user, 'notes.consult') else {'khai_thac'}
 
 
 class CustomerNoteListCreateView(generics.ListCreateAPIView):
@@ -426,9 +411,7 @@ class CustomerNoteListCreateView(generics.ListCreateAPIView):
         hidden = _hidden_channels(self.request.user)
         if hidden:
             qs = qs.exclude(channel__in=hidden)
-        if is_clinical(self.request.user):
-            qs = qs.filter(customer_id__in=clinical_customer_ids(self.request.user))
-        return qs
+        return qs.filter(customer__in=_customer_queryset(self.request.user))
 
     def perform_create(self, serializer):
         from rest_framework.exceptions import PermissionDenied
@@ -436,12 +419,11 @@ class CustomerNoteListCreateView(generics.ListCreateAPIView):
         if channel in _hidden_channels(self.request.user):
             raise PermissionDenied('Bạn không có quyền ghi vào kênh này.')
         user = self.request.user
-        if is_clinical(user):
-            if not get_viewable_customer(user, serializer.validated_data['customer'].id):
-                raise PermissionDenied('Khách này không có lịch với bạn.')
-            appt = serializer.validated_data.get('appointment')
-            if appt and not type(appt).objects.filter(in_charge_q(user), pk=appt.pk).exists():
-                raise PermissionDenied('Buổi khám của người khác, bạn chỉ được xem.')
+        if not get_viewable_customer(user, serializer.validated_data['customer'].id):
+            raise PermissionDenied('Khách này ngoài phạm vi của bạn.')
+        appt = serializer.validated_data.get('appointment')
+        if appt and not type(appt).objects.filter(appointment_q(user, scope(user, 'appointments.read')), pk=appt.pk).exists():
+            raise PermissionDenied('Buổi khám của người khác, bạn chỉ được xem.')
         serializer.save(author=self.request.user)
 
 
@@ -455,7 +437,7 @@ class CustomerNoteDeleteView(generics.DestroyAPIView):
     def delete(self, request, *args, **kwargs):
         note = self.get_object()
         u = request.user
-        if note.author_id != u.id and u.role not in ('QUAN_LY', 'CHU_DN'):
+        if note.author_id != u.id and not can(u, 'notes.manage'):
             return Response({'detail': 'Chỉ người tạo ghi chú hoặc quản lý mới được xóa.'}, status=403)
         note.is_deleted = True
         note.save(update_fields=['is_deleted'])
@@ -463,7 +445,6 @@ class CustomerNoteDeleteView(generics.DestroyAPIView):
 
 
 # ===== LE TAN: tim khach (chi khach DA CO LIEU TRINH) + context khi dat lich =====
-_LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
 
 
 @api_view(['GET'])
@@ -473,7 +454,7 @@ def letan_search(request):
     (co >=1 luot hen) HOAC da co lieu trinh. KHONG tra lead cold cua Tele (chua tung
     co luot hen -> tranh mau thuan quy trinh). Nho vay khach 'chua chot' (co luot hen,
     chua co lieu trinh) van tim lai duoc de mo lai ho so, khoi nhap lai."""
-    if request.user.role not in _LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Không có quyền.'}, status=403)
     q = (request.query_params.get('q') or '').strip()
     if len(q) < 2:
@@ -497,7 +478,7 @@ def letan_search(request):
 def booking_context(request, pk):
     """GET /api/customers/{id}/booking-context/ — khi le tan chon khach:
     lich hom nay (chong trung) + goi dang theo/con buoi + luu y (khieu nai)."""
-    if request.user.role not in _LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Không có quyền.'}, status=403)
     c = Customer.objects.filter(pk=pk, is_deleted=False).first()
     if not c:
@@ -539,7 +520,7 @@ def merge_customer(request, pk):
     Gop khach SOURCE vao khach TARGET (pk). Chuyen toan bo du lieu lien quan
     tu source -> target roi AN (soft-delete) source. Chi QUAN_LY / CHU_DN.
     Khong doi phone (source giu phone cu, chi is_deleted=True)."""
-    if request.user.role not in ('QUAN_LY', 'CHU_DN'):
+    if not can(request.user, 'customers.merge'):
         return Response({'detail': 'Chỉ Quản lý / Chủ DN được gộp khách.'}, status=403)
 
     target = Customer.objects.filter(pk=pk, is_deleted=False).first()

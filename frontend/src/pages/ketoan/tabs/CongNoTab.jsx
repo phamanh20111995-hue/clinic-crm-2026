@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { IconClockDollar, IconUsers, IconBuildingBank, IconCheck } from '@tabler/icons-react'
 import { getCongNo, getInstallments, confirmInstallment } from '../../../api/payments'
 import KetoanListShell from '../components/KetoanListShell'
+import { useCan } from '../../../store/configStore'
 import ThuNoKTModal from '../modals/ThuNoKTModal'
 import toast from 'react-hot-toast'
 
@@ -11,6 +12,7 @@ const NO_COLS = ['Số HĐ', 'KH', 'SĐT', 'Tổng HĐ', 'Đã thu', 'Còn nợ'
 const TG_COLS = ['Số HĐ', 'KH', 'Nhà tài trợ', 'Loại', 'Gốc', 'PK thực nhận', 'Chi phí PK', 'Ngày dự kiến', '']
 
 export default function CongNoTab() {
+  const can = useCan()
   const [view, setView] = useState('no') // 'no' = công nợ | 'tragop' = trả góp chờ về két
   const [congno, setCongno] = useState([])
   const [installments, setInstallments] = useState([])
@@ -101,10 +103,10 @@ export default function CongNoTab() {
                       <td style={{ ...tdR, color: '#15803d' }}>{fmt(c.paid)}đ</td>
                       <td style={{ ...tdR, color: '#dc2626', fontWeight: 700 }}>{fmt(c.remaining)}đ</td>
                       <td style={tdAction}>
-                        <button onClick={() => setThuNoTarget({ id: c.contract_id, customer_name: c.customer_name, final_amount: c.final_amount, paid: c.paid, remaining: c.remaining })}
+                        {can('payments.create') && <button onClick={() => setThuNoTarget({ id: c.contract_id, customer_name: c.customer_name, final_amount: c.final_amount, paid: c.paid, remaining: c.remaining })}
                           style={{ padding: '3px 11px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                           Thu nợ
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   ))}
@@ -131,10 +133,10 @@ export default function CongNoTab() {
                       <td style={{ ...tdR, color: '#854d0e' }}>{fmt(i.pk_cost)}đ</td>
                       <td style={{ padding: '7px 11px', color: '#1e40af', fontWeight: 600 }}>{i.expected_date ?? '—'}</td>
                       <td style={tdAction}>
-                        <button onClick={() => confirmVe(i)}
+                        {can('payments.verify') && <button onClick={() => confirmVe(i)}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 11px', border: 'none', borderRadius: 6, background: '#1e40af', color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                           <IconCheck size={11} /> Về két
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   ))}

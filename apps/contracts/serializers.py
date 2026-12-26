@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 from apps.cauhinh.codes import next_code
+from apps.quyen.services import customer_in_scope, scope
 from .models import Contract, TreatmentCourse, TreatmentSession
 
 
@@ -142,9 +143,8 @@ class ContractCreateSerializer(serializers.ModelSerializer):
 
     def validate_customer(self, customer):
         user = self.context['request'].user
-        # SALE chỉ tạo HĐ cho KH của mình
-        if user.role == 'SALE' and customer.sale_id != user.id:
-            raise serializers.ValidationError('Bạn chỉ tạo HĐ cho KH do mình phụ trách.')
+        if not customer_in_scope(user, customer, scope(user, 'contracts.read')):
+            raise serializers.ValidationError('Bạn chỉ tạo HĐ cho khách trong phạm vi mình phụ trách.')
         return customer
 
     def create(self, validated_data):

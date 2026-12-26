@@ -4,10 +4,16 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 
+from apps.quyen.services import can, role_users_q, scope
 from .models import KPITarget, KPIRecord
 from .serializers import KPIRecordSerializer, KPITargetSerializer
 
-FULL_ACCESS = frozenset(['QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE', 'LEAD_TELE', 'LEAD_CSKH'])
+
+def _department_users(user, roles):
+    """Nhan su cua mot bo phan, trong pham vi duoc xem KPI."""
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    return User.objects.filter(role_users_q(user, scope(user, 'reports.read')), role__in=roles, is_active=True)
 
 
 def _get_period(request):
@@ -106,16 +112,7 @@ def kpi_dashboard(request):
     User = get_user_model()
 
     user = request.user
-    if user.role in ('QUAN_LY', 'CHU_DN', 'KE_TOAN'):
-        users = User.objects.filter(is_active=True)
-    elif user.role == 'LEAD_SALE':
-        users = User.objects.filter(role__in=['SALE', 'LEAD_SALE'], is_active=True)
-    elif user.role == 'LEAD_TELE':
-        users = User.objects.filter(role__in=['TELE', 'LEAD_TELE'], is_active=True)
-    elif user.role == 'LEAD_CSKH':
-        users = User.objects.filter(role__in=['CSKH', 'LEAD_CSKH'], is_active=True)
-    else:
-        users = User.objects.filter(pk=user.pk)
+    users = User.objects.filter(role_users_q(user, scope(user, 'reports.read')), is_active=True)
 
     records = [_compute_kpi(u, month, year) for u in users]
 
@@ -167,16 +164,11 @@ def kpi_tele(request):
     if err:
         return err
 
-    from django.contrib.auth import get_user_model
     from apps.customers.models import CallHistory, Customer
     from apps.appointments.models import Appointment
-    User = get_user_model()
 
     user = request.user
-    if user.role in ('QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_TELE'):
-        tele_users = User.objects.filter(role__in=['TELE', 'LEAD_TELE'], is_active=True)
-    else:
-        tele_users = User.objects.filter(pk=user.pk)
+    tele_users = _department_users(user, ['TELE', 'LEAD_TELE'])
 
     result = []
     for u in tele_users:
@@ -218,16 +210,11 @@ def kpi_sale(request):
     if err:
         return err
 
-    from django.contrib.auth import get_user_model
     from apps.contracts.models import Contract
     from apps.customers.models import Customer
-    User = get_user_model()
 
     user = request.user
-    if user.role in ('QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE'):
-        sale_users = User.objects.filter(role__in=['SALE', 'LEAD_SALE'], is_active=True)
-    else:
-        sale_users = User.objects.filter(pk=user.pk)
+    sale_users = _department_users(user, ['SALE', 'LEAD_SALE'])
 
     result = []
     for u in sale_users:
@@ -276,7 +263,7 @@ def kpi_truc_page(request):
     Funnel: Lead vào → Tele gọi → Lịch hẹn → Khám → HĐ.
     Chỉ QUAN_LY / CHU_DN / LEAD_SALE xem được.
     """
-    if request.user.role not in ('QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE'):
+    if not can(request.user, 'reports.page'):
         return Response({'detail': 'Không có quyền xem KPI trực page.'}, status=403)
 
     year, month, err = _get_period(request)
@@ -364,12 +351,11 @@ def kpi_targets(request):
         if err:
             return err
         qs = KPITarget.objects.filter(year=year, month=month).select_related('user')
-        if request.user.role not in FULL_ACCESS:
-            qs = qs.filter(user=request.user)
+        qs = qs.filter(role_users_q(request.user, scope(request.user, 'reports.read'), 'user__'))
         return Response(KPITargetSerializer(qs, many=True).data)
 
     # POST
-    if request.user.role not in ('QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE', 'LEAD_TELE', 'LEAD_CSKH'):
+    if not can(request.user, 'reports.targets'):
         return Response({'detail': 'Không có quyền thiết lập KPI target.'}, status=403)
 
     from django.contrib.auth import get_user_model

@@ -9,6 +9,7 @@ from apps.accounts.models import Clinic
 from apps.accounts.scoping import accessible_clinic_ids, get_active_clinic
 from apps.audit.services import diff, log, snapshot
 from apps.customers.models import CareRule
+from apps.quyen.services import role_perms
 from apps.services.models import Service
 
 from .catalog import KINDS, make_code
@@ -54,6 +55,7 @@ def bootstrap(request):
     clinic = get_active_clinic() or request.user.home_clinic_id
     return Response({
         'can_edit': can_edit_settings(request.user),
+        'perms': {k: v for k, v in role_perms(request.user.role).items() if v},
         'settings': {k: get_setting(k, clinic) for k in SETTINGS if not k.startswith('code.')},
         'catalogs': {k: [_item(i) for i in catalog_items(k)] for k in KINDS},
     })

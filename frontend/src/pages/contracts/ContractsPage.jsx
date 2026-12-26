@@ -8,8 +8,7 @@ import ContractDetailModal from './ContractDetailModal'
 import ContractFormModal from './ContractFormModal'
 import { getContracts, submitContract, approveContract, rejectContract } from '../../api/contracts'
 import { fmtMoney, fmtDateTime } from '../../utils/format'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import toast from 'react-hot-toast'
 
 const APPROVAL = {
@@ -25,7 +24,6 @@ const PAYMENT = {
 }
 
 export default function ContractsPage() {
-  const { user } = useAuthStore()
   const [contracts, setContracts] = useState([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
@@ -47,8 +45,9 @@ export default function ContractsPage() {
 
   useEffect(() => { load() }, [load])
 
-  const canCreate = ['SALE','CSKH','LEAD_SALE','LEAD_CSKH','QUAN_LY','CHU_DN'].includes(getUserRole(user))
-  const isKT = ['KE_TOAN','QUAN_LY','CHU_DN'].includes(getUserRole(user))
+  const can = useCan()
+  const canCreate = can('contracts.create')
+  const isKT = can('contracts.approve')
 
   const handleSubmit = async (id, e) => {
     e.stopPropagation()

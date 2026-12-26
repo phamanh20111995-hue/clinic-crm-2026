@@ -1,9 +1,9 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Appointment, DayNote
-from apps.accounts.models import MANAGEMENT_ROLES
 from apps.cauhinh.services import get_setting
 from apps.customers.serializers import CustomerListSerializer
+from apps.quyen.services import appointment_in_scope, can, scope
 
 
 class DayNoteSerializer(serializers.ModelSerializer):
@@ -46,6 +46,11 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     customer_detail    = CustomerListSerializer(source='customer', read_only=True)
     treatment_course_names = serializers.SerializerMethodField()
     tua_status         = serializers.SerializerMethodField()
+    can_edit           = serializers.SerializerMethodField()
+
+    def get_can_edit(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        return can(user, 'appointments.update') and appointment_in_scope(user, obj, scope(user, 'appointments.read'))
 
     def get_treatment_course_names(self, obj):
         ids = obj.treatment_course_ids or []
@@ -79,7 +84,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'bs_dieu_tri', 'bs_dieu_tri_name',
             'ktv', 'ktv_name',
             'sale', 'sale_name',
-            'booked_by_name', 'is_walkin', 'tua_confirmed', 'tua_status',
+            'booked_by_name', 'is_walkin', 'tua_confirmed', 'tua_status', 'can_edit',
             'tua_confirmed_via_zalo', 'notes', 'treatment_course_ids', 'treatment_course_names',
             'checked_out_at', 'created_at', 'status_changed_at',
             'cancel_reason', 'cancel_note',
@@ -116,20 +121,20 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
-        """'done' chi vao bang checkout (tru buoi + chia tua). Da ve roi thi chi QL/Chu DN mo lai."""
+        """'done' chi vao bang checkout (tru buoi + chia tua). Mo lai can quyen 'appointments.reopen'."""
         old, new = self.instance.status, attrs.get('status', self.instance.status)
         if new == 'done' and old != 'done':
             raise serializers.ValidationError({'detail': 'Dùng nút "Hoàn thành" để cho khách về, hệ thống mới trừ buổi và chia tua.'})
         if old == 'done':
-            if new != 'done' and self.context['request'].user.role not in MANAGEMENT_ROLES:
+            if new != 'done' and not can(self.context['request'].user, 'appointments.reopen'):
                 raise serializers.ValidationError({'detail': 'Khách đã về. Muốn mở lại lượt này, nhờ Quản lý.'})
             ids = attrs.get('treatment_course_ids')
             if new == 'done' and ids is not None and ids != self.instance.treatment_course_ids:
                 raise serializers.ValidationError({'detail': 'Khách đã về, buổi đã trừ nên không đổi gói được. Nhờ Quản lý mở lại lượt này.'})
         if ('scheduled_at' in attrs and attrs['scheduled_at'] != self.instance.scheduled_at and not self.instance.is_walkin
-                and self.context['request'].user.role == 'LE_TAN'
+                and not can(self.context['request'].user, 'appointments.reschedule')
                 and get_setting('appt.walkin_edit_only', self.instance.clinic_id)):
-            raise serializers.ValidationError({'detail': 'Lịch này do bộ phận khác đặt. Bộ phận đó đổi giờ, lễ tân chỉ đổi giờ lịch khách vãng lai.'})
+            raise serializers.ValidationError({'detail': 'Lịch này do bộ phận khác đặt, bộ phận đó mới đổi giờ được. Bạn chỉ đổi giờ được lịch khách vãng lai.'})
         return self._validate_end(attrs, old, new)
 
     def _validate_end(self, attrs, old, new):

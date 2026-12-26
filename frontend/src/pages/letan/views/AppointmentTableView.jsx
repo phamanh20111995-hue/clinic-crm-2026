@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { SORT_OPTS, sortAppts, resolveSaleName } from './KanbanView'
 import InlineEditCell from '../../../components/common/InlineEditCell'
-import { useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog } from '../../../store/configStore'
 import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
 import { endText } from '../../../utils/endReason'
 import MachineMultiSelect from '../../../components/common/MachineMultiSelect'
@@ -192,6 +192,7 @@ export default function AppointmentTableView({
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
   // Advanced filter states
+  const can = useCan()
   const waitRules = useCatalog('wait_rule')
   const [sourceF,   setSourceF]   = useState('')
   const [groupF,    setGroupF]    = useState('')
@@ -256,7 +257,7 @@ export default function AppointmentTableView({
 
   // Options for inline edit cells
   const statusOptions    = [
-    ...Object.entries(STATUS_CFG).filter(([k]) => k !== 'cancelled' && k !== 'chua_chot').map(([k, c]) => ({ value: k, label: c.label })),
+    ...Object.entries(STATUS_CFG).filter(([k]) => k !== 'cancelled' && k !== 'chua_chot' && (k !== 'done' || can('appointments.checkout'))).map(([k, c]) => ({ value: k, label: c.label })),
     { value: 'chua_chot', label: 'Chưa chốt', color: '#9a3412' },
     { value: 'cancelled', label: 'Đã huỷ',   color: '#dc2626' },
     { value: 'khong_den', label: 'Không đến', color: '#dc2626' },
@@ -482,10 +483,10 @@ export default function AppointmentTableView({
                 ) : pageItems.map(appt => {
                   const cd    = appt.customer_detail ?? {}
                   const money = fmtMoney(cd.total_debt)
-                  const isDone = appt.status === 'done' || appt.status === 'cancelled' || appt.status === 'chua_chot'
+                  const isDone = !can('appointments.update') || appt.status === 'done' || appt.status === 'cancelled' || appt.status === 'chua_chot'
                   // isDone = lượt đã đóng (khoá field tư vấn + loại lượt).
                   // canDieuTri = đang ở chặng điều trị -> MỚI mở field điều trị.
-                  const canDieuTri = DIEU_TRI_STAGES.has(appt.status)
+                  const canDieuTri = can('appointments.update') && DIEU_TRI_STAGES.has(appt.status)
                   return (
                     <tr
                       key={appt.id}
@@ -569,6 +570,7 @@ export default function AppointmentTableView({
                           value={appt.status}
                           displayValue={<StatusBadge status={appt.status} status_display={appt.status_display} cancel_reason={appt.cancel_reason} cancel_note={endText(appt)} />}
                           options={statusOptions}
+                          disabled={!can('appointments.update') || (appt.status === 'done' && !can('appointments.reopen'))}
                           searchable={false}
                           onSave={(v) => {
                             if (v === 'cancelled') onOpenCancel?.(appt, 'huy')
@@ -596,7 +598,7 @@ export default function AppointmentTableView({
 
                       {/* 12 Sale — inline edit (chỉ khi chưa done/cancelled) */}
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        {saleUsers.length > 0 && !isDone && appt.visit_type === 'tu_van' ? (
+                        {saleUsers.length > 0 && !isDone && can('assign.sale') && appt.visit_type === 'tu_van' ? (
                           <InlineEditCell
                             value={appt.sale ?? ''}
                             displayValue={resolveSaleName(appt) || EMPTY}

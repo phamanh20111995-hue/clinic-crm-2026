@@ -1,17 +1,10 @@
 from rest_framework import generics, serializers
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 
-from apps.accounts.models import MANAGEMENT_ROLES
 from apps.accounts.scoping import scope_by_clinic
+from apps.quyen.views import needs
 
 from .models import ActivityLog
-
-
-class IsManagement(BasePermission):
-    message = 'Chỉ Quản lý / Chủ doanh nghiệp xem được nhật ký.'
-
-    def has_permission(self, request, view):
-        return getattr(request.user, 'role', None) in MANAGEMENT_ROLES
 
 
 class ActivityLogSerializer(serializers.ModelSerializer):
@@ -23,7 +16,7 @@ class ActivityLogSerializer(serializers.ModelSerializer):
 
 class ActivityLogListView(generics.ListAPIView):
     """GET /api/audit/?action=&target_type=&target_id=&actor=&from=&to="""
-    permission_classes = [IsAuthenticated, IsManagement]
+    permission_classes = [IsAuthenticated, needs('audit.read')]
     serializer_class = ActivityLogSerializer
 
     def get_queryset(self):

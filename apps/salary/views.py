@@ -7,14 +7,14 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Sum
 
+from apps.quyen.services import can
+from apps.quyen.views import needs
 from .models import SalaryConfig, MonthlySalary, CommissionRate, COMMISSION_ROLE_CHOICES
 from .serializers import (
     SalaryConfigSerializer, MonthlySalarySerializer,
     SalaryCalculateSerializer, SalaryApproveSerializer,
     CommissionRateSerializer,
 )
-
-FULL_HR = frozenset(['QUAN_LY', 'CHU_DN', 'KE_TOAN'])
 
 # Vai tro an hoa hong qua ContractCredit (acquisition) thay vi nguoi_ban
 ACQUISITION_ROLES = frozenset(['TELE', 'LEAD_TELE', 'MKT', 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE'])
@@ -26,7 +26,7 @@ ROLE_TO_CREDIT = {
 
 
 def _is_hr(user):
-    return user.role in FULL_HR
+    return can(user, 'salary.manage')
 
 
 # ─── Helpers tinh P3 (Performance) ────────────────────────────────────────────
@@ -141,7 +141,7 @@ def salary_config_detail(request, user_id):
 # ─── CommissionRate (% hoa hong theo vai tro) ─────────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, needs('salary.manage')])
 def commission_rate_list(request):
     """GET /api/salary/commission-rates/ — tra ve day du 12 vai tro (tao row thieu voi 0)."""
     existing = {r.role: r for r in CommissionRate.objects.all()}
@@ -174,7 +174,7 @@ def commission_rate_update(request, role):
 # ─── Service tua rate (don gia tua moi dich vu) ───────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, needs('tua.view_money')])
 def service_tua_list(request):
     """GET /api/salary/service-tua/ — danh sach dich vu + don gia tua."""
     from apps.services.models import Service
@@ -210,12 +210,10 @@ def service_tua_update(request, service_id):
 
 # ─── Bảng tua / Chia tua (maker-checker 2 lớp, gắn Appointment) ────────────────
 
-_TUA_MANAGE_ROLES = frozenset(['LE_TAN', 'KE_TOAN', 'QUAN_LY', 'CHU_DN'])
-
-
 def _tua_alloc_row(a, me=None):
     appt = a.appointment
     cust = appt.customer if (appt and appt.customer_id) else None
+    show_money = bool(me) and can(me, 'tua.view_money')   # chi Ke toan/quan ly thay so tien, ke ca nguoi duoc chia
     checked_out = bool(appt and appt.checked_out_at)
     counts_salary = (a.status == 'da_xac_nhan') and checked_out  # chỉ cái này mới vào lương P3
     return {
@@ -239,7 +237,7 @@ def _tua_alloc_row(a, me=None):
         'user_name': (a.user.get_full_name() or a.user.email) if a.user_id else '',
         'role': a.role,
         'role_display': a.get_role_display(),
-        'amount': int(a.amount or 0),
+        'amount': int(a.amount or 0) if show_money else None,
         'status': a.status,
         'status_display': a.get_status_display(),
         'reject_reason': a.reject_reason,
@@ -270,7 +268,7 @@ def tua_alloc_list(request):
         qs = qs.filter(appointment__scheduled_at__year=year, appointment__scheduled_at__month=month)
 
     mine = request.query_params.get('mine') in ('1', 'true', 'True')
-    can_manage = request.user.role in _TUA_MANAGE_ROLES
+    can_manage = can(request.user, 'tua.manage')
     if mine or not can_manage:
         qs = qs.filter(user=request.user)
 
@@ -279,6 +277,7 @@ def tua_alloc_list(request):
         qs = qs.filter(status=status_f)
 
     rows = [_tua_alloc_row(a, request.user) for a in qs]
+    show_money = can(request.user, 'tua.view_money')
     summary = {
         'total': len(rows),
         'cho_xac_nhan': sum(1 for r in rows if r['status'] == 'cho_xac_nhan'),
@@ -288,9 +287,9 @@ def tua_alloc_list(request):
         # da_xac_nhan nhung CHUA check-out -> chua tinh luong
         'cho_checkout': sum(1 for r in rows if r['status'] == 'da_xac_nhan' and not r['counts_salary']),
         'da_tinh_luong': sum(1 for r in rows if r['counts_salary']),
-        'tong_tua': sum(r['amount'] for r in rows if r['status'] == 'da_xac_nhan'),
+        'tong_tua': sum(r['amount'] for r in rows if r['status'] == 'da_xac_nhan') if show_money else None,
         # CHI tua da xac nhan + DA check-out moi vao luong (khop _tua_for)
-        'tong_tinh_luong': sum(r['amount'] for r in rows if r['counts_salary']),
+        'tong_tinh_luong': sum(r['amount'] for r in rows if r['counts_salary']) if show_money else None,
         'results': rows,
     }
     return Response(summary)
@@ -308,7 +307,7 @@ def tua_alloc_confirm(request, pk):
     if a.status == 'huy':
         return Response({'detail': 'Phần tua này đã bị hủy.'}, status=400)
 
-    is_mgmt = request.user.role in ('QUAN_LY', 'CHU_DN')
+    is_mgmt = can(request.user, 'tua.confirm_any')
     if not (is_mgmt or a.user_id == request.user.id):
         return Response({'detail': 'Chỉ người được chia tua mới được xác nhận.'}, status=403)
 
@@ -355,13 +354,15 @@ def tua_alloc_confirm(request, pk):
 def tua_alloc_edit(request, pk):
     """PUT /api/salary/tua-allocations/{id}/ — lễ tân/KT sửa số tua → reset về chờ xác nhận + báo lại."""
     from apps.contracts.models import TuaAllocation
-    if request.user.role not in _TUA_MANAGE_ROLES:
+    if not can(request.user, 'tua.manage'):
         return Response({'detail': 'Không có quyền sửa tua.'}, status=403)
     a = TuaAllocation.objects.filter(pk=pk).select_related('user', 'appointment__customer').first()
     if not a:
         return Response({'detail': 'Không tìm thấy phần tua.'}, status=404)
     if a.status == 'huy':
         return Response({'detail': 'Phần tua đã hủy, không sửa được.'}, status=400)
+    if 'amount' in request.data and not can(request.user, 'tua.view_money'):
+        return Response({'detail': 'Bạn không có quyền sửa số tiền tua.'}, status=403)
     try:
         new_amount = int(request.data.get('amount', a.amount) or 0)
     except (ValueError, TypeError):

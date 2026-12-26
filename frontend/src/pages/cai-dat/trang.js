@@ -4,9 +4,10 @@ import {
 } from '@tabler/icons-react'
 
 // Chỉ khai trang ĐÃ chạy thật. Trang làm sau thì thêm vào đây khi tính năng xong.
+// perm: có một trong các quyền là vào được; không khai thì cần quyền sửa Cài đặt.
 export const GROUPS = [
   { label: 'Phòng khám', Icon: IconBuilding, pages: [
-    { key: 'co-so', label: 'Thương hiệu, cơ sở, phòng', Icon: IconBuilding, find: 'tầng máy giường chi nhánh' },
+    { key: 'co-so', perm: ['branches.manage'], label: 'Thương hiệu, cơ sở, phòng', Icon: IconBuilding, find: 'tầng máy giường chi nhánh' },
     { key: 'danh-ma', label: 'Quy tắc đánh mã', Icon: IconHash, find: 'mã hợp đồng phiếu cọc đề xuất chi nhập kho tiền tố' },
   ] },
   { label: 'Lịch hẹn', Icon: IconCalendarEvent, pages: [
@@ -20,8 +21,9 @@ export const GROUPS = [
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
-    { key: 'tai-khoan', label: 'Tài khoản & cơ sở', Icon: IconUserShield, find: 'phân quyền vai trò nhân viên phạm vi' },
-    { key: 'nhat-ky', label: 'Nhật ký thao tác', Icon: IconHistory, find: 'lịch sử ai sửa tiền' },
+    { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },
+    { key: 'nhat-ky', perm: ['audit.read'], label: 'Nhật ký thao tác', Icon: IconHistory, find: 'lịch sử ai sửa tiền' },
   ] },
 ]
+export const canOpen = (can) => (p) => can(...(p.perm ?? ['settings.update']))
 export const ALL_PAGES = GROUPS.flatMap(g => g.pages)

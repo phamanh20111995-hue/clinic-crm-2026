@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { IconChecks, IconTrendingUp, IconClockDollar, IconPackage, IconFileCertificate, IconCoin, IconFingerprint, IconCalendarTime, IconFileInvoice, IconPlus, IconReportAnalytics, IconBuildingBank, IconReceipt2 } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import AppLayout from '../../components/layout/AppLayout'
 import { getContracts } from '../../api/ketoan'
 import { getPendingPayments } from '../../api/payments'
@@ -21,41 +20,40 @@ import ChamCongTab from './tabs/ChamCongTab'
 import CaLamViecTab from './tabs/CaLamViecTab'
 
 const ACCENT = '#b45309'
-const ALLOWED = ['KE_TOAN', 'QUAN_LY', 'CHU_DN']
 
 const TABS = [
-  { k: 'duyet', l: 'Duyệt & xác nhận thu', icon: IconChecks },
-  { k: 'dt', l: 'Doanh thu', icon: IconTrendingUp },
-  { k: 'dtct', l: 'Doanh thu chi tiết', icon: IconReportAnalytics },
-  { k: 'no', l: 'Công nợ', icon: IconClockDollar },
-  { k: 'doisoat', l: 'Đối soát', icon: IconBuildingBank },
-  { k: 'chi', l: 'Chi & Sổ quỹ', icon: IconReceipt2 },
-  { k: 'luong', l: 'Lương 3P', icon: IconCoin },
-  { k: 'kho', l: 'Kho', icon: IconPackage },
-  { k: 'thue', l: 'Hồ sơ thuế', icon: IconFileCertificate },
+  { k: 'duyet', perm: ['contracts.approve', 'payments.verify'], l: 'Duyệt & xác nhận thu', icon: IconChecks },
+  { k: 'dt', perm: ['contracts.read'], l: 'Doanh thu', icon: IconTrendingUp },
+  { k: 'dtct', perm: ['reports.revenue'], l: 'Doanh thu chi tiết', icon: IconReportAnalytics },
+  { k: 'no', perm: ['customers.view_debt'], l: 'Công nợ', icon: IconClockDollar },
+  { k: 'doisoat', perm: ['cashbook.manage'], l: 'Đối soát', icon: IconBuildingBank },
+  { k: 'chi', perm: ['cashbook.manage', 'expense.read_all', 'expense.pay'], l: 'Chi & Sổ quỹ', icon: IconReceipt2 },
+  { k: 'luong', perm: ['salary.manage', 'tua.view_money'], l: 'Lương 3P', icon: IconCoin },
+  { k: 'kho', perm: ['inventory.manage'], l: 'Kho', icon: IconPackage },
+  { k: 'thue', perm: ['screen.ketoan'], l: 'Hồ sơ thuế', icon: IconFileCertificate },
   null,
-  { k: 'chamcong', l: 'Chấm công', icon: IconFingerprint },
-  { k: 'ca', l: 'Ca làm việc', icon: IconCalendarTime },
+  { k: 'chamcong', perm: ['attendance.manage'], l: 'Chấm công', icon: IconFingerprint },
+  { k: 'ca', perm: ['attendance.manage'], l: 'Ca làm việc', icon: IconCalendarTime },
   null,
-  { k: 'tao_hd', l: 'Tạo HĐ', icon: IconFileInvoice },
+  { k: 'tao_hd', perm: ['contracts.create'], l: 'Tạo HĐ', icon: IconFileInvoice },
 ]
 
 export default function KetoanPage() {
-  const user = useAuthStore(s => s.user)
-  const role = getUserRole(user)
+  const can = useCan()
+  const canApprove = can('contracts.approve'), canVerify = can('payments.verify')
+  const tabs = TABS.filter(t => !t || can(...t.perm))
   const [pendingCount, setPendingCount] = useState(0)
   const [showChot, setShowChot] = useState(false)
-  const VALID_TABS = TABS.filter(Boolean).map(t => t.k)
+  const VALID_TABS = tabs.filter(Boolean).map(t => t.k)
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = VALID_TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'duyet'
+  const tab = VALID_TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : VALID_TABS[0]
   const setTab = (k) => setSearchParams({ tab: k }, { replace: true })
   const scrollWrap = { flex: 1, minHeight: 0, minWidth: 0, overflowX: 'hidden', overflowY: 'auto' }
 
   useEffect(() => {
-    if (!ALLOWED.includes(role)) return
     Promise.all([
-      getContracts({ approval_status: 'pending_kt' }),
-      getPendingPayments(),
+      canApprove ? getContracts({ approval_status: 'pending_kt' }) : { data: [] },
+      canVerify ? getPendingPayments() : { data: [] },
     ]).then(([rc, rp]) => {
       const cs = rc.data?.results ?? rc.data ?? []
       const ps = rp.data ?? []
@@ -63,26 +61,14 @@ export default function KetoanPage() {
       const np = Array.isArray(ps) ? ps.filter(p => p.verify_status === 'cho_xac_nhan').length : 0
       setPendingCount(nc + np)
     }).catch(() => {})
-  }, [role])
-
-  if (!ALLOWED.includes(role)) {
-    return (
-      <AppLayout title="Kế toán">
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '50vh', gap: 8 }}>
-          <div style={{ fontSize: 32 }}>🔒</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f2044' }}>Bạn không có quyền truy cập màn Kế toán</div>
-          <div style={{ fontSize: 12, color: '#64748b' }}>Liên hệ quản lý để được cấp quyền</div>
-        </div>
-      </AppLayout>
-    )
-  }
+  }, [canApprove, canVerify])
 
   return (
     <AppLayout title="Kế toán" bare>
     <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Subnav */}
       <div style={{ height: 40, background: '#fff', borderBottom: '1px solid #dde3ef', display: 'flex', alignItems: 'center', paddingLeft: 8, paddingRight: 8, gap: 2, flexShrink: 0, overflowX: 'auto', overflowY: 'hidden' }}>
-        {TABS.map((t, i) => {
+        {tabs.map((t, i) => {
           if (t === null) return <div key={`sep-${i}`} style={{ width: 1, height: 20, background: '#dde3ef', flexShrink: 0, margin: '0 4px' }} />
           const Icon = t.icon
           const active = tab === t.k

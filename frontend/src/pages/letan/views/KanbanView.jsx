@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconSettings, IconAdjustmentsHorizontal } from '@tabler/icons-react'
-import { useCatalog, useSetting } from '../../../store/configStore'
+import { useCan, useCatalog, useSetting } from '../../../store/configStore'
 import { waitAlert, waitMinutes } from '../../../utils/waitAlert'
 import { endText } from '../../../utils/endReason'
 
@@ -195,7 +195,16 @@ export function sortAppts(list, by, dir) {
   })
 }
 
-function menuItems(appt, walkinOnly) {
+// Mục menu cần quyền; mục không có ở đây thì cần quyền sửa lịch
+const MENU_PERM = { den: 'appointments.reception', hoanthanh: 'appointments.checkout', datlai: 'appointments.create' }
+const canMenu = (can) => ([k]) => ['view', 'copy'].includes(k) || can(MENU_PERM[k] || 'appointments.update')
+
+function menuItems(appt, walkinOnly, can) {
+  const all = allMenuItems(appt, walkinOnly)
+  return Object.fromEntries(Object.entries(all).map(([k, items]) => [k, items.filter(canMenu(can))]))
+}
+
+function allMenuItems(appt, walkinOnly) {
   const s = appt.status
   const isCC = s === 'chua_chot'
   const common = [['view', '🔍  Xem hồ sơ khách'], ['copy', '📋  Sao chép SĐT']]
@@ -234,7 +243,8 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
   const [showFilterPanel, setShowFilterPanel] = useState(false)
   const waitRules = useCatalog('wait_rule')
   const groups = useCatalog('group')
-  const walkinOnly = useSetting('appt.walkin_edit_only', true)
+  const can = useCan()
+  const walkinOnly = useSetting('appt.walkin_edit_only', true) && !can('appointments.reschedule')
   const [sourceF, setSourceF] = useState('')
   const [groupF, setGroupF] = useState('')
   const [dataTypeF, setDataTypeF] = useState('')
@@ -336,7 +346,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
   const closeMenu = () => setMenuAppt(null)
   const runAction = (key) => { const a = menuAppt; closeMenu(); onAction?.(a, key) }
 
-  const mi = menuAppt ? menuItems(menuAppt, walkinOnly) : null
+  const mi = menuAppt ? menuItems(menuAppt, walkinOnly, can) : null
   const miStyle = { display: 'flex', alignItems: 'center', gap: 2, padding: '7px 10px', borderRadius: 7, color: '#334155', cursor: 'pointer', fontSize: 12.5, whiteSpace: 'nowrap' }
   const sep = <div style={{ height: 1, background: '#f1f5f9', margin: '4px 2px' }} />
 
@@ -505,7 +515,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                     const hasStage = stages.tv.reached || stages.dt.reached
                     const beingDragged = dragId === appt.id
                     return (
-                      <div key={appt.id} draggable
+                      <div key={appt.id} draggable={can('appointments.update')}
                         onDragStart={(e) => handleDragStart(e, appt)} onDragEnd={handleDragEnd} onClick={() => handleCardClick(appt)}
                         style={{ position: 'relative', background: beingDragged ? '#f8fafc' : '#fff', border: '1px solid #e2e8f0', borderLeft: `4px solid ${vt?.border || '#e2e8f0'}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', opacity: beingDragged ? 0.5 : (isTerminal ? 0.85 : 1), boxShadow: '0 1px 2px rgba(15,23,42,.06)', userSelect: 'none', flexShrink: 0 }}>
                         <button onClick={(e) => openMenu(e, appt)}

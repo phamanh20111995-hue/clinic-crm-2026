@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 
 from .models import Appointment, DayNote
 from .serializers import (
@@ -14,14 +15,11 @@ from .serializers import (
     AppointmentUpdateSerializer, WalkInSerializer, AssignRoomSerializer,
     DayNoteSerializer,
 )
-from apps.accounts.models import FULL_ACCESS_ROLES
-from apps.accounts.permissions import IsLeTan
-from apps.customers.access import clinical_customer_ids, is_clinical
+from apps.quyen.services import appointment_q, can, customer_q, scope
 from apps.chat.notifications import send_notification, send_notification_to_roles
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
 from apps.cauhinh.services import get_setting
 
-LETAN_ROLES = ('LE_TAN', 'QUAN_LY', 'CHU_DN')
 logger = logging.getLogger(__name__)
 
 
@@ -35,37 +33,27 @@ def _sync_tua(appt, actor):
         raise ValidationError({'detail': 'Không chia được tua nên chưa lưu gì. Thử lại, vẫn lỗi thì báo kỹ thuật.'})
 
 
-def _appointment_queryset(user):
-    """
-    RBAC filter:
-    - LE_TAN / FULL_ACCESS_ROLES → tất cả
-    - SALE      → appointment KH của mình
-    - CSKH      → appointment KH của mình
-    - BS/KTV (tư vấn, điều trị, KTV) → appointment được assign cho mình
-    - TELE      → chỉ đọc, xem tất cả
-    """
+def _base_queryset(user):
     qs = Appointment.objects.select_related(
         'customer', 'service', 'room', 'booked_by', 'doctor', 'ktv', 'sale'
     )
-    qs = scope_by_clinic(qs, user)  # Dot 2: loc theo co so (le tan HN chi thay lich HN)
-    if user.role in FULL_ACCESS_ROLES or user.role == 'TELE':
-        return qs
-    if user.role == 'SALE':
-        return qs.filter(customer__sale=user)
-    if user.role == 'CSKH':
-        return qs.filter(customer__sale=user) | qs.filter(ktv=user)
-    return qs.filter(doctor=user) | qs.filter(bs_dieu_tri=user) | qs.filter(ktv=user)
+    return scope_by_clinic(qs, user)   # Dot 2: loc theo co so (le tan HN chi thay lich HN)
+
+
+def _appointment_queryset(user):
+    """Lich trong pham vi cua nguoi dung (quyen 'appointments.read'). Dung cho danh sach va moi thao tac SUA."""
+    return _base_queryset(user).filter(appointment_q(user, scope(user, 'appointments.read')))
 
 
 def _appointment_read_queryset(user):
-    """CHI DE XEM: BS/KTV xem duoc moi buoi (ke ca cua nguoi khac) cua khach co lich gan cho minh.
-    Moi thao tac sua van dung _appointment_queryset (chi buoi cua chinh minh)."""
-    if not is_clinical(user):
-        return _appointment_queryset(user)
-    qs = Appointment.objects.select_related(
-        'customer', 'service', 'room', 'booked_by', 'doctor', 'ktv', 'sale'
-    )
-    return scope_by_clinic(qs, user).filter(customer_id__in=clinical_customer_ids(user))
+    """CHI DE XEM: them moi buoi (ke ca cua nguoi khac) cua khach minh duoc xem ho so."""
+    if not can(user, 'appointments.read'):
+        return Appointment.objects.none()
+    if scope(user, 'appointments.read') == 'all':
+        return _base_queryset(user)
+    from apps.customers.models import Customer
+    viewable = Customer.objects.filter(customer_q(user, scope(user, 'customers.read'))).values('id')
+    return _base_queryset(user).filter(Q(customer_id__in=viewable) | appointment_q(user, scope(user, 'appointments.read')))
 
 
 class AppointmentListCreateView(generics.ListCreateAPIView):
@@ -78,6 +66,11 @@ class AppointmentListCreateView(generics.ListCreateAPIView):
 
     def get_serializer_class(self):
         return AppointmentCreateSerializer if self.request.method == 'POST' else AppointmentListSerializer
+
+    def create(self, request, *args, **kwargs):
+        if not can(request.user, 'appointments.create'):
+            return Response({'detail': 'Bạn không có quyền đặt lịch.'}, status=403)
+        return super().create(request, *args, **kwargs)
 
     def get_queryset(self):
         p = self.request.query_params
@@ -202,6 +195,8 @@ def day_note(request):
         return Response(data)
 
     # PUT — upsert thong bao cho ngay nay
+    if not can(request.user, 'appointments.update'):
+        return Response({'detail': 'Bạn không có quyền sửa ghi chú ngày.'}, status=403)
     note, _created = DayNote.objects.get_or_create(clinic_id=cid, date=d)
     if 'thong_bao' in request.data:
         note.thong_bao = (request.data.get('thong_bao') or '')[:2000]
@@ -264,6 +259,8 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
         # Tra ve FULL data (AppointmentListSerializer) sau update de frontend dong bo dung
         # status_changed_at (dong ho) + moi field hien thi (id, ten, customer_detail...).
         partial = kwargs.pop('partial', False)
+        if not can(request.user, 'appointments.update'):
+            return Response({'detail': 'Bạn không có quyền sửa lịch hẹn.'}, status=403)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
@@ -279,7 +276,7 @@ def checkin_view(request, pk):
     POST /api/appointments/{id}/checkin/
     Lễ tân check-in KH đến → status = 'confirmed'.
     """
-    if request.user.role not in LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Chỉ Lễ tân mới check-in được.'}, status=403)
 
     appt = Appointment.objects.filter(pk=pk).select_related('customer').first()
@@ -316,7 +313,7 @@ def enqueue(request, pk):
     → dieu_tri  : status='waiting_treat'
     → còn lại   : status='waiting_consult'
     """
-    if request.user.role not in LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Chỉ Lễ tân mới thực hiện được.'}, status=403)
 
     appt = Appointment.objects.filter(pk=pk).select_related('customer').first()
@@ -346,8 +343,7 @@ def to_treatment(request, pk):
     Chỉ gọi được khi status='consulting'.
     → visit_type='dieu_tri', status='waiting_treat', room=None (giải phóng phòng tư vấn).
     """
-    allowed = ('SALE', 'LEAD_SALE') + LETAN_ROLES
-    if request.user.role not in allowed:
+    if not can(request.user, 'appointments.to_treatment'):
         return Response({'detail': 'Không có quyền thực hiện.'}, status=403)
 
     appt = Appointment.objects.filter(pk=pk).first()
@@ -372,7 +368,7 @@ def confirm_tua(request, pk):
     Xác nhận tua sau điều trị.
     Body: {"via_zalo": true/false}
     """
-    if request.user.role not in ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'CSKH', 'LEAD_CSKH'):
+    if not can(request.user, 'appointments.checkout'):
         return Response({'detail': 'Không có quyền xác nhận tua.'}, status=403)
 
     appt = Appointment.objects.filter(pk=pk).first()
@@ -398,7 +394,7 @@ def assign_room(request, pk):
     Chỉ cho phân khi KH đang trong hàng chờ (waiting_consult / waiting_treat).
     Status tự động: dieu_tri → in_progress; còn lại → consulting.
     """
-    if request.user.role not in LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Chỉ Lễ tân mới phân phòng được.'}, status=403)
 
     appt = Appointment.objects.select_related(
@@ -442,8 +438,8 @@ def checkout(request, pk):
     Chỉ gọi được khi status in ('consulting', 'in_progress').
     Đổi trạng thái + trừ buổi + chia tua là MỘT việc: hỏng một khâu thì không khâu nào được lưu.
     """
-    if request.user.role not in LETAN_ROLES:
-        return Response({'detail': 'Chỉ Lễ tân mới cho KH về được.'}, status=403)
+    if not can(request.user, 'appointments.checkout'):
+        return Response({'detail': 'Bạn không có quyền cho khách về.'}, status=403)
 
     appt = Appointment.objects.select_for_update().filter(pk=pk).first()
     if not appt:
@@ -475,7 +471,7 @@ def walkin_create(request):
     POST /api/appointments/walkin/
     Lễ tân tạo KH walk-in + lịch hẹn cùng lúc.
     """
-    if request.user.role not in LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Chỉ Lễ tân mới tạo walk-in.'}, status=403)
 
     s = WalkInSerializer(data=request.data)
@@ -567,7 +563,7 @@ def available_staff(request):
     Trả danh sách nhân sự có ca duyệt (ShiftAssignment status='approved') theo ngày.
     Chỉ LE_TAN / QUAN_LY / CHU_DN được gọi.
     """
-    if request.user.role not in LETAN_ROLES:
+    if not can(request.user, 'appointments.reception'):
         return Response({'detail': 'Không có quyền xem danh sách nhân sự.'}, status=403)
 
     from apps.attendance.models import ShiftAssignment
@@ -598,19 +594,19 @@ def available_staff(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def assign_sale(request, pk):
-    if request.user.role not in LETAN_ROLES and request.user.role not in ('QUAN_LY', 'CHU_DN'):
-        return Response({'detail': 'KhÃ´ng cÃ³ quyá»n chá»‰ Ä‘á»‹nh Sale.'}, status=403)
+    if not can(request.user, 'assign.sale'):
+        return Response({'detail': 'Bạn không có quyền gán Sale.'}, status=403)
     appt = Appointment.objects.filter(pk=pk).select_related('customer').first()
     if not appt:
-        return Response({'detail': 'KhÃ´ng tÃ¬m tháº¥y lá»‹ch háº¹n.'}, status=404)
+        return Response({'detail': 'Không tìm thấy lịch hẹn.'}, status=404)
     sale_id = request.data.get('sale_id')
     if not sale_id:
-        return Response({'detail': 'ChÆ°a chá»n sale.'}, status=400)
+        return Response({'detail': 'Chưa chọn Sale.'}, status=400)
     from django.contrib.auth import get_user_model
     User = get_user_model()
     sale = User.objects.filter(pk=sale_id, role='SALE').first()
     if not sale:
-        return Response({'detail': 'Sale khÃ´ng há»£p lá»‡.'}, status=400)
+        return Response({'detail': 'Sale không hợp lệ.'}, status=400)
     with transaction.atomic():
         appt.sale = sale
         appt.save(update_fields=['sale'])

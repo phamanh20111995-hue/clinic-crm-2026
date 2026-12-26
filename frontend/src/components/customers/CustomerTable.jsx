@@ -14,7 +14,7 @@ import InlineTextCell from '../common/InlineTextCell'
 import InlineMultiSelectCell from '../common/InlineMultiSelectCell'
 import InlineCourseCell from '../common/InlineCourseCell'
 import { updateAppointment } from '../../api/appointments'
-import { useCatalog, catalogOptions } from '../../store/configStore'
+import { useCan, useCatalog, catalogOptions } from '../../store/configStore'
 
 const STATUS_COLORS = {
   chua_goi: 'gray', da_goi: 'blue', khong_nghe: 'orange', thue_bao: 'orange',
@@ -81,13 +81,13 @@ const ALL_COLUMNS = [
   { key: 'last_bs_name', label: 'BS gần nhất', roles: ['BS', 'KTV', 'LE_TAN', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
   { key: 'last_ktv_name', label: 'KTV gần nhất', roles: ['BS', 'KTV', 'LE_TAN', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN', 'KE_TOAN', 'TRUC_PAGE'] },
   { key: 'hd_status',   label: 'Tình trạng HĐ',      roles: ['SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'KE_TOAN', 'TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'round1_value', label: 'Giá trị HĐ vòng 1', roles: ['TELE', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'round1_paid',  label: 'Đã thu V1',          roles: ['TELE', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'round1_debt',  label: 'Còn nợ V1',          roles: ['TELE', 'QUAN_LY', 'CHU_DN'] },
-  { key: 'total_value',  label: 'Tổng giá trị HĐ',    roles: ['CSKH', 'LEAD_CSKH', 'SALE', 'LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
-  { key: 'total_paid',   label: 'Tổng đã thu',        roles: ['CSKH', 'LEAD_CSKH', 'SALE', 'LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
-  { key: 'total_debt',   label: 'Tổng còn nợ',        roles: ['CSKH', 'LEAD_CSKH', 'SALE', 'LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
-  { key: 'upsale_value', label: 'Doanh thu upsale',   roles: ['CSKH', 'LEAD_CSKH', 'SALE', 'LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
+  { key: 'round1_value', label: 'Giá trị HĐ vòng 1', perm: 'customers.view_round1' },
+  { key: 'round1_paid',  label: 'Đã thu V1',          perm: 'customers.view_round1' },
+  { key: 'round1_debt',  label: 'Còn nợ V1',          perm: 'customers.view_round1' },
+  { key: 'total_value',  label: 'Tổng giá trị HĐ',    perm: 'customers.view_money' },
+  { key: 'total_paid',   label: 'Tổng đã thu',        perm: 'customers.view_money' },
+  { key: 'total_debt',   label: 'Tổng còn nợ',        perm: 'customers.view_debt' },
+  { key: 'upsale_value', label: 'Doanh thu upsale',   perm: 'customers.view_money' },
   { key: 'created_by_name', label: 'Người tạo', roles: ['QUAN_LY', 'CHU_DN', 'KE_TOAN'] },
 ]
 
@@ -178,12 +178,13 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const [services, setServices] = useState([])
   const [allUsers, setAllUsers] = useState([])
 
-  const canInlineEdit = ['tele', 'truc'].includes(fromContext)
-  const canAssignTele = ['LEAD_TELE', 'QUAN_LY', 'CHU_DN', 'TRUC_PAGE'].includes(role)
-  const canAssignSale = ['LEAD_SALE', 'QUAN_LY', 'CHU_DN', 'LE_TAN'].includes(role)
-  const canAssignCskh = ['LEAD_CSKH', 'QUAN_LY', 'CHU_DN'].includes(role)
-  const canAssignAds  = ['LEAD_MKT', 'QUAN_LY', 'CHU_DN', 'TRUC_PAGE'].includes(role)
-  const canEditCskh = fromContext === 'cskh'
+  const can = useCan()
+  const canInlineEdit = ['tele', 'truc'].includes(fromContext) && can('customers.update')
+  const canAssignTele = can('assign.tele')
+  const canAssignSale = can('assign.sale')
+  const canAssignCskh = can('assign.cskh')
+  const canAssignAds = can('assign.ads')
+  const canEditCskh = fromContext === 'cskh' && can('customers.update')
 
   const teleOptions = [{ value: '', label: '— Chưa giao —' }, ...allUsers.filter(u => u.role === 'TELE').map(u => ({ value: u.id, label: u.display_name ?? u.email }))]
   const saleOptions = [{ value: '', label: '— Chưa giao —' }, ...allUsers.filter(u => u.role === 'SALE').map(u => ({ value: u.id, label: u.display_name ?? u.email }))]
@@ -198,7 +199,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const MONEY_KEYS = ['round1_value', 'round1_paid', 'round1_debt', 'total_value', 'total_paid', 'total_debt', 'upsale_value']
   const visibleCols = ALL_COLUMNS
     .filter(c => !columnKeys || columnKeys.includes(c.key))
-    .filter(c => !c.roles || c.roles.includes(role))
+    .filter(c => (!c.roles || c.roles.includes(role)) && (!c.perm || can(c.perm)))
     .filter(c => !hideMoneyColumns || !MONEY_KEYS.includes(c.key))
     .filter(c => !(fromContext === 'truc' && c.key === 'hd_status'))
     .filter(c => fromContext === 'cskh' || !['services_bought_names','care_status','buoi_con_lai','can_lien_he','last_treat_date','last_care_date','next_course'].includes(c.key))

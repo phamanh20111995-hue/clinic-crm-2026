@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
 import { getBootstrap } from '../api/cauhinh'
 import useAuthStore from './authStore'
@@ -10,9 +10,12 @@ const useConfigStore = create((set) => ({
   settings: null,
   catalogs: {},
   canEdit: false,
+  perms: null,      // { mã quyền: true | 'mine' | 'team' | 'all' }, null = chưa tải
+  failed: false,
   reload: () => {
     const run = getBootstrap()
-      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit }))
+      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, failed: false }))
+      .catch((e) => { set({ failed: true }); throw e })
       .finally(() => { if (pending === run) pending = null })
     pending = run
     return run
@@ -32,6 +35,20 @@ export function useSetting(key, fallback) {
   return useConfigStore(s => s.settings?.[key]) ?? fallback
 }
 
+/** const can = useCan(); can('customers.create') -> có quyền không. Nhiều mã = có một trong số đó là đủ.
+ *  Chỉ để ẩn/hiện trên màn hình; máy chủ luôn tự kiểm tra lại. */
+export function useCan() {
+  useLoaded()
+  const perms = useConfigStore(s => s.perms)
+  return useCallback((...codes) => codes.some(c => !!perms?.[c]), [perms])
+}
+
+/** Phạm vi đang có: true | 'mine' | 'team' | 'all' | undefined */
+export function useScope(code) {
+  useLoaded()
+  return useConfigStore(s => s.perms?.[code])
+}
+
 const EMPTY = []
 /** Mọi mục của một danh mục, gồm cả mục đã ngưng. */
 export function useCatalog(kind) {
@@ -48,7 +65,15 @@ export function catalogOptions(items, current = '', by = 'code') {
 
 // Đăng nhập người khác trên cùng máy -> bỏ cấu hình cũ, màn kế tiếp tự tải lại
 useAuthStore.subscribe((now, before) => {
-  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false })
+  if (now.user?.id !== before.user?.id) useConfigStore.setState({ settings: null, catalogs: {}, canEdit: false, perms: null, failed: false })
+})
+
+// Quyền hoặc cài đặt có thể vừa được đổi ở máy khác: quay lại tab thì tải lại, tối đa 1 lần mỗi phút
+let last = Date.now()
+window.addEventListener('focus', () => {
+  if (!useAuthStore.getState().user || pending || Date.now() - last < 60000) return
+  last = Date.now()
+  useConfigStore.getState().reload().catch(() => {})
 })
 
 export default useConfigStore

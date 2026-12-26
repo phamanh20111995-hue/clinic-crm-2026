@@ -93,15 +93,15 @@ export const getHomeRoute = (role) => {
 }
 
 // ── Sidebar nav — CẤU TRÚC NHÓM (Phase A) ────────────────────
-// roles: null = mọi người; mảng = chỉ các role đó.
+// perm: null = mọi người; mã quyền (hoặc mảng, có một là đủ) khai ở apps/quyen/registry.py.
 // st: 'ok' = route thật đang chạy; 'new' = shell mới.
-const ADMIN = ['QUAN_LY', 'CHU_DN']
+export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read']
 
 export const NAV_GROUPS = [
   {
     header: 'Tổng quan',
     items: [
-      { key: 'tongquan', path: '/kpi', label: 'Tổng quan', Icon: IconLayoutDashboard, roles: null, st: 'ok' },
+      { key: 'tongquan', path: '/kpi', label: 'Tổng quan', Icon: IconLayoutDashboard, perm: null, st: 'ok' },
     ],
   },
   {
@@ -109,65 +109,65 @@ export const NAV_GROUPS = [
     expand: {
       key: 'cvbp', label: 'Công việc theo bộ phận', Icon: IconBuildingCommunity,
       items: [
-        { key: 'data',    path: '/data',       label: 'Data',         Icon: IconDatabase,       roles: ['TELE', 'TRUC_PAGE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'], st: 'new' },
-        { key: 'tele',    path: '/tele',       label: 'Tele',         Icon: IconPhone,          roles: ['TELE', 'TRUC_PAGE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'marketing', path: '/marketing', label: 'Marketing',   Icon: IconSpeakerphone,   roles: ['MKT', 'LEAD_MKT', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'cskh',    path: '/cskh',       label: 'CSKH',         Icon: IconHeart,          roles: ['CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'sale',    path: '/sale',       label: 'Sale',         Icon: IconShoppingCart,   roles: ['SALE', 'LEAD_SALE', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'letan',   path: '/letan',      label: 'Lễ tân',       Icon: IconClipboardList,  roles: ['LE_TAN', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'bskt',    path: '/bac-si-ktv', label: 'Bác sĩ / KTV', Icon: IconStethoscope,    roles: ['BS', 'KTV', 'QUAN_LY', 'CHU_DN'], st: 'new' },
-        { key: 'ketoan',  path: '/ketoan',     label: 'Kế toán',      Icon: IconCalculator,     roles: ['KE_TOAN', 'QUAN_LY', 'CHU_DN'], st: 'ok' },
-        { key: 'hcns',    path: '/hcns',       label: 'HCNS',         Icon: IconUserCog,        roles: ['HCNS', 'QUAN_LY', 'CHU_DN'], st: 'new' },
-        { key: 'quanly',  path: '/quan-ly',    label: 'Quản lý',      Icon: IconUserShield,     roles: ADMIN, st: 'new' },
+        { key: 'data',    path: '/data',       label: 'Data',         Icon: IconDatabase,       perm: 'screen.data', st: 'new' },
+        { key: 'tele',    path: '/tele',       label: 'Tele',         Icon: IconPhone,          perm: ['screen.tele', 'screen.truc'], st: 'ok' },
+        { key: 'marketing', path: '/marketing', label: 'Marketing',   Icon: IconSpeakerphone,   perm: 'screen.marketing', st: 'ok' },
+        { key: 'cskh',    path: '/cskh',       label: 'CSKH',         Icon: IconHeart,          perm: 'screen.cskh', st: 'ok' },
+        { key: 'sale',    path: '/sale',       label: 'Sale',         Icon: IconShoppingCart,   perm: 'screen.sale', st: 'ok' },
+        { key: 'letan',   path: '/letan',      label: 'Lễ tân',       Icon: IconClipboardList,  perm: 'screen.letan', st: 'ok' },
+        { key: 'bskt',    path: '/bac-si-ktv', label: 'Bác sĩ / KTV', Icon: IconStethoscope,    perm: 'screen.bskt', st: 'new' },
+        { key: 'ketoan',  path: '/ketoan',     label: 'Kế toán',      Icon: IconCalculator,     perm: 'screen.ketoan', st: 'ok' },
+        { key: 'hcns',    path: '/hcns',       label: 'HCNS',         Icon: IconUserCog,        perm: 'screen.hcns', st: 'new' },
+        { key: 'quanly',  path: '/quan-ly',    label: 'Quản lý',      Icon: IconUserShield,     perm: 'screen.quanly', st: 'new' },
       ],
     },
   },
   {
     header: 'Hệ thống chung',
     items: [
-      { key: 'khachhang', path: '/customers',    label: 'Khách hàng',          Icon: IconUsers,         roles: ['QUAN_LY', 'CHU_DN', 'KE_TOAN'], st: 'ok' },
-      { key: 'livechat',  path: '/live-chat',    label: 'Live Chat',           Icon: IconHeadset,       roles: ADMIN, st: 'new', badge: '24' },
-      { key: 'chatnoibo', path: '/chat',         label: 'Chat nội bộ',         Icon: IconMessages,      roles: null, st: 'ok' },
-      { key: 'lichdx',    path: '/lich-lam-viec', label: 'Lịch & Đề xuất',     Icon: IconCalendarEvent, roles: null, st: 'ok' },
-      { key: 'rewards',   path: '/rio-rewards',  label: 'RIO Rewards',         Icon: IconGift,          roles: ADMIN, st: 'new' },
-      { key: 'rnd',       path: '/rnd',          label: 'R&D',                 Icon: IconFlask,         roles: ADMIN, st: 'new' },
-      { key: 'aihub',     path: '/ai-hub',       label: 'AI Hub',              Icon: IconRobot,         roles: ADMIN, st: 'new', beta: true },
-      { key: 'baocao',    path: '/bao-cao',      label: 'Báo cáo & P.tích',    Icon: IconChartBar,      roles: ADMIN, st: 'new' },
+      { key: 'khachhang', path: '/customers',    label: 'Khách hàng',          Icon: IconUsers,         perm: 'screen.customers', st: 'ok' },
+      { key: 'livechat',  path: '/live-chat',    label: 'Live Chat',           Icon: IconHeadset,       perm: 'screen.new', st: 'new', badge: '24' },
+      { key: 'chatnoibo', path: '/chat',         label: 'Chat nội bộ',         Icon: IconMessages,      perm: null, st: 'ok' },
+      { key: 'lichdx',    path: '/lich-lam-viec', label: 'Lịch & Đề xuất',     Icon: IconCalendarEvent, perm: null, st: 'ok' },
+      { key: 'rewards',   path: '/rio-rewards',  label: 'RIO Rewards',         Icon: IconGift,          perm: 'screen.new', st: 'new' },
+      { key: 'rnd',       path: '/rnd',          label: 'R&D',                 Icon: IconFlask,         perm: 'screen.new', st: 'new' },
+      { key: 'aihub',     path: '/ai-hub',       label: 'AI Hub',              Icon: IconRobot,         perm: 'screen.new', st: 'new', beta: true },
+      { key: 'baocao',    path: '/bao-cao',      label: 'Báo cáo & P.tích',    Icon: IconChartBar,      perm: 'screen.new', st: 'new' },
     ],
   },
   {
     header: 'Kết nối & hệ thống',
     items: [
-      { key: 'ketnoi', path: '/ket-noi', label: 'Kết nối kênh',       Icon: IconPlugConnected, roles: ADMIN, st: 'new' },
-      { key: 'dulieu', path: '/du-lieu', label: 'Dữ liệu & DM',       Icon: IconListDetails,   roles: ADMIN, st: 'new' },
-      { key: 'caidat', path: '/cai-dat', label: 'Cài đặt',            Icon: IconSettings,      roles: ADMIN, st: 'new' },
+      { key: 'ketnoi', path: '/ket-noi', label: 'Kết nối kênh',       Icon: IconPlugConnected, perm: 'screen.new', st: 'new' },
+      { key: 'dulieu', path: '/du-lieu', label: 'Dữ liệu & DM',       Icon: IconListDetails,   perm: 'screen.new', st: 'new' },
+      { key: 'caidat', path: '/cai-dat', label: 'Cài đặt',            Icon: IconSettings,      perm: SETTINGS_PERMS, st: 'new' },
     ],
   },
 ]
 
-const canSee = (item, role) => !item.roles || item.roles.includes(role)
+const canSee = (item, can) => !item.perm || can(...[item.perm].flat())
 
-// Trả về các nhóm đã lọc theo role (ẩn mục/nhóm rỗng)
-export const getNavGroups = (role) =>
+// Trả về các nhóm đã lọc theo quyền (can lấy từ useCan) (ẩn mục/nhóm rỗng)
+export const getNavGroups = (can) =>
   NAV_GROUPS
     .map((g) => {
       if (g.expand) {
-        const items = g.expand.items.filter((it) => canSee(it, role))
+        const items = g.expand.items.filter((it) => canSee(it, can))
         if (!items.length) return null
         return { header: g.header, expand: { ...g.expand, items } }
       }
-      const items = (g.items || []).filter((it) => canSee(it, role))
+      const items = (g.items || []).filter((it) => canSee(it, can))
       if (!items.length) return null
       return { header: g.header, items }
     })
     .filter(Boolean)
 
 // v1 compat shim — flat list (một số nơi cũ còn import getNavItems)
-export const getNavItems = (role) => {
+export const getNavItems = (can) => {
   const flat = []
   for (const g of NAV_GROUPS) {
-    if (g.expand) { for (const it of g.expand.items) if (canSee(it, role)) flat.push(it) }
-    else for (const it of (g.items || [])) if (canSee(it, role)) flat.push(it)
+    if (g.expand) { for (const it of g.expand.items) if (canSee(it, can)) flat.push(it) }
+    else for (const it of (g.items || [])) if (canSee(it, can)) flat.push(it)
   }
   return flat
 }

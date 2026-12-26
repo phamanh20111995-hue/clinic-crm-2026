@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
 import useAuthStore from '../../store/authStore'
+import { useScope } from '../../store/configStore'
 import { getUserRole } from '../../utils/rolesV2'
 import {
   IconChartBar, IconCurrencyDong, IconPhone, IconDatabase,
@@ -894,7 +895,7 @@ export default function KpiPage() {
   const user = useAuthStore(s => s.user)
   const appRole = getUserRole(user)
   const defaultKpiKey = getRoleKpiKey(appRole)
-  const isManager = appRole === 'QUAN_LY' || appRole === 'CHU_DN'
+  const isManager = useScope('reports.read') === 'all'
 
   const [previewRole, setPreviewRole] = useState(null)
   const activeKey = previewRole ?? defaultKpiKey

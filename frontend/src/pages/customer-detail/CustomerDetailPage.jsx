@@ -3,8 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconChevronLeft, IconRefresh, IconPencil, IconDots } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
 import AppLayout from '../../components/layout/AppLayout'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 import { getCustomerDetail, getCustomerContracts, getCustomerAppts } from '../../api/customerDetail'
 import CustomerFormModal from '../customers/CustomerFormModal'
 import DatLichModal  from '../letan/modals/DatLichModal'
@@ -23,7 +22,6 @@ import BieuMauTT51Tab from './tabs/BieuMauTT51Tab'
 const ACCENT = '#1e40af'
 
 // ─── KPI 360 (giống Qub-X) ───────────────────────────────────────────────────
-const MONEY_ROLES = ['QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE', 'LEAD_TELE', 'CSKH', 'LEAD_CSKH', 'SALE']
 function fmtMoney(n) {
   if (n == null) return '—'
   return Number(n).toLocaleString('vi') + ' ₫'
@@ -50,13 +48,14 @@ function Kpi({ label, value, sub, color, tone }) {
     </div>
   )
 }
-function KpiRow({ customer, contracts, canMoney }) {
+function KpiRow({ customer, contracts }) {
+  const can = useCan()
   const debt = Number(customer.total_debt ?? 0)
   const luot = customer.luot_den || {}
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 14 }}>
-      {canMoney && <Kpi label="Chi tiêu trọn đời" value={fmtMoney(customer.total_paid)} sub={`${contracts.length} đơn hàng`} />}
-      {canMoney && <Kpi label="Công nợ" tone="amber" color={debt > 0 ? '#b45309' : '#64748b'} value={fmtMoney(customer.total_debt)} sub={debt > 0 ? 'còn nợ' : '0 đơn chưa thu'} />}
+      {can('customers.view_money') && <Kpi label="Chi tiêu trọn đời" value={fmtMoney(customer.total_paid)} sub={customer.total_paid == null ? 'khách ngoài phạm vi của bạn' : `${contracts.length} đơn hàng`} />}
+      {can('customers.view_debt') && <Kpi label="Công nợ" tone="amber" color={debt > 0 ? '#b45309' : '#64748b'} value={fmtMoney(customer.total_debt)} sub={customer.total_debt == null ? 'khách ngoài phạm vi của bạn' : debt > 0 ? 'còn nợ' : '0 đơn chưa thu'} />}
       <Kpi label="Buổi còn lại" tone="green" color="#15803d" value={customer.buoi_con_lai ?? 0} sub="buổi còn dùng" />
       <Kpi label="Lượt đến" value={luot.count ?? 0} sub={luot.last_date ? `lần cuối ${fmtDMY(luot.last_date)}` : 'chưa đến'} />
       <Kpi label="Lần liên hệ gần nhất" value={customer.last_care_date ? fmtRel(customer.last_care_date) : '—'} sub={customer.last_care_date ? fmtDMY(customer.last_care_date) : 'chưa liên hệ'} />
@@ -64,24 +63,16 @@ function KpiRow({ customer, contracts, canMoney }) {
   )
 }
 
-// ─── Role permission matrix ──────────────────────────────────────────────────
-const FULL_ROLES   = ['QUAN_LY', 'CHU_DN', 'KE_TOAN', 'LEAD_SALE', 'LEAD_TELE']
-const CSKH_ROLES   = ['CSKH', 'LEAD_CSKH']
-const LIMITED_ROLES = ['TELE', 'LE_TAN', 'MKT']
-// BS/KTV: chỉ xem hồ sơ khách có lịch với mình, không sửa / đặt lịch / gộp, không thấy tiền
-const CLINICAL_ROLES = ['BS', 'KTV']
-// SALE handled separately (own customers only)
-
 // Cấu trúc 8 tab giống Qub-X. Tab "soon" = chờ module (nhãn mờ, placeholder).
-function getTabsForRole(role, from) {
+function getTabs(can, from) {
   const hideFinance = from === 'truc'
   const tabs = [
     { key: 'tongquan',  label: 'Tổng quan' },
     { key: 'anh',       label: 'Ảnh' },
     { key: 'goi',       label: 'Gói & thẻ trả trước' },
   ]
-  // Thanh toán & công nợ: chỉ vai tiền (FULL + CSKH + SALE), và không ở chế độ Trực page
-  if (!hideFinance && MONEY_ROLES.includes(role)) {
+  // Thanh toán & công nợ: không hiện khi mở từ Trực page
+  if (!hideFinance && can('contracts.read')) {
     tabs.push({ key: 'thanhtoan', label: 'Thanh toán & công nợ' })
   }
   tabs.push(
@@ -109,10 +100,6 @@ function ChoModuleTab({ tab }) {
       <span style={{ display: 'inline-block', marginTop: 12, fontSize: 11, fontWeight: 700, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 7, padding: '4px 11px' }}>⏳ Chờ module</span>
     </div>
   )
-}
-
-function canUploadPhoto(role) {
-  return ['LE_TAN', 'QUAN_LY', 'CHU_DN', 'CSKH', 'LEAD_CSKH', 'TRUC_PAGE'].includes(role)
 }
 
 // ─── Sub-nav tabs (inline, not using AppLayout tabs because we need colors) ──
@@ -143,8 +130,7 @@ export default function CustomerDetailPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const from = searchParams.get('from')
-  const { user } = useAuthStore()
-  const role = getUserRole(user)
+  const can = useCan()
 
   const [customer,  setCustomer]  = useState(null)
   const [contracts, setContracts] = useState([])
@@ -158,8 +144,8 @@ export default function CustomerDetailPage() {
   const [showGhiNhanh, setShowGhiNhanh] = useState(false)
   const [showMerge, setShowMerge] = useState(false)
 
-  const tabs = getTabsForRole(role, from)
-  const viewOnly = CLINICAL_ROLES.includes(role)
+  const tabs = getTabs(can, from)
+  const canBook = can('appointments.create')
 
   const load = async () => {
     setLoading(true)
@@ -191,7 +177,7 @@ export default function CustomerDetailPage() {
     if (tabs.length && !tabs.find(t => t.key === activeTab)) {
       setActiveTab(tabs[0].key)
     }
-  }, [role])
+  }, [can])
 
   const datLichBtn = (
     <button onClick={() => setShowDatLich(true)}
@@ -220,8 +206,8 @@ export default function CustomerDetailPage() {
           <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 50, background: '#fff', border: '1px solid #dde3ef', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.12)', minWidth: 200, overflow: 'hidden' }}>
             <button onClick={() => { setShowMore(false); setShowGhiNhanh(true) }} style={moreMenuItem}
               onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>📝 Ghi nhanh</button>
-            <button onClick={() => { setShowMore(false); setShowMerge(true) }} style={moreMenuItem}
-              onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>🔀 Gộp với khách khác</button>
+            {can('customers.merge') && <button onClick={() => { setShowMore(false); setShowMerge(true) }} style={moreMenuItem}
+              onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>🔀 Gộp với khách khác</button>}
           </div>
         </>
       )}
@@ -245,7 +231,7 @@ export default function CustomerDetailPage() {
   return (
     <AppLayout
       title="Hồ sơ khách hàng"
-      actions={<div style={{ display: 'flex', gap: 6 }}>{!viewOnly && <>{datLichBtn}{editBtn}{moreBtn}</>}{backBtn}{refreshBtn}</div>}
+      actions={<div style={{ display: 'flex', gap: 6 }}>{canBook && datLichBtn}{can('customers.update') && editBtn}{moreBtn}{backBtn}{refreshBtn}</div>}
     >
       {loading ? (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
@@ -256,7 +242,7 @@ export default function CustomerDetailPage() {
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
           <p style={{ fontSize: 40, margin: '0 0 8px' }}>🚫</p>
           <p style={{ fontSize: 16, fontWeight: 700, color: '#374151', margin: '0 0 6px' }}>Không có quyền xem hồ sơ này</p>
-          <p style={{ fontSize: 13 }}>{viewOnly ? 'Bạn chỉ được xem hồ sơ khách có lịch hẹn với mình.' : 'Bạn chỉ được xem hồ sơ khách hàng do mình phụ trách.'}</p>
+          <p style={{ fontSize: 13 }}>Khách này ngoài phạm vi bạn được xem.</p>
         </div>
       ) : error ? (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
@@ -269,7 +255,7 @@ export default function CustomerDetailPage() {
           <CustomerHeader customer={customer} />
 
           {/* Dải 5 KPI 360 (giống Qub-X) */}
-          <KpiRow customer={customer} contracts={contracts} canMoney={MONEY_ROLES.includes(role)} />
+          <KpiRow customer={customer} contracts={contracts} />
 
           {/* Tab bar */}
           <div style={{ background: '#fff', borderRadius: 10, border: '1px solid #dde3ef', marginBottom: 14, overflow: 'hidden' }}>
@@ -278,8 +264,8 @@ export default function CustomerDetailPage() {
 
           {/* Tab content */}
           {activeTab === 'tongquan'  && <TongQuanTab  customer={customer} contracts={contracts} appointments={appts} />}
-          {activeTab === 'anh'       && <AnhTab customer={customer} images={customer.images ?? []} canUpload={canUploadPhoto(role)} />}
-          {activeTab === 'goi'       && <GoiTheTab customer={customer} contracts={contracts} viewOnly={viewOnly} />}
+          {activeTab === 'anh'       && <AnhTab customer={customer} images={customer.images ?? []} canUpload={can('customers.photos')} />}
+          {activeTab === 'goi'       && <GoiTheTab customer={customer} contracts={contracts} canBook={canBook} canMoney={can('contracts.read')} />}
           {activeTab === 'thanhtoan' && <TaiChinhTab  contracts={contracts} customer={customer} onChanged={load} />}
           {activeTab === 'tuongtac'  && <TuongTacTab customer={customer} />}
           {activeTab === 'bieumau'   && <BieuMauTT51Tab customer={customer} />}

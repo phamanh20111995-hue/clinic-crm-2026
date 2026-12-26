@@ -9,9 +9,10 @@ from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
 
+from apps.quyen.services import can, customer_in_scope, customer_q, scope
 from .models import Customer, CallHistory, ReturnRequest
 from .serializers import CallHistorySerializer, ReturnRequestSerializer
-from apps.accounts.permissions import IsLeadTele
+from apps.quyen.views import needs
 
 
 class TeleQueueView(generics.ListAPIView):
@@ -27,7 +28,7 @@ class TeleQueueView(generics.ListAPIView):
     def get(self, request):
         from .serializers import CustomerListSerializer
         user = request.user
-        if user.role not in ('TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'):
+        if not can(user, 'leads.call'):
             return Response({'detail': 'Chỉ Tele mới xem hàng chờ.'}, status=403)
 
         qs = Customer.objects.filter(
@@ -35,9 +36,8 @@ class TeleQueueView(generics.ListAPIView):
             status__in=['chua_goi', 'khong_nghe', 'hen_goi', 'da_goi', 'can_tv'],
         ).select_related('tele', 'sale')
 
-        if user.role == 'TELE':
-            qs = qs.filter(tele=user)
-        # Lead Tele / Management thấy tất cả
+        if scope(user, 'leads.call') != 'all':
+            qs = qs.filter(customer_q(user, scope(user, 'leads.call')))
 
         # Filter thêm
         p = request.query_params
@@ -58,7 +58,7 @@ class TeleQueueView(generics.ListAPIView):
         return Response({
             'count': paginator.count,
             'total_pages': paginator.num_pages,
-            'results': CustomerListSerializer(page.object_list, many=True).data
+            'results': CustomerListSerializer(page.object_list, many=True, context={'request': request}).data
         })
 
 
@@ -71,7 +71,7 @@ def log_call(request):
     Nếu result='dat_lich' → trả về flag để FE tạo lịch hẹn.
     """
     user = request.user
-    if user.role not in ('TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'):
+    if not can(user, 'leads.call'):
         return Response({'detail': 'Chỉ Tele mới ghi cuộc gọi.'}, status=403)
 
     customer_id = request.data.get('customer_id')
@@ -83,7 +83,7 @@ def log_call(request):
         return Response({'detail': 'Không tìm thấy KH.'}, status=404)
 
     # Tele chỉ ghi KQ cho KH được assign
-    if user.role == 'TELE' and customer.tele_id != user.id:
+    if not customer_in_scope(user, customer, scope(user, 'leads.call')):
         return Response({'detail': 'KH này không thuộc hàng chờ của bạn.'}, status=403)
 
     with transaction.atomic():
@@ -115,7 +115,7 @@ def create_return_request(request):
     Tele tạo yêu cầu hoàn số kèm file ghi âm.
     """
     user = request.user
-    if user.role not in ('TELE', 'LEAD_TELE', 'QUAN_LY', 'CHU_DN'):
+    if not can(user, 'leads.call'):
         return Response({'detail': 'Không có quyền.'}, status=403)
 
     customer_id = request.data.get('customer_id')
@@ -135,7 +135,7 @@ def create_return_request(request):
 class ReturnRequestListView(generics.ListAPIView):
     """GET /api/calls/return-requests/ — Lead Tele xem danh sách chờ duyệt."""
     serializer_class = ReturnRequestSerializer
-    permission_classes = [IsAuthenticated, IsLeadTele]
+    permission_classes = [IsAuthenticated, needs('leads.return')]
 
     def get_queryset(self):
         qs = ReturnRequest.objects.select_related('customer', 'requested_by', 'reviewed_by')
@@ -151,7 +151,7 @@ def review_return_request(request, pk):
     Lead Tele duyệt hoặc từ chối hoàn số.
     Nếu approved → customer.status = 'sai_so', trả về pool Trực page.
     """
-    if request.user.role not in ('LEAD_TELE', 'QUAN_LY', 'CHU_DN'):
+    if not can(request.user, 'leads.return'):
         return Response({'detail': 'Chỉ Lead Tele mới duyệt.'}, status=403)
 
     rr = ReturnRequest.objects.filter(pk=pk, status='pending').first()

@@ -3,7 +3,7 @@ from django.utils import timezone
 from apps.cauhinh.services import catalog_items, check_catalog_code
 from .models import Customer, CustomerImage, CallHistory, ReturnRequest
 from . import care
-from .access import is_clinical
+from apps.quyen.services import can, customer_in_scope, scope
 
 
 class CustomerImageSerializer(serializers.ModelSerializer):
@@ -39,21 +39,24 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ['id','status','requested_by_name','reviewed_by_name','reviewed_at','created_at']
 
 
-# Truong tien va lich su goi cua sale/tele: khong tra cho BS/KTV.
-_MONEY_FIELDS = ('round1_value', 'round1_paid', 'round1_debt', 'total_value', 'total_paid', 'total_debt',
-                 'upsale_value')
+# Quyen nao mo truong tien nao (may chu xoa so truoc khi tra ve, khong chi an tren man hinh).
+_MONEY_FIELDS = {
+    'customers.view_round1': ('round1_value', 'round1_paid', 'round1_debt'),
+    'customers.view_money': ('total_value', 'total_paid', 'upsale_value'),
+    'customers.view_debt': ('total_debt',),
+}
 
 
 class HideMoneyMixin:
-    """BS/KTV: xoa so tien khoi du lieu tra ve (chan o may chu, khong chi an tren man hinh)."""
+    """Khong co quyen xem tien cua khach nay -> tra None. Khong biet ai dang hoi (thieu request) -> cung an."""
     def to_representation(self, obj):
         data = super().to_representation(obj)
-        if is_clinical(getattr(self.context.get('request'), 'user', None)):
-            for key in _MONEY_FIELDS:
-                if key in data:
-                    data[key] = None
-            if 'calls' in data:
-                data['calls'] = []
+        user = getattr(self.context.get('request'), 'user', None)
+        for code, fields in _MONEY_FIELDS.items():
+            if any(f in data for f in fields) and not customer_in_scope(user, obj, scope(user, code)):
+                data.update({f: None for f in fields if f in data})
+        if 'calls' in data and not can(user, 'notes.consult'):
+            data['calls'] = []
         return data
 
 
@@ -327,6 +330,15 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise serializers.ValidationError('Số điện thoại đã tồn tại trong hệ thống.')
         return value
+
+    def validate(self, attrs):
+        """Doi nguoi phu trach can quyen gan tuong ung. Tao moi thi duoc tu nhan ve minh."""
+        user = self.context['request'].user
+        for f, label in (('tele', 'Tele'), ('sale', 'Sale'), ('cskh', 'CSKH'), ('ads', 'Ads')):
+            if f in attrs and attrs[f] != getattr(self.instance, f, None) and not can(user, f'assign.{f}') and not (
+                    self.instance is None and attrs[f] == user):
+                raise serializers.ValidationError({'detail': f'Bạn không có quyền gán {label} phụ trách.'})
+        return attrs
 
     def validate_source(self, value):
         return check_catalog_code('source', value, self.instance and self.instance.source)

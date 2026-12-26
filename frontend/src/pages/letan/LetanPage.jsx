@@ -5,18 +5,16 @@ import AppLayout from '../../components/layout/AppLayout'
 import HoMnayTab from './tabs/HoMnayTab'
 import PhongNhanSuTab from './tabs/PhongNhanSuTab'
 import WalkInModal from './modals/WalkInModal'
-import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 
 const TABS = [
   { key: 'homnay',    label: 'Lịch hẹn' },
   { key: 'phong',     label: 'Phòng & Nhân sự realtime' },
 ]
 
-const ALLOWED_ROLES = ['LE_TAN', 'CSKH', 'LEAD_CSKH', 'QUAN_LY', 'CHU_DN']
 
 export default function LetanPage() {
-  const { user } = useAuthStore()
+  const can = useCan()
   const [showWalkIn, setShowWalkIn] = useState(false)
   const [walkInDate, setWalkInDate] = useState(null)
   const [reloadSignal, setReloadSignal] = useState(0)
@@ -29,18 +27,8 @@ export default function LetanPage() {
   const activeTab = VALID_TABS.includes(rawTab) ? rawTab : 'homnay'
   const setActiveTab = (k) => setSearchParams({ tab: k }, { replace: true })
 
-  if (user && !ALLOWED_ROLES.includes(getUserRole(user))) {
-    return (
-      <AppLayout title="Lễ tân">
-        <div style={{ padding: 40, textAlign: 'center', color: '#9ca3af' }}>
-          <p style={{ fontSize: 28, margin: '0 0 8px' }}>🚫</p>
-          <p>Bạn không có quyền truy cập màn Lễ tân.</p>
-        </div>
-      </AppLayout>
-    )
-  }
-
-  const actions = (
+  const canWalkIn = can('appointments.reception')
+  const actions = canWalkIn && (
     <button onClick={() => openWalkIn()}
       style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 14px', borderRadius: 7, border: 'none', background: '#b45309', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
       <IconPlus size={14} stroke={2.5} /> Walk-in
@@ -56,7 +44,7 @@ export default function LetanPage() {
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
-      {activeTab === 'homnay'    && <HoMnayTab onWalkIn={openWalkIn} reloadSignal={reloadSignal} newWalkIn={newWalkIn} />}
+      {activeTab === 'homnay'    && <HoMnayTab onWalkIn={canWalkIn ? openWalkIn : undefined} reloadSignal={reloadSignal} newWalkIn={newWalkIn} />}
       {activeTab === 'phong'     && <PhongNhanSuTab />}
 
       {showWalkIn && (

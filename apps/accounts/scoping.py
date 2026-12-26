@@ -5,9 +5,12 @@ ActiveClinicMiddleware doc header 'X-Active-Clinic' (co so dang xem)."""
 import threading
 from django.db.models import Q
 
-# CHU vai tro thay MOI co so = CHU_DN (chu doanh nghiep). QUAN_LY = quan ly CO SO ->
-# khoanh theo UserClinicAccess nhu cac vai khac (moi co so co quan ly rieng).
-ALL_CLINIC_ROLES = frozenset(['CHU_DN'])
+
+def sees_all_clinics(user):
+    """Quyen 'branches.all'. Mac dinh chi Chu DN; vai khac khoanh theo co so duoc gan (UserClinicAccess)."""
+    from apps.quyen.services import can
+    return can(user, 'branches.all')
+
 
 _active = threading.local()
 
@@ -24,7 +27,7 @@ def accessible_clinic_ids(user):
     """None = thay moi co so; list[int] = chi cac co so duoc gan."""
     if not user or not getattr(user, 'is_authenticated', False):
         return []
-    if user.role in ALL_CLINIC_ROLES:
+    if sees_all_clinics(user):
         return None
     return list(user.clinic_access.values_list('clinic_id', flat=True))
 

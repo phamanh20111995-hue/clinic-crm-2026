@@ -6,7 +6,7 @@ import { getCustomerNotes, createCustomerNote, deleteCustomerNote } from '../../
 import IntakeQRCard from '../../components/customer/IntakeQRCard'
 import BieuMauTT51Tab from '../customer-detail/tabs/BieuMauTT51Tab'
 import useAuthStore from '../../store/authStore'
-import { getUserRole } from '../../utils/rolesV2'
+import { useCan } from '../../store/configStore'
 
 const ACCENT = '#6d28d9'
 
@@ -47,8 +47,11 @@ function StatusBadge({ status, status_display }) {
   return <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, background: '#f1f5f9', color: '#475569' }}>{status_display || status}</span>
 }
 
+const PUSH_PERM = { pending: 'appointments.reception', confirmed: 'appointments.reception', consulting: 'appointments.to_treatment', in_progress: 'appointments.checkout' }
 function PushStatusBtn({ appt, onPush }) {
+  const can = useCan()
   const { status } = appt
+  if (!can(PUSH_PERM[status] || 'appointments.update')) return null
   if (status === 'pending')
     return <button onClick={() => onPush(khamCheckin)} style={btnStyle('#1e40af')}>Khách đã đến</button>
   if (status === 'confirmed')
@@ -75,7 +78,7 @@ function NoteAvatar({ name }) {
 
 function NoteBox({ custId, apptId, channel, title, hint, readOnly }) {
   const currentUser = useAuthStore(s => s.user)
-  const role = getUserRole(currentUser)
+  const can = useCan()
   const [notes, setNotes] = useState([])
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -99,7 +102,7 @@ function NoteBox({ custId, apptId, channel, title, hint, readOnly }) {
     } catch { toast.error('Lỗi ghi chú') } finally { setSending(false) }
   }
 
-  const canDelete = (n) => n.author === currentUser?.id || ['QUAN_LY', 'CHU_DN'].includes(role)
+  const canDelete = (n) => n.author === currentUser?.id || can('notes.manage')
 
   return (
     <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
@@ -239,7 +242,6 @@ export default function KhamDetailPage() {
   const { id } = useParams()
   const nav = useNavigate()
   const [sp, setSp] = useSearchParams()
-  const me = useAuthStore(s => s.user)
   const activeTab = sp.get('tab') || 'tongquan'
 
   const [appt, setAppt]       = useState(null)
@@ -285,8 +287,7 @@ export default function KhamDetailPage() {
   )
 
   const staff = appt.bs_dieu_tri_name || appt.doctor_name || appt.ktv_name
-  // BS/KTV mở buổi do người khác làm: chỉ xem
-  const readOnly = ['BS', 'KTV'].includes(getUserRole(me)) && ![appt.doctor, appt.bs_dieu_tri, appt.ktv].includes(me?.id)
+  const readOnly = !appt.can_edit      // máy chủ trả: buổi ngoài phạm vi của mình thì chỉ xem
 
   return (
     <div style={{ minHeight: '100vh', background: '#eef1f6', fontFamily: 'inherit' }}>

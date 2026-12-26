@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import useAuthStore from '../../../store/authStore'
-import { getUserRole } from '../../../utils/rolesV2'
+import { useCan } from '../../../store/configStore'
 import { getCustomerNotes, createCustomerNote, deleteCustomerNote } from '../../../api/customerDetail'
 
 const ACCENT = '#6d28d9'
@@ -28,10 +28,9 @@ function NoteAvatar({ name }) {
 
 export default function TuongTacTab({ customer }) {
   const currentUser = useAuthStore(s => s.user)
-  const role = getUserRole(currentUser)
+  const can = useCan()
 
-  // Phan quyen kenh: BS/KTV khong xem kenh Khai thac
-  const visibleChannels = CHANNELS.filter(c => !(['BS', 'KTV'].includes(role) && c.key === 'khai_thac'))
+  const visibleChannels = CHANNELS.filter(c => c.key !== 'khai_thac' || can('notes.consult'))
   const [activeChannel, setActiveChannel] = useState(visibleChannels[0]?.key || 'cham_soc')
   const [notes, setNotes]               = useState([])
   const [loadingNotes, setLoadingNotes] = useState(false)
@@ -60,7 +59,7 @@ export default function TuongTacTab({ customer }) {
     if (!window.confirm('Xóa ghi chú này?')) return
     try { await deleteCustomerNote(noteId); loadNotes() } catch (_) {}
   }
-  const canDelete = (note) => note.author === currentUser?.id || ['QUAN_LY', 'CHU_DN'].includes(role)
+  const canDelete = (note) => note.author === currentUser?.id || can('notes.manage')
 
   const chLabel = CHANNELS.find(c => c.key === activeChannel)?.label ?? ''
 

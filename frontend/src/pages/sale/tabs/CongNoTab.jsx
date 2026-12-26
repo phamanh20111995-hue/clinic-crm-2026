@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { IconRefresh, IconSearch } from '@tabler/icons-react'
 import { getCongNo } from '../../../api/payments'
+import { useCan } from '../../../store/configStore'
 import ThuNoKTModal from '../../ketoan/modals/ThuNoKTModal'
 import StatCard from '../../tele/components/StatCard'
 
@@ -51,6 +52,7 @@ function inPreset(dateStr, preset, from, to) {
 }
 
 export default function CongNoTab() {
+  const can = useCan()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
   const [thuNoTarget, setThuNoTarget] = useState(null)
@@ -156,11 +158,11 @@ export default function CongNoTab() {
               <div style={{ fontSize: 12, textAlign: 'right', color: '#15803d' }}>{fmt(c.paid)}đ</div>
               <div style={{ fontSize: 12, textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{fmt(c.remaining)}đ</div>
               <div style={{ position: 'sticky', right: 0, background: '#fff', zIndex: 1, boxShadow: '-6px 0 6px -4px rgba(15,23,42,0.08)' }}>
-                <button
+                {can('payments.create') && <button
                   onClick={() => setThuNoTarget({ id: c.contract_id, customer_name: c.customer_name, final_amount: c.final_amount, paid: c.paid, remaining: c.remaining })}
                   style={{ fontSize: 11, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#15803d', color: '#fff', cursor: 'pointer', fontWeight: 600, width: '100%' }}>
                   Thu
-                </button>
+                </button>}
               </div>
             </div>
           ))}

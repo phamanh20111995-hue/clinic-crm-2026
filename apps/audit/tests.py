@@ -168,9 +168,9 @@ class Dot0Tests(APITestCase):
         course = self.course()
         appt = self.appt(treatment_course_ids=[course.id])
         url = f'/api/appointments/{appt.id}/confirm-tua/'
-        self.assertEqual(self.call('CSKH', 'post', url).status_code, 400)
+        self.assertEqual(self.call('LE_TAN', 'post', url).status_code, 400)
         self.checkout(appt)
-        self.assertEqual(self.call('CSKH', 'post', url).status_code, 200)
+        self.assertEqual(self.call('LE_TAN', 'post', url).status_code, 200)
 
     def test_public_zalo_link_cannot_be_forged(self):
         appt = self.appt()

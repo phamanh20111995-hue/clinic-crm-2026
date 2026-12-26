@@ -3,12 +3,12 @@ import { IconFileInvoice, IconCoin, IconPlus, IconCheck, IconX, IconCash, IconEd
 import { getExpenses, approveExpense, rejectExpense, payExpense, payPayout, deleteExpense, getCashBook, createCashDeposit } from '../../../api/expenses'
 import useAuthStore from '../../../store/authStore'
 import { getUserRole } from '../../../utils/rolesV2'
+import { useCan } from '../../../store/configStore'
 import KetoanListShell from '../components/KetoanListShell'
 import ChiModal from '../modals/ChiModal'
 import toast from 'react-hot-toast'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
-const PAY_ROLES = ['KE_TOAN', 'QUAN_LY', 'CHU_DN']
 const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01` }
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
@@ -25,7 +25,8 @@ const DX_COLS = ['Mã', 'Ngày', 'Loại', 'Nội dung', 'Số tiền', 'HTTT', 
 export default function ChiTab() {
   const user = useAuthStore(s => s.user)
   const role = getUserRole(user)
-  const canPay = PAY_ROLES.includes(role)
+  const can = useCan()
+  const canPay = can('expense.pay')
 
   const [view, setView] = useState('dexuat')
 
@@ -83,7 +84,7 @@ export default function ChiTab() {
     try { await deleteExpense(e.id); toast.success('Đã xóa'); loadExpenses() }
     catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi xóa') }
   }
-  const canEdit = (e) => ['cho_duyet', 'tu_choi'].includes(e.status) && (e.requested_by_name === (user?.display_name ?? user?.email) || ['QUAN_LY', 'CHU_DN'].includes(role))
+  const canEdit = (e) => ['cho_duyet', 'tu_choi'].includes(e.status) && (e.requested_by_name === (user?.display_name ?? user?.email) || can('expense.manage'))
 
   // ----- Sổ quỹ TM -----
   const [cbFrom, setCbFrom] = useState(monthStart())

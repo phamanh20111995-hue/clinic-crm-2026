@@ -8,11 +8,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
-from apps.customers.access import is_clinical
+from apps.quyen.services import can, contract_q, scope
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
 
-MANAGEMENT_ROLES = frozenset({'QUAN_LY', 'CHU_DN'})
-PAYMENT_ROLES = {'KE_TOAN'} | MANAGEMENT_ROLES
 PAYMENT_LOG_FIELDS = ('total', 'cash_amount', 'transfer_amount', 'received_at', 'note', 'verify_status', 'verify_note')
 
 
@@ -145,9 +143,10 @@ def _recompute_payment_status(contract):
 @permission_classes([IsAuthenticated])
 def contract_payments(request, pk):
     """GET: lich su thu cua HD. POST: thu tien (TM + CK + tra gop)."""
-    if is_clinical(request.user):
+    sc = scope(request.user, 'contracts.read')
+    if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
-    contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
+    contract = Contract.objects.filter(contract_q(request.user, sc), pk=pk, is_deleted=False).first()
     if not contract:
         return Response({'detail': 'Khong tim thay hop dong.'}, status=404)
 
@@ -156,11 +155,9 @@ def contract_payments(request, pk):
         return Response(PaymentOutSerializer(qs, many=True).data)
 
     # POST -> thu tien
-    role = getattr(request.user, 'role', None)
-    if role not in (PAYMENT_ROLES | {'SALE'}):
-        return Response({'detail': 'Ban khong co quyen thu tien.'}, status=403)
-    if role == 'SALE' and contract.customer.sale_id != request.user.id:
-        return Response({'detail': 'Sale chi thu tien cho KH do minh phu trach.'}, status=403)
+    if not can(request.user, 'payments.create'):
+        return Response({'detail': 'Bạn không có quyền thu tiền.'}, status=403)
+    verifier = can(request.user, 'payments.verify')
 
     data = request.data or {}
     cash = _num(data.get('cash_amount'))
@@ -197,9 +194,9 @@ def contract_payments(request, pk):
             received_at=r_date,
             received_by=request.user,
             note=data.get('note', ''),
-            verify_status=('da_xac_nhan' if role in PAYMENT_ROLES else 'cho_xac_nhan'),
-            verified_by=(request.user if role in PAYMENT_ROLES else None),
-            verified_at=(timezone.now() if role in PAYMENT_ROLES else None),
+            verify_status=('da_xac_nhan' if verifier else 'cho_xac_nhan'),
+            verified_by=(request.user if verifier else None),
+            verified_at=(timezone.now() if verifier else None),
         )
 
         if inst_amount > 0:
@@ -214,10 +211,11 @@ def contract_payments(request, pk):
 @permission_classes([IsAuthenticated])
 def cong_no_list(request):
     """Danh sach HD da duyet con du no (final_amount - tong da thu > 0)."""
-    if is_clinical(request.user):
+    sc = scope(request.user, 'customers.view_debt')
+    if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = (Contract.objects
-          .filter(is_deleted=False, approval_status='approved').filter(**({'customer__sale_id': request.user.id} if getattr(request.user, 'role', None) == 'SALE' else {}))
+          .filter(contract_q(request.user, sc), is_deleted=False, approval_status='approved')
           .select_related('customer')
           .prefetch_related('payments'))
     data = []
@@ -243,9 +241,11 @@ def cong_no_list(request):
 @permission_classes([IsAuthenticated])
 def installment_list(request):
     """Theo doi khoan tra gop. Loc ?status= & ?provider_type="""
-    if is_clinical(request.user):
+    sc = scope(request.user, 'contracts.read')
+    if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = (Installment.objects
+          .filter(contract_q(request.user, sc, 'payment__contract__'))
           .select_related('payment', 'payment__contract', 'payment__contract__customer')
           .all())
     status_f = request.query_params.get('status')
@@ -269,7 +269,7 @@ def installment_list(request):
 @permission_classes([IsAuthenticated])
 def confirm_installment(request, pk):
     """Xac nhan 1 khoan tra gop da ve ket."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Ban khong co quyen xac nhan.'}, status=403)
     inst = Installment.objects.filter(pk=pk).first()
     if not inst:
@@ -286,7 +286,7 @@ def confirm_installment(request, pk):
 @permission_classes([IsAuthenticated])
 def confirm_installments_batch(request):
     """Xac nhan ve ket theo lo. Body: {"ids": [...], "actual_date": "YYYY-MM-DD"}"""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Ban khong co quyen xac nhan.'}, status=403)
     ids = request.data.get('ids') or []
     if not isinstance(ids, list) or not ids:
@@ -306,7 +306,7 @@ def confirm_installments_batch(request):
 @permission_classes([IsAuthenticated])
 def payments_pending(request):
     """Hop thu doi soat: cac lan thu dang cho xac nhan (KT/QL)."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     qs = (Payment.objects.filter(verify_status__in=['cho_xac_nhan', 'lech'])
           .select_related('contract', 'contract__customer', 'received_by')
@@ -324,7 +324,7 @@ def payments_pending(request):
 @permission_classes([IsAuthenticated])
 def verify_payment(request, pk):
     """QL/KT xac nhan hoac bao lech mot lan thu. Body: {action:'confirm'|'flag', note}."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Ban khong co quyen doi soat.'}, status=403)
     payment = Payment.objects.filter(pk=pk).first()
     if not payment:
@@ -372,9 +372,8 @@ def edit_payment(request, pk):
     payment = Payment.objects.select_for_update().filter(pk=pk).first()
     if not payment:
         return Response({'detail': 'Khong tim thay lan thu.'}, status=404)
-    role = getattr(request.user, 'role', None)
     is_owner = payment.received_by_id == request.user.id
-    if not (is_owner or role in PAYMENT_ROLES):
+    if not (is_owner or can(request.user, 'payments.verify')):
         return Response({'detail': 'Chi nguoi ghi (hoac KT/QL) moi sua duoc.'}, status=403)
     if payment.verify_status not in ('cho_xac_nhan', 'lech'):
         return Response({'detail': 'Chi sua duoc lan thu dang cho xac nhan hoac bi bao lech.'}, status=400)
@@ -426,7 +425,7 @@ REGION_LABELS = {'mien_bac': 'Miền Bắc', 'mien_trung': 'Miền Trung', 'mien
 def doanh_thu_chi_tiet(request):
     """Thong ke doanh thu chi tiet theo nguoi/vai tro/co so/mien (neo theo thuc thu).
     Query: from, to (loc Payment.received_at), role, user_id, clinic_id, region, group_by (user|role|clinic|region)."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'reports.revenue'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
 
     p = request.query_params
@@ -500,7 +499,7 @@ def doanh_thu_chi_tiet(request):
 def bank_settlement_list(request):
     """Doi soat tien ve bank: khoan THE (card) chua/da ve bank + TRA GOP chua/da giai ngan.
     Loc ?status=cho|da ; ?kind=the|tragop."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
     status_f = request.query_params.get('status')
     kind_f = request.query_params.get('kind')
@@ -554,7 +553,7 @@ def bank_settlement_list(request):
 @permission_classes([IsAuthenticated])
 def confirm_card_settled(request, pk):
     """Xac nhan khoan THE da ve bank (quet so du). Body tuy chon: {actual_date}."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen xac nhan.'}, status=403)
     p = Payment.objects.filter(pk=pk, card_amount__gt=0).first()
     if not p:
@@ -584,7 +583,7 @@ def cash_recon(request):
     GET ?date=&clinic_id= -> tra so_sach (TM ghi) + ban doi soat da luu (neu co).
     GET (khong date) -> danh sach cac lan doi soat gan day.
     POST {date, clinic_id, tien_dem, note} -> luu, tinh lech = tien_dem - so_sach."""
-    if getattr(request.user, 'role', None) not in PAYMENT_ROLES:
+    if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
 
     if request.method == 'GET':
