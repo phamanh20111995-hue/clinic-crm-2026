@@ -1,4 +1,4 @@
-import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconWalk } from '@tabler/icons-react'
+import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconReceiptRefund, IconWalk } from '@tabler/icons-react'
 
 export const LICH_HEN = [
   { title: 'Giờ mở cửa', Icon: IconClock, rows: [
@@ -40,6 +40,12 @@ export const HOA_HONG = [
 export const HUY_HOAN = [
   { title: 'Huỷ đơn', Icon: IconArrowBackUp, rows: [
     ['sell.cancel_unused', 'Chỉ huỷ được đơn khi khách chưa làm buổi nào', 'Tắt thì huỷ được cả đơn đã làm vài buổi, buổi còn lại bị thu hồi. Đơn đã giao hàng thì khách phải trả lại hàng.'],
+  ] },
+  { title: 'Hoàn tiền', Icon: IconReceiptRefund, rows: [
+    ['sell.refund_price', 'Buổi khách đã làm tính theo', 'Giá trước giảm thì buổi đã làm không được hưởng ưu đãi nữa, tiền hoàn ít hơn.',
+      [['order', 'Giá trong đơn, đã giảm'], ['list', 'Giá trước giảm của đơn']]],
+    ['sell.refund_fee', 'Phí hoàn tiền', 'Trừ vào số tiền trả khách. Không áp cho hoàn cọc.', { min: 0, max: 50, unit: '%' }],
+    ['sell.refund_adjust', 'Người duyệt được giảm số tiền hoàn', 'Chỉ giảm, không tăng, và phải ghi lý do.'],
   ] },
 ]
 

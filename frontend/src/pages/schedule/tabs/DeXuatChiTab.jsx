@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { IconPlus, IconCheck, IconX, IconEdit, IconTrash, IconRefresh, IconArrowRight, IconSearch, IconFileInvoice } from '@tabler/icons-react'
-import { getExpenses, approveExpense, rejectExpense, deleteExpense, payExpense } from '../../../api/expenses'
+import { getExpenses, approveExpense, payExpense } from '../../../api/expenses'
 import { getClinics } from '../../../api/clinics'
 import useConfigStore, { useCan } from '../../../store/configStore'
+import ExpenseDialog from '../../ketoan/components/ExpenseDialog'
 import ChiModal from '../../ketoan/modals/ChiModal'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import toast from 'react-hot-toast'
@@ -94,6 +95,7 @@ export default function DeXuatChiTab() {
   const [apRows, setApRows] = useState([])
   const [clinics, setClinics] = useState([])
   const [showModal, setShowModal] = useState(false)
+  const [ask, setAsk] = useState(null)
   const [editing, setEditing] = useState(null)
   const [ghiChi, setGhiChi] = useState(null)
 
@@ -127,8 +129,8 @@ export default function DeXuatChiTab() {
   const cnt = k => mineRows.filter(e => e.status === k).length
 
   const doApprove = async e => { try { await approveExpense(e.id, {}); toast.success('Đã duyệt'); load() } catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi duyệt') } }
-  const doReject = async e => { const reason = window.prompt(`Lý do từ chối ${e.code}:`, ''); if (reason === null) return; try { await rejectExpense(e.id, { reason }); toast.success('Đã từ chối'); load() } catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi') } }
-  const doDelete = async e => { if (!window.confirm(`Xóa đề xuất ${e.code}?`)) return; try { await deleteExpense(e.id); toast.success('Đã xóa'); load() } catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi') } }
+  const doReject = e => setAsk({ what: 'reject', e })
+  const doDelete = e => setAsk({ what: 'del', e })
   const canEdit = e => ['cho_duyet', 'tu_choi'].includes(e.status)
 
   const stats = (
@@ -229,6 +231,7 @@ export default function DeXuatChiTab() {
         </table>
       </KetoanListShell>
 
+      {ask && <ExpenseDialog ask={ask} onClose={() => setAsk(null)} onDone={load} />}
       {showModal && <ChiModal editing={editing} onClose={() => { setShowModal(false); setEditing(null) }} onDone={() => { setShowModal(false); setEditing(null); load() }} />}
       {ghiChi && <GhiChiModal expense={ghiChi} onClose={() => setGhiChi(null)} onDone={() => { setGhiChi(null); load() }} />}
     </>

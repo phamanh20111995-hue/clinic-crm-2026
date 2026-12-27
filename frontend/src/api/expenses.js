@@ -9,7 +9,7 @@ export const rejectExpense  = (id, data) => api.post(`/api/contracts/expenses/${
 export const payExpense     = (id, data) => api.post(`/api/contracts/expenses/${id}/pay/`, data)
 export const payPayout      = (payoutId, data) => api.post(`/api/contracts/expense-payouts/${payoutId}/pay/`, data)
 export const editExpense    = (id, data) => api.post(`/api/contracts/expenses/${id}/edit/`, data)
-export const deleteExpense  = (id)       => api.post(`/api/contracts/expenses/${id}/delete/`, {})
+export const deleteExpense  = (id, data) => api.post(`/api/contracts/expenses/${id}/delete/`, data)
 
 // ===== Sổ quỹ tiền mặt (số dư đầu + thu − chi − nộp bank = tồn cuối) =====
 export const getCashBook      = (params) => api.get('/api/contracts/cash-book/', { params })

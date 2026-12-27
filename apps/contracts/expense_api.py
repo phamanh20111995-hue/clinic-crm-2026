@@ -11,13 +11,16 @@ import calendar
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_catalog_code
 from apps.chat.notifications import notify_event
+from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.services import get_setting
 from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
-from .models import (
-    ExpenseRequest, ExpenseApproval, ExpensePayout, Payment,
-    CashReconciliation, CashDeposit, Deposit,
-)
+from . import cashbook
+from .models import CashDeposit, ExpenseApproval, ExpensePayout, ExpenseRequest
 
+
+
+EXPENSE_LOG_FIELDS = ('title', 'amount', 'category', 'payment_method', 'payee_name', 'payee_account', 'status')
 
 
 def _category(code, current=None):
@@ -112,6 +115,13 @@ def generate_expense_payouts(e):
 
 def _can_act(user, e, step):
     return bool(step) and can_act(user, 'expense', step.role, e.requested_by, e.clinic_id)
+
+
+SIGNER_PAYS = 'Bạn đã duyệt phiếu này nên người khác phải ghi chi.'
+
+
+def _paid_by_signer(user, e):
+    return get_setting('pay.expense_separate') and e.approvals.filter(approver=user, status='duyet').exists()
 
 
 def _why_not(user, e, step):
@@ -283,6 +293,7 @@ def expense_approve(request, pk):
             e.save(update_fields=['status'])
             generate_expense_payouts(e)  # tra gop: sinh lich khi duyet xong
     e.refresh_from_db()
+    log(request.user, 'expense.approve', e, summary=f'Duyệt đề xuất chi {e.code}, bước {step.label}')
     if e.status == 'da_duyet':
         notify_event('expense_ready', f'Đề xuất chi {e.code} đã duyệt xong — chờ chi', body=e.title, people=[e.requested_by],
                      data={'kind': 'expense', 'expense_id': e.id}, role_title=f'Đề xuất chi {e.code} đã duyệt — chờ ghi chi')
@@ -305,6 +316,8 @@ def expense_reject(request, pk):
     if not _can_act(request.user, e, step):
         return Response({'detail': _why_not(request.user, e, step)}, status=403)
     reason = (request.data.get('reason') or '').strip()
+    if not reason:
+        return Response({'detail': 'Vui lòng ghi lý do từ chối.'}, status=400)
     with transaction.atomic():
         step.status = 'tu_choi'
         step.approver = request.user
@@ -316,6 +329,7 @@ def expense_reject(request, pk):
         e.rejected_by = request.user
         e.save(update_fields=['status', 'reject_reason', 'rejected_by'])
     e.refresh_from_db()
+    log(request.user, 'expense.reject', e, summary=f'Từ chối đề xuất chi {e.code}', reason=reason)
     _notify_user(e.requested_by, f'Đề xuất chi {e.code} bị từ chối', body=f'Lý do: {reason}',
                  data={'kind': 'expense', 'expense_id': e.id})
     return Response(_expense_row(e, request.user))
@@ -323,17 +337,20 @@ def expense_reject(request, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_pay(request, pk):
     """Ghi 'da chi' sau khi duyet xong (feed so quy chi). Body {paid_method, paid_at, note}."""
     if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
-    e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.is_installment:
         return Response({'detail': 'Mua tra gop: ghi chi tung ky o lich tra gop.'}, status=400)
     if e.status != 'da_duyet':
         return Response({'detail': 'Chi duoc ghi chi khi de xuat da duyet xong.'}, status=400)
+    if _paid_by_signer(request.user, e):
+        return Response({'detail': SIGNER_PAYS}, status=403)
     paid_at = request.data.get('paid_at') or timezone.localdate().isoformat()
     try:
         d = timezone.datetime.strptime(paid_at, '%Y-%m-%d').date()
@@ -349,6 +366,7 @@ def expense_pay(request, pk):
     if new_ct:
         e.chung_tu = (e.chung_tu or []) + (new_ct if isinstance(new_ct, list) else [new_ct])
     e.save(update_fields=['status', 'paid_by', 'paid_at', 'paid_method', 'paid_note', 'chung_tu'])
+    log(request.user, 'expense.pay', e, summary=f'Ghi chi {e.code}, {int(e.amount):,}đ'.replace(',', '.'))
     _notify_user(e.requested_by, f'Đề xuất chi {e.code} đã được chi', body=e.title,
                  data={'kind': 'expense', 'expense_id': e.id})
     return Response(_expense_row(e, request.user))
@@ -356,9 +374,10 @@ def expense_pay(request, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_edit(request, pk):
     """Nguoi tao sua lai de xuat (khi cho_duyet hoac bi tu_choi) -> dung lai chuoi duyet."""
-    e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.status not in ('cho_duyet', 'tu_choi'):
@@ -370,6 +389,7 @@ def expense_edit(request, pk):
     amount = _num(d.get('amount')) or int(e.amount)
     category = _category(d.get('category') or e.category, e.category)
     chain = _chain(e.requested_by, amount)
+    before = snapshot(e, EXPENSE_LOG_FIELDS)
     with transaction.atomic():
         e.title = (d.get('title') or e.title).strip()
         e.reason = d.get('reason', e.reason)
@@ -397,6 +417,7 @@ def expense_edit(request, pk):
         e.reject_reason = ''
         e.rejected_by = None
         e.save()
+        log(request.user, 'expense.edit', e, summary=f'Sửa đề xuất chi {e.code}', changes=diff(before, snapshot(e, EXPENSE_LOG_FIELDS)))
         # Dung lai chuoi duyet moi theo loai + so tien (bo buoc nguoi de xuat phai ky)
         e.approvals.all().delete()
         for step in chain:
@@ -414,28 +435,33 @@ def expense_edit(request, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_delete(request, pk):
     """Xoa mem de xuat chi (nguoi tao khi chua chi, hoac quan ly)."""
-    e = ExpenseRequest.objects.filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay.'}, status=404)
     is_owner = (e.requested_by_id == request.user.id) or can(request.user, 'expense.manage')
     if not is_owner:
         return Response({'detail': 'Khong co quyen xoa.'}, status=403)
     if e.status == 'da_chi':
-        return Response({'detail': 'Da chi roi, khong xoa duoc.'}, status=400)
+        return Response({'detail': 'Đề xuất đã chi, không xoá được.'}, status=400)
+    if e.payouts.filter(status='da_chi').exists():
+        return Response({'detail': 'Đề xuất đã chi một số kỳ, không xoá được.'}, status=400)
     e.is_deleted = True
     e.save(update_fields=['is_deleted'])
+    log(request.user, 'expense.delete', e, summary=f'Xoá đề xuất chi {e.code}, {int(e.amount):,}đ'.replace(',', '.'), reason=str(request.data.get('reason') or ''))
     return Response({'ok': True})
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def expense_payout_pay(request, pk):
     """Ghi chi 1 KY tra gop. Body {method, paid_at, note}. Het ky -> de xuat chuyen 'da_chi'."""
     if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
-    po = ExpensePayout.objects.select_related('request').filter(pk=pk).first()
+    po = ExpensePayout.objects.select_for_update().filter(pk=pk, request__is_deleted=False).first()
     if not po:
         return Response({'detail': 'Khong tim thay ky tra gop.'}, status=404)
     e = po.request
@@ -443,6 +469,8 @@ def expense_payout_pay(request, pk):
         return Response({'detail': 'De xuat chua duyet xong.'}, status=400)
     if po.status == 'da_chi':
         return Response({'detail': 'Ky nay da chi roi.'}, status=400)
+    if _paid_by_signer(request.user, e):
+        return Response({'detail': SIGNER_PAYS}, status=403)
     paid_at = request.data.get('paid_at') or timezone.localdate().isoformat()
     try:
         po.paid_at = timezone.datetime.strptime(paid_at, '%Y-%m-%d').date()
@@ -453,6 +481,7 @@ def expense_payout_pay(request, pk):
     po.method = request.data.get('method') or po.method
     po.note = request.data.get('note', '')
     po.save()
+    log(request.user, 'expense.pay', e, summary=f'Ghi chi {e.code} kỳ {po.ky_no}/{e.so_ky}, {int(po.amount):,}đ'.replace(',', '.'))
     if not e.payouts.filter(status='cho_chi').exists():
         e.status = 'da_chi'
         e.save(update_fields=['status'])
@@ -460,99 +489,23 @@ def expense_payout_pay(request, pk):
     return Response(_expense_row(e, request.user))
 
 
-def _cash_net(clinic_id, after=None, before=None):
-    """Thu TM - chi TM - nop quy, cho cac ngay THUC SU trong (after, before). after/before la date-string YYYY-MM-DD hoac None."""
-    pays = Payment.objects.filter(cash_amount__gt=0, received_at__isnull=False)
-    exps = ExpenseRequest.objects.filter(status='da_chi', paid_method='cash', paid_at__isnull=False, is_deleted=False).exclude(payment_method='installment')
-    pos = ExpensePayout.objects.filter(status='da_chi', method='cash', paid_at__isnull=False, request__is_deleted=False)
-    nops = CashDeposit.objects.all()
-    cocs = Deposit.objects.filter(method='cash', received_at__isnull=False, is_deleted=False)        # coc nhan (vao)
-    hoans = Deposit.objects.filter(status='hoan', settle_method='cash', settled_at__isnull=False, is_deleted=False)  # hoan coc (ra)
-    if after:
-        pays = pays.filter(received_at__gt=after); exps = exps.filter(paid_at__gt=after); pos = pos.filter(paid_at__gt=after); nops = nops.filter(date__gt=after); cocs = cocs.filter(received_at__gt=after); hoans = hoans.filter(settled_at__gt=after)
-    if before:
-        pays = pays.filter(received_at__lt=before); exps = exps.filter(paid_at__lt=before); pos = pos.filter(paid_at__lt=before); nops = nops.filter(date__lt=before); cocs = cocs.filter(received_at__lt=before); hoans = hoans.filter(settled_at__lt=before)
-    if clinic_id:
-        pays = pays.filter(contract__clinic_id=clinic_id); exps = exps.filter(clinic_id=clinic_id); pos = pos.filter(request__clinic_id=clinic_id); nops = nops.filter(clinic_id=clinic_id); cocs = cocs.filter(clinic_id=clinic_id); hoans = hoans.filter(clinic_id=clinic_id)
-    thu = sum(int(p.cash_amount) for p in pays) + sum(int(c.amount) for c in cocs)
-    chi = sum(int(e.amount) for e in exps) + sum(int(x.amount) for x in pos)
-    nop = sum(int(n.amount) for n in nops) + sum(int(h.amount) for h in hoans)
-    return thu - chi - nop
-
-
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cash_book(request):
-    """So quy tien mat: so du dau ky + thu TM - chi TM - nop quy = ton cuoi ky.
-    So du dau ky lay tu lan DOI SOAT KET gan nhat truoc 'from' (tien_dem) + phat sinh toi dau ky.
-    Query: from, to (YYYY-MM-DD), clinic_id."""
+    """So quy tien mat (contracts/cashbook.py). Query: from, to (YYYY-MM-DD), clinic_id."""
     if not can(request.user, 'cashbook.manage'):
-        return Response({'detail': 'Khong co quyen.'}, status=403)
-    frm = request.query_params.get('from')
-    to = request.query_params.get('to')
-    clinic_id = request.query_params.get('clinic_id') or None
-
-    so_du_dau = 0
-    anchor = None
-    if frm:
-        aq = CashReconciliation.objects.filter(date__lt=frm)
-        if clinic_id:
-            aq = aq.filter(clinic_id=clinic_id)
-        anchor = aq.order_by('-date').first()
-        if anchor:
-            so_du_dau = int(anchor.tien_dem) + _cash_net(clinic_id, after=anchor.date.isoformat(), before=frm)
-        else:
-            so_du_dau = _cash_net(clinic_id, after=None, before=frm)
-
-    pays = Payment.objects.select_related('contract', 'received_by').filter(cash_amount__gt=0, received_at__isnull=False)
-    exps = ExpenseRequest.objects.select_related('clinic', 'paid_by').filter(status='da_chi', paid_method='cash', paid_at__isnull=False, is_deleted=False).exclude(payment_method='installment')
-    pos = ExpensePayout.objects.select_related('request', 'paid_by').filter(status='da_chi', method='cash', paid_at__isnull=False, request__is_deleted=False)
-    nops = CashDeposit.objects.select_related('deposited_by').all()
-    cocs = Deposit.objects.select_related('customer', 'received_by').filter(method='cash', received_at__isnull=False, is_deleted=False)
-    hoans = Deposit.objects.select_related('customer', 'settled_by').filter(status='hoan', settle_method='cash', settled_at__isnull=False, is_deleted=False)
-    if frm:
-        pays = pays.filter(received_at__gte=frm); exps = exps.filter(paid_at__gte=frm); pos = pos.filter(paid_at__gte=frm); nops = nops.filter(date__gte=frm); cocs = cocs.filter(received_at__gte=frm); hoans = hoans.filter(settled_at__gte=frm)
-    if to:
-        pays = pays.filter(received_at__lte=to); exps = exps.filter(paid_at__lte=to); pos = pos.filter(paid_at__lte=to); nops = nops.filter(date__lte=to); cocs = cocs.filter(received_at__lte=to); hoans = hoans.filter(settled_at__lte=to)
-    if clinic_id:
-        pays = pays.filter(contract__clinic_id=clinic_id); exps = exps.filter(clinic_id=clinic_id); pos = pos.filter(request__clinic_id=clinic_id); nops = nops.filter(clinic_id=clinic_id); cocs = cocs.filter(clinic_id=clinic_id); hoans = hoans.filter(clinic_id=clinic_id)
-
-    rows = []
-    tong_thu = tong_chi = tong_nop = tong_coc = tong_hoan = 0
-    for p in pays:
-        amt = int(p.cash_amount); tong_thu += amt
-        rows.append({'kind': 'thu', 'date': p.received_at.isoformat(), 'amount': amt, 'label': f'Thu TM HĐ {p.contract.contract_no}', 'ref': p.contract.contract_no, 'by_name': p.received_by.display_name if p.received_by_id else ''})
-    for c in cocs:
-        amt = int(c.amount); tong_coc += amt
-        rows.append({'kind': 'coc', 'date': c.received_at.isoformat(), 'amount': amt, 'label': 'Nhận cọc - ' + (c.customer.full_name if c.customer_id else ''), 'ref': c.code, 'by_name': c.received_by.display_name if c.received_by_id else ''})
-    for e in exps:
-        amt = int(e.amount); tong_chi += amt
-        rows.append({'kind': 'chi', 'date': e.paid_at.isoformat(), 'amount': amt, 'label': f'{e.get_category_display()}: {e.title}', 'ref': e.code, 'by_name': e.paid_by.display_name if e.paid_by_id else ''})
-    for po in pos:
-        amt = int(po.amount); tong_chi += amt
-        rows.append({'kind': 'chi', 'date': po.paid_at.isoformat(), 'amount': amt, 'label': f'Trả góp kỳ {po.ky_no}/{po.request.so_ky}: {po.request.title}', 'ref': po.request.code, 'by_name': po.paid_by.display_name if po.paid_by_id else ''})
-    for h in hoans:
-        amt = int(h.amount); tong_hoan += amt
-        rows.append({'kind': 'hoan', 'date': h.settled_at.isoformat(), 'amount': amt, 'label': 'Hoàn cọc - ' + (h.customer.full_name if h.customer_id else ''), 'ref': h.code, 'by_name': h.settled_by.display_name if h.settled_by_id else ''})
-    for n in nops:
-        amt = int(n.amount); tong_nop += amt
-        rows.append({'kind': 'nop', 'date': n.date.isoformat(), 'amount': amt, 'label': 'Nộp quỹ ngân hàng' + ((' - ' + n.bank_note) if n.bank_note else ''), 'ref': '', 'by_name': n.deposited_by.display_name if n.deposited_by_id else ''})
-    order = {'thu': 0, 'coc': 1, 'chi': 2, 'hoan': 3, 'nop': 4}
-    rows.sort(key=lambda r: (r['date'], order.get(r['kind'], 9)), reverse=True)
-    ton_cuoi = so_du_dau + tong_thu + tong_coc - tong_chi - tong_hoan - tong_nop
+        return Response({'detail': 'Bạn không có quyền xem sổ quỹ.'}, status=403)
+    start, end = _parse_date(request.query_params.get('from')), _parse_date(request.query_params.get('to'))
+    clinic_id = _num(request.query_params.get('clinic_id')) or None
+    first, anchor = cashbook.opening(start, clinic_id)
+    rows = cashbook.rows(clinic_id, start, end)
+    t = {k: sum(r['amount'] for r in rows if r['kind'] == k) for k in cashbook.SIGN}
+    t['hoan'] += t.pop('hoan_don')
+    change = cashbook.total(rows)
     return Response({
-        'rows': rows,
-        'summary': {
-            'so_du_dau': so_du_dau,
-            'tong_thu': tong_thu,
-            'tong_coc': tong_coc,
-            'tong_chi': tong_chi,
-            'tong_hoan': tong_hoan,
-            'tong_nop': tong_nop,
-            'ton_cuoi': ton_cuoi,
-            'chenh': tong_thu + tong_coc - tong_chi - tong_hoan,
-            'anchor_date': anchor.date.isoformat() if anchor else None,
-        },
+        'rows': [{**r, 'date': r['date'].isoformat()} for r in rows],
+        'summary': {'so_du_dau': first, **{f'tong_{k}': v for k, v in t.items()}, 'ton_cuoi': first + change,
+                    'chenh': change + t['nop'], 'anchor_date': anchor.date.isoformat() if anchor else None},
     })
 
 
@@ -582,4 +535,5 @@ def cash_deposit(request):
         note=data.get('note', ''),
         deposited_by=request.user,
     )
+    log(request.user, 'cash.deposit', d, summary=f'Nộp quỹ ngân hàng {amount:,}đ'.replace(',', '.'), reason=d.bank_note)
     return Response({'id': d.id, 'date': d.date.isoformat(), 'amount': int(d.amount)}, status=201)

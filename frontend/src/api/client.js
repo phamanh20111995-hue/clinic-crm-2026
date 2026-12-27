@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { refreshSession } from './refresh'
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 
@@ -21,22 +22,20 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config
-    if (err.response?.status === 401 && !original._retry) {
+    if (err.response?.status === 401 && original && !original._retry) {
       original._retry = true
-      const refresh = localStorage.getItem('refresh_token')
-      if (!refresh) {
-        localStorage.clear()
-        window.location.href = '/login'
-        return Promise.reject(err)
-      }
+      const now = localStorage.getItem('access_token')
+      const used = String(original.headers?.Authorization ?? '').replace('Bearer ', '')
       try {
-        const { data } = await axios.post(`${BASE_URL}/api/auth/refresh/`, { refresh })
-        localStorage.setItem('access_token', data.access)
-        original.headers.Authorization = `Bearer ${data.access}`
+        // tab khác hoặc yêu cầu khác vừa đổi phiên xong thì dùng luôn mã mới
+        const access = now && used && now !== used ? now : await refreshSession(BASE_URL)
+        original.headers.Authorization = `Bearer ${access}`
         return api(original)
-      } catch {
-        localStorage.clear()
-        window.location.href = '/login'
+      } catch (e) {
+        if (e.response || e.message === 'no session') {       // phiên hết thật; mất mạng thì giữ nguyên, không đẩy ra
+          localStorage.clear()
+          window.location.href = '/login'
+        }
         return Promise.reject(err)
       }
     }

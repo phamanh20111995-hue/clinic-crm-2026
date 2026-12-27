@@ -594,11 +594,12 @@ def assign_sale(request, pk):
         appt.save(update_fields=['sale'])
         appt.customer.sale = sale
         appt.customer.save(update_fields=['sale', 'updated_at'])
-        Appointment.objects.filter(customer=appt.customer).exclude(pk=appt.pk).update(sale=sale)
+        # Chi doi cac luot sap toi. Luot da qua giu nguyen Sale: do la lich su va can cu tinh tua
+        Appointment.objects.filter(customer=appt.customer, status__in=('pending', 'confirmed'), scheduled_at__date__gte=timezone.localdate()).exclude(pk=appt.pk).update(sale=sale)
     # Gan Sale -> ban thong bao lop 2 ngay cho Sale (khong doi check-out)
     try:
         from apps.contracts.tua_sync import sync_tua_allocations
         sync_tua_allocations(appt, actor=request.user)
     except Exception:
-        pass
+        logger.exception('Chia tua sau khi gan Sale that bai, lich %s', appt.pk)
     return Response(AppointmentListSerializer(appt, context={'request': request}).data)

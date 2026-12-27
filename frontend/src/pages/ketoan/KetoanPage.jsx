@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { IconChecks, IconTrendingUp, IconClockDollar, IconPackage, IconFileCertificate, IconCoin, IconFingerprint, IconCalendarTime, IconFileInvoice, IconPlus, IconReportAnalytics, IconBuildingBank, IconReceipt2 } from '@tabler/icons-react'
+import { IconChecks, IconTrendingUp, IconClockDollar, IconPackage, IconFileCertificate, IconCoin, IconFingerprint, IconCalendarTime, IconFileInvoice, IconPlus, IconReportAnalytics, IconBuildingBank, IconReceipt2, IconReceiptRefund } from '@tabler/icons-react'
 import { useCan } from '../../store/configStore'
 import AppLayout from '../../components/layout/AppLayout'
 import { getContracts } from '../../api/ketoan'
@@ -12,6 +12,7 @@ import DoanhThuTab from './tabs/DoanhThuTab'
 import DoanhThuChiTietTab from './tabs/DoanhThuChiTietTab'
 import CongNoTab from './tabs/CongNoTab'
 import DoiSoatTab from './tabs/DoiSoatTab'
+import HoanTienTab from './tabs/HoanTienTab'
 import ChiTab from './tabs/ChiTab'
 import KhoTab from './tabs/KhoTab'
 import HoSoThueTab from './tabs/HoSoThueTab'
@@ -26,6 +27,7 @@ const TABS = [
   { k: 'dt', perm: ['contracts.read'], l: 'Doanh thu', icon: IconTrendingUp },
   { k: 'dtct', perm: ['reports.revenue'], l: 'Doanh thu chi tiết', icon: IconReportAnalytics },
   { k: 'no', perm: ['customers.view_debt'], l: 'Công nợ', icon: IconClockDollar },
+  { k: 'hoantien', perm: ['refunds.pay', 'contracts.approve'], l: 'Hoàn tiền', icon: IconReceiptRefund },
   { k: 'doisoat', perm: ['cashbook.manage'], l: 'Đối soát', icon: IconBuildingBank },
   { k: 'chi', perm: ['cashbook.manage', 'expense.read_all', 'expense.pay'], l: 'Chi & Sổ quỹ', icon: IconReceipt2 },
   { k: 'luong', perm: ['salary.manage', 'tua.view_money'], l: 'Lương 3P', icon: IconCoin },
@@ -104,6 +106,7 @@ export default function KetoanPage() {
         {tab === 'luong'  && <Luong3PTab />}
         {tab === 'kho'    && <KhoTab />}
         {tab === 'no'     && <CongNoTab />}
+        {tab === 'hoantien' && <HoanTienTab />}
         {tab === 'doisoat' && <DoiSoatTab />}
         {tab === 'chi'     && <ChiTab />}
         {/* Tab chưa shell: bọc vùng cuổn full-height riêng */}

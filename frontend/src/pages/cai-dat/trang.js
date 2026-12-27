@@ -27,7 +27,7 @@ export const GROUPS = [
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },
     { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
-    { key: 'huy-hoan', label: 'Huỷ đơn', Icon: IconArrowBackUp, find: 'hoàn tiền huỷ hợp đồng phiếu thu ghi nhầm trả hàng' },
+    { key: 'huy-hoan', label: 'Huỷ đơn, hoàn tiền', Icon: IconArrowBackUp, find: 'hoàn tiền huỷ hợp đồng phiếu thu ghi nhầm trả hàng' },
     { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },
     { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
   ] },

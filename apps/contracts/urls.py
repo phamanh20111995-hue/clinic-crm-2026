@@ -5,6 +5,7 @@ from . import expense_api
 from . import deposit_api
 from . import order_api
 from . import order_actions
+from . import refunds
 
 urlpatterns = [
     path('', views.ContractListCreateView.as_view(), name='contract-list-create'),
@@ -34,6 +35,8 @@ urlpatterns = [
     path('cash-book/', expense_api.cash_book, name='cash-book'),
     path('cash-deposit/', expense_api.cash_deposit, name='cash-deposit'),
     # Dat coc (giu cho cap khach)
+    path('refunds/', refunds.refund_list, name='refund-list'),
+    path('refunds/<int:pk>/<str:action>/', refunds.refund_action, name='refund-action'),
     path('deposits/', deposit_api.deposit_list_create, name='deposit-list-create'),
     path('deposits/customer-contracts/', deposit_api.deposit_customer_contracts, name='deposit-customer-contracts'),
     path('deposits/<int:pk>/apply/', deposit_api.deposit_apply, name='deposit-apply'),
@@ -43,6 +46,7 @@ urlpatterns = [
     path('deposits/<int:pk>/delete/', deposit_api.deposit_delete, name='deposit-delete'),
     path('<int:pk>/', views.ContractDetailView.as_view(), name='contract-detail'),
     path('<int:pk>/order/', order_api.order_detail, name='contract-order'),
+    path('<int:pk>/refund-quote/', refunds.refund_quote, name='contract-refund-quote'),
     path('<int:pk>/cancel/', order_actions.cancel_order, name='contract-cancel'),
     path('<int:pk>/submit/', views.submit_contract, name='contract-submit'),
     path('<int:pk>/approve/', views.approve_contract, name='contract-approve'),

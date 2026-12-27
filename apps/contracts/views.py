@@ -27,7 +27,7 @@ def _contract_queryset(user):
     qs = Contract.objects.filter(is_deleted=False).select_related(
         'customer', 'created_by', 'approved_by', 'appointment'
     )
-    qs = scope_by_clinic(qs, user)  # Dot 2C: loc theo co so
+    qs = scope_by_clinic(qs, user).prefetch_related('payments__installments', 'applied_deposits', 'refunds')  # Dot 2C: loc theo co so
     return qs.filter(contract_q(user, scope(user, 'contracts.read')))
 
 

@@ -1,3 +1,4 @@
+import SampleNote from '../../components/common/SampleNote'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
@@ -962,6 +963,7 @@ export default function KpiPage() {
         </div>
       </div>
 
+      <SampleNote />
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
         {renderScreen(validTab)}

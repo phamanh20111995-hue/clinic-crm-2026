@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { IconFileInvoice, IconCoin, IconPlus, IconCheck, IconX, IconCash, IconEdit, IconTrash, IconRefresh, IconClockDollar, IconReceipt, IconBuildingBank, IconWallet } from '@tabler/icons-react'
-import { getExpenses, approveExpense, rejectExpense, payExpense, payPayout, deleteExpense, getCashBook, createCashDeposit } from '../../../api/expenses'
+import { getExpenses, approveExpense, getCashBook, createCashDeposit } from '../../../api/expenses'
 import useAuthStore from '../../../store/authStore'
 import { useCan } from '../../../store/configStore'
 import KetoanListShell from '../components/KetoanListShell'
+import ExpenseDialog from '../components/ExpenseDialog'
 import ChiModal from '../modals/ChiModal'
 import toast from 'react-hot-toast'
 
@@ -59,29 +60,11 @@ export default function ChiTab() {
     try { await approveExpense(e.id, {}); toast.success('Đã duyệt'); loadExpenses() }
     catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi duyệt') }
   }
-  const doReject = async (e) => {
-    const reason = window.prompt(`Lý do từ chối đề xuất ${e.code}:`, '')
-    if (reason === null) return
-    try { await rejectExpense(e.id, { reason }); toast.success('Đã từ chối'); loadExpenses() }
-    catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi từ chối') }
-  }
-  const doPay = async (e) => {
-    if (!window.confirm(`Xác nhận đã chi ${fmt(e.amount)}đ cho "${e.title}" bằng ${e.payment_method === 'cash' ? 'tiền mặt' : 'chuyển khoản'}?`)) return
-    try { await payExpense(e.id, { paid_method: e.payment_method, paid_at: todayStr() }); toast.success('Đã ghi chi'); loadExpenses() }
-    catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi ghi chi') }
-  }
-  const doPayKy = async (e) => {
-    const next = (e.payouts || []).find(p => p.status === 'cho_chi')
-    if (!next) return
-    if (!window.confirm(`Ghi chi kỳ ${next.ky_no}/${e.so_ky} — ${fmt(next.amount)}đ (${next.method === 'cash' ? 'TM' : 'CK'})?`)) return
-    try { await payPayout(next.id, { paid_at: todayStr() }); toast.success('Đã ghi chi kỳ ' + next.ky_no); loadExpenses() }
-    catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi ghi chi kỳ') }
-  }
-  const doDelete = async (e) => {
-    if (!window.confirm(`Xóa đề xuất ${e.code}?`)) return
-    try { await deleteExpense(e.id); toast.success('Đã xóa'); loadExpenses() }
-    catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi xóa') }
-  }
+  const [ask, setAsk] = useState(null)                 // {what: 'reject'|'pay'|'ky'|'del', e, ky}
+  const doReject = e => setAsk({ what: 'reject', e })
+  const doPay = e => setAsk({ what: 'pay', e })
+  const doPayKy = e => { const ky = (e.payouts || []).find(p => p.status === 'cho_chi'); if (ky) setAsk({ what: 'ky', e, ky }) }
+  const doDelete = e => setAsk({ what: 'del', e })
   const canEdit = (e) => ['cho_duyet', 'tu_choi'].includes(e.status) && (e.requested_by_name === (user?.display_name ?? user?.email) || can('expense.manage'))
 
   // ----- Sổ quỹ TM -----
@@ -145,7 +128,7 @@ export default function ChiTab() {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
       {card(<IconWallet size={13} color="#64748b" />, 'Số dư đầu kỳ', fmt(cbSum.so_du_dau) + 'đ', cbSum.anchor_date ? `theo đối soát két ${cbSum.anchor_date}` : 'chưa có mốc đối soát', '#334155')}
       {card(<IconCoin size={13} color="#15803d" />, 'Tiền vào', fmt(Number(cbSum.tong_thu || 0) + Number(cbSum.tong_coc || 0)) + 'đ', `Thu HĐ ${fmt(cbSum.tong_thu)} + cọc ${fmt(cbSum.tong_coc)}`, '#15803d')}
-      {card(<IconReceipt size={13} color="#dc2626" />, 'Tiền ra', fmt(Number(cbSum.tong_chi || 0) + Number(cbSum.tong_hoan || 0) + Number(cbSum.tong_nop || 0)) + 'đ', `Chi ${fmt(cbSum.tong_chi)} + hoàn cọc ${fmt(cbSum.tong_hoan)} + nộp ${fmt(cbSum.tong_nop)}`, '#dc2626')}
+      {card(<IconReceipt size={13} color="#dc2626" />, 'Tiền ra', fmt(Number(cbSum.tong_chi || 0) + Number(cbSum.tong_hoan || 0) + Number(cbSum.tong_nop || 0)) + 'đ', `Chi ${fmt(cbSum.tong_chi)} + hoàn ${fmt(cbSum.tong_hoan)} + nộp ${fmt(cbSum.tong_nop)}`, '#dc2626')}
       {card(<IconWallet size={13} color="#1e40af" />, 'Tồn cuối kỳ', fmt(cbSum.ton_cuoi) + 'đ', 'Đầu + Vào − Ra', Number(cbSum.ton_cuoi || 0) >= 0 ? '#1e40af' : '#dc2626', Number(cbSum.ton_cuoi || 0) < 0 ? '#dc2626' : undefined)}
     </div>
   )
@@ -270,6 +253,7 @@ export default function ChiTab() {
                     coc: { t: 'Nhận cọc', bg: '#cffafe', c: '#0e7490', sign: '+' },
                     chi: { t: 'Chi', bg: '#fee2e2', c: '#b91c1c', sign: '−' },
                     hoan: { t: 'Hoàn cọc', bg: '#fef3c7', c: '#92400e', sign: '−' },
+                    hoan_don: { t: 'Hoàn tiền', bg: '#fef3c7', c: '#92400e', sign: '−' },
                     nop: { t: 'Nộp bank', bg: '#fff7ed', c: '#b45309', sign: '−' },
                   }
                   const km = KM[r.kind] ?? { t: r.kind, bg: '#f1f5f9', c: '#64748b', sign: '' }
@@ -290,6 +274,7 @@ export default function ChiTab() {
         )}
       </KetoanListShell>
 
+      {ask && <ExpenseDialog ask={ask} onClose={() => setAsk(null)} onDone={loadExpenses} />}
       {showModal && <ChiModal editing={editing} onClose={() => setShowModal(false)} onDone={() => { setShowModal(false); loadExpenses() }} />}
 
       {showNop && (

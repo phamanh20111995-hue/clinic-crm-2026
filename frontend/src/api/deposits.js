@@ -8,4 +8,4 @@ export const applyDeposit         = (id, data) => api.post(`/api/contracts/depos
 export const settleDeposit        = (id, data) => api.post(`/api/contracts/deposits/${id}/settle/`, data)
 export const verifyDeposit        = (id, data) => api.post(`/api/contracts/deposits/${id}/verify/`, data)
 export const editDeposit          = (id, data) => api.post(`/api/contracts/deposits/${id}/edit/`, data)
-export const deleteDeposit        = (id)       => api.post(`/api/contracts/deposits/${id}/delete/`, {})
+export const deleteDeposit        = (id, data) => api.post(`/api/contracts/deposits/${id}/delete/`, data)

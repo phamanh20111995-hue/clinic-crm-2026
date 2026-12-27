@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
-import { IconCash, IconFileText, IconInfoCircle, IconPackage, IconPencil, IconPlus, IconReceipt } from '@tabler/icons-react'
+import { IconCash, IconFileText, IconInfoCircle, IconPackage, IconPencil, IconPlus, IconReceipt, IconReceiptRefund } from '@tabler/icons-react'
 import { getCodes, saveSettings } from '../../api/cauhinh'
 import { getClinics } from '../../api/clinics'
 import { Dialog, Field, Head, Loading, LoadError, showErr } from './ui'
 
-const ICON = { contract: IconFileText, deposit: IconCash, expense: IconReceipt, stock_entry: IconPackage }
+const ICON = { contract: IconFileText, deposit: IconCash, refund: IconReceiptRefund, expense: IconReceipt, stock_entry: IconPackage }
 const DATES = [['', 'Không có'], ['YY', 'Năm, 2 số'], ['YYYY', 'Năm, 4 số'], ['YYMM', 'Năm + tháng (YYMM)'], ['YYYYMM', 'Năm + tháng (YYYYMM)'], ['YYMMDD', 'Ngày (YYMMDD)'], ['YYYYMMDD', 'Ngày (YYYYMMDD)']]
 const RESETS = [['none', 'Không đếm lại'], ['year', 'Đếm lại mỗi năm'], ['month', 'Đếm lại mỗi tháng'], ['day', 'Đếm lại mỗi ngày']]
 const resetLabel = (r) => RESETS.find(x => x[0] === r)[1]

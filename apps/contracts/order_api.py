@@ -11,6 +11,7 @@ from apps.quyen.services import can
 from .models import Payment, SessionEntry
 from .order_actions import cancel_block, delivered_goods, void_block
 from .payment_api import PaymentOutSerializer
+from .refunds import refund_block, refund_row
 from .serializers import ContractDetailSerializer, ContractLineSerializer, SessionEntrySerializer
 
 
@@ -36,6 +37,8 @@ def _history(contract, payments):
         if p.verified_at:
             word = {'da_xac_nhan': 'Xác nhận thu', 'lech': 'Báo lệch lần thu'}.get(p.verify_status, 'Xem lần thu')
             rows.append((p.verified_at, name(p.verified_by), f'{word} {_money(p.total)}', p.verify_note))
+    for r in contract.refunds.all():
+        rows.append((r.created_at, name(r.user), f'Lập phiếu hoàn {r.code}, {_money(r.amount)}', r.reason))
     for d in contract.applied_deposits.filter(status='da_dung', is_deleted=False):
         rows.append((getattr(d, 'settled_at', None) or d.created_at, '', f'Trừ cọc {d.code}, {_money(d.amount)}', ''))
     rows.sort(key=lambda r: _at(r[0]), reverse=True)
@@ -68,6 +71,8 @@ def order_detail(request, pk):
         'cancel': {'block': cancel_block(contract), 'goods': [str(g.get('name')) for g in delivered_goods(contract)]} if can(user, 'contracts.cancel') else None,
         'declared': int(contract.cash_amount + contract.transfer_amount + contract.card_amount + contract.installment_amount),
         'deposits': [{'id': d.id, 'code': d.code, 'amount': int(d.amount)} for d in deposits],
+        'refunds': [refund_row(r, user) for r in contract.refunds.select_related('user', 'paid_by', 'customer', 'contract', 'deposit')],
+        'refund': {'block': refund_block(contract), 'method': 'cash' if contract.payment_method == 'cash' else 'transfer'} if can(user, 'refunds.create') else None,
         'entries': SessionEntrySerializer(entries, many=True).data,
         'history': _history(contract, payments),
     })

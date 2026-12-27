@@ -123,10 +123,12 @@ GROUPS = [
     ('Thu tiền, đặt cọc', 'payments', [
         P('payments.create', 'Ghi thu', _on(QL, KT, S)),
         P('payments.verify', 'Xác nhận thu, tiền trả góp về', _on(QL, KT)),
+        P('refunds.create', 'Lập phiếu hoàn tiền', _on(QL, KT, LS, S, LC, C), help='Ai duyệt thì đặt ở Luồng duyệt.'),
+        P('refunds.pay', 'Ghi đã chi tiền hoàn', _on(QL, KT)),
         P('payments.void', 'Huỷ phiếu thu ghi nhầm', _on(QL, KT)),
         P('deposits.read', 'Xem phiếu cọc', _MONEY, True),
         P('deposits.create', 'Tạo phiếu cọc', _on(QL, KT, LS, S, LTE, LC, C)),
-        P('deposits.confirm', 'Xác nhận, trừ, hoàn, mất cọc', _on(QL, KT)),
+        P('deposits.confirm', 'Xác nhận, trừ vào đơn, ghi mất cọc', _on(QL, KT)),
         P('deposits.manage', 'Xoá phiếu cọc của người khác', _on(QL)),
     ]),
     ('Sổ quỹ, đề xuất chi', 'cashbook', [

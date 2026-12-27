@@ -7,6 +7,7 @@ from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_methods
 from apps.quyen.services import customer_in_scope, scope
 from .ledger import rebuild_lines
+from .money import order_debt
 from .models import Contract, ContractLine, SessionEntry, TreatmentCourse, TreatmentSession
 
 
@@ -48,6 +49,9 @@ class ContractListSerializer(serializers.ModelSerializer):
     reject_reason = serializers.SerializerMethodField()     # lần từ chối gần nhất
     reject_count = serializers.SerializerMethodField()
     held_amount = serializers.IntegerField(read_only=True)   # tiền của khách đang giữ
+    returned_value = serializers.IntegerField(read_only=True)
+    refunded = serializers.SerializerMethodField()           # tiền đã trả lại khách
+    waiting_refund = serializers.SerializerMethodField()
     created_by_role = serializers.CharField(source='created_by.role', read_only=True, default='')
 
     class Meta:
@@ -63,7 +67,7 @@ class ContractListSerializer(serializers.ModelSerializer):
             'clinic', 'clinic_name',
             'approval_status', 'approval_status_display',
             'created_by_name', 'approved_by_name', 'approved_at',
-            'created_at', 'cancel_reason', 'held_amount', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
+            'created_at', 'cancel_reason', 'held_amount', 'returned_value', 'refunded', 'waiting_refund', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
         ]
 
     # view tu choi ghi '[Từ chối: ly do]' vao cuoi notes
@@ -73,6 +77,13 @@ class ContractListSerializer(serializers.ModelSerializer):
 
     def get_reject_count(self, obj):
         return len(REJECTED.findall(obj.notes or ''))
+
+    def get_refunded(self, obj):
+        return int(sum(r.amount for r in obj.paid_refunds))
+
+    def get_waiting_refund(self, obj):
+        r = obj.active_refund
+        return r.code if r else ''
 
     def get_item_names(self, obj):
         return ', '.join(str(i.get('name')) for i in (obj.items or []) if isinstance(i, dict) and i.get('name'))
@@ -90,10 +101,7 @@ class ContractListSerializer(serializers.ModelSerializer):
         return int(sum(p.pending_total for p in obj.payments.all()))
 
     def get_con_no(self, obj):
-        if obj.approval_status == 'cancelled':
-            return 0
-        # Khách CÒN NỢ PK = final − (đã chốt thu TM+CK+Thẻ+trả góp + CỌC đã trừ).
-        return int(obj.final_amount) - int(sum(p.total for p in obj.payments.all())) - self._applied_deposit(obj)
+        return order_debt(obj)          # dinh nghia: contracts/money.py
 
     def get_phi(self, obj):
         # Phí VNPAY/trả góp PK chịu — CHI PHÍ PK, không đụng doanh thu/lương
@@ -307,12 +315,13 @@ class TreatmentCourseSerializer(serializers.ModelSerializer):
     buoi_con_lai = serializers.IntegerField(read_only=True)
     sessions = TreatmentSessionSerializer(many=True, read_only=True)
     contract_status = serializers.CharField(source='contract.approval_status', read_only=True)
+    locked = serializers.IntegerField(read_only=True)     # buổi khoá chờ hoàn tiền
     adjusted = serializers.SerializerMethodField()        # tổng buổi đã điều chỉnh
 
     class Meta:
         model = TreatmentCourse
         fields = ['id', 'contract', 'customer', 'customer_name', 'service', 'service_name',
-                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'contract_status', 'note', 'sessions', 'created_at']
+                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'locked', 'contract_status', 'note', 'sessions', 'created_at']
         read_only_fields = ['id', 'created_at']
 
     def get_adjusted(self, obj):
@@ -323,11 +332,12 @@ class ContractLineSerializer(serializers.ModelSerializer):
     amount = serializers.IntegerField(read_only=True)
     used = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
+    locked = serializers.SerializerMethodField()
     delivery = serializers.SerializerMethodField()
 
     class Meta:
         model = ContractLine
-        fields = ['id', 'kind', 'name', 'qty', 'price', 'discount', 'amount', 'is_gift', 'used', 'left', 'delivery']
+        fields = ['id', 'kind', 'name', 'qty', 'price', 'discount', 'amount', 'is_gift', 'used', 'left', 'locked', 'delivery']
 
     def _course(self, obj):
         return next((c for c in obj.courses.all() if not c.is_deleted), None)
@@ -339,6 +349,10 @@ class ContractLineSerializer(serializers.ModelSerializer):
     def get_left(self, obj):
         c = self._course(obj)
         return max(0, c.so_du) if c else None
+
+    def get_locked(self, obj):
+        c = self._course(obj)
+        return c.locked if c else 0
 
     def get_delivery(self, obj):
         items = obj.contract.items or []

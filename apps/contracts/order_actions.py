@@ -52,6 +52,8 @@ def cancel_block(contract):
         return 'Đơn đã huỷ rồi.'
     if contract.approval_status != 'approved':
         return 'Chỉ huỷ được đơn đã duyệt. Đơn nháp thì xoá, đơn chờ duyệt thì kế toán từ chối.'
+    if contract.active_refund:
+        return f'Đơn đang có phiếu hoàn tiền {contract.active_refund.code} chưa xong. Xử lý phiếu đó trước.'
     used = sum(c.so_buoi_da_dung for c in contract.courses.filter(is_deleted=False))
     if used and get_setting('sell.cancel_unused', contract.clinic_id):
         return f'Khách đã làm {used} buổi nên không huỷ được cả đơn. Dùng Hoàn tiền cho phần còn lại.'
@@ -122,6 +124,8 @@ def cancel_order(request, pk):
 def void_block(user, payment):
     if not can(user, 'payments.void'):
         return 'Bạn không có quyền huỷ phiếu thu.'
+    if payment.contract.refunds.filter(status__in=('pending', 'approved', 'paid')).exists():
+        return 'Đơn đã có phiếu hoàn tiền nên không huỷ phiếu thu được.'
     if payment.card_settled:
         return 'Tiền thẻ đã về ngân hàng nên không phải phiếu ghi nhầm. Trả lại khách thì dùng Hoàn tiền.'
     if any(i.status == 'da_ve' and i.provider_type == 'vay_tieu_dung' for i in payment.installments.all()):
@@ -133,13 +137,13 @@ def void_block(user, payment):
 
 def _redo_recon(payment, user):
     """Két ngày đó đã đối soát: tính lại số sổ sách để phần lệch hiện đúng."""
-    from .payment_api import _cash_so_sach
+    from .cashbook import balance
     if not payment.cash_amount or not payment.received_at:
         return
     for r in CashReconciliation.objects.select_for_update().filter(date=payment.received_at):
         if r.clinic_id and r.clinic_id != payment.contract.clinic_id:
             continue
-        before, r.so_sach = [int(r.so_sach), int(r.lech)], _cash_so_sach(r.date, r.clinic_id)
+        before, r.so_sach = [int(r.so_sach), int(r.lech)], balance(r.date, r.clinic_id)
         r.lech = int(r.tien_dem) - r.so_sach
         r.save(update_fields=['so_sach', 'lech'])
         log(user, 'cash_recon.recalc', r, summary=f'Tính lại đối soát két ngày {r.date:%d/%m/%Y} do huỷ phiếu thu',
@@ -177,8 +181,8 @@ def void_payment(request, pk):
 def _adjust_error(course, change):
     if not course.usable:
         return 'Gói này không còn dùng được (đơn chưa duyệt, bị từ chối hoặc đã huỷ).'
-    if course.so_du + change < 0:
-        return f'Gói chỉ còn {max(0, course.so_du)} buổi, không trừ được {-change} buổi.'
+    if course.buoi_con_lai + change < 0:
+        return f'Gói chỉ còn {course.buoi_con_lai} buổi, không trừ được {-change} buổi.'
     return ''
 
 

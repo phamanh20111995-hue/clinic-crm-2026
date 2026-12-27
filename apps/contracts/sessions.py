@@ -53,6 +53,8 @@ def record_sessions(appt, course_ids, date=None, actor=None):
             raise _loi(f'Gói "{name}" thuộc hợp đồng {contract.contract_no} ({state}) nên chưa trừ buổi được.')
         if get_setting('appt.require_payment', appt.clinic_id) and contract.paid_total <= 0:
             raise _loi(f'Hợp đồng {contract.contract_no} chưa thu tiền nên chưa cho khách về được. Thu tiền trước.')
+        if course.buoi_con_lai <= 0 and course.locked:
+            raise _loi(f'Gói "{name}" đang khoá {course.locked} buổi chờ hoàn tiền (phiếu {contract.active_refund.code}). Bỏ chọn gói này, hoặc rút phiếu hoàn trước.')
         if course.buoi_con_lai <= 0:
             raise _loi(f'Gói "{name}" đã dùng hết {course.so_buoi} buổi. Bỏ chọn gói này hoặc làm hợp đồng mới.')
         open_ledger(course)

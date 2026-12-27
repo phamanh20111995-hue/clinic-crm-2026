@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../../hooks/useNotifications'
 import useAuthStore from '../../store/authStore'
+import { useCan } from '../../store/configStore'
 
 function fmtAgo(dateStr) {
   if (!dateStr) return ''
@@ -16,6 +17,7 @@ export default function NotifBell() {
   const { notifs, unreadCount, loading, load, markRead, markAllRead } = useNotifications()
   const { user } = useAuthStore()
   const navigate = useNavigate()
+  const can = useCan()
   const [open, setOpen] = useState(false)
   const dropRef = useRef(null)
 
@@ -53,7 +55,9 @@ export default function NotifBell() {
       path = '/lich-lam-viec'
     } else if (nType === 'hd_pending_kt') {
       path = '/ketoan?tab=duyet'
-    } else if (['session_adjust', 'order_changed', 'hd_rejected'].includes(nType) && n.data?.customer_id) {
+    } else if (nType === 'refund' && n.data?.work && can('refunds.pay', 'contracts.approve')) {
+      path = '/ketoan?tab=hoantien'
+    } else if (['refund', 'session_adjust', 'order_changed', 'hd_rejected'].includes(nType) && n.data?.customer_id) {
       path = `/customers/${n.data.customer_id}?tab=${n.data.tab || 'thanhtoan'}`
     } else if (nType === 'general') {
       path = n.data?.kind === 'message_new' ? '/chat' : '/lich-lam-viec'

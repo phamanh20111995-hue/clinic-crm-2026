@@ -81,7 +81,7 @@ def users_with_q(code):
 def customer_q(user, sc, prefix=''):
     """Điều kiện lọc khách theo phạm vi. prefix: đường tới khách, vd 'customer__'."""
     if sc == 'all':
-        return Q()
+        return Q(pk__isnull=False)      # không dùng Q() rỗng: 'rỗng | điều kiện' chỉ còn lại điều kiện
     if sc is None:
         return Q(pk__in=[])
     from apps.customers.access import clinical_customer_ids
@@ -116,7 +116,7 @@ def customer_in_scope(user, customer, sc):
 def contract_q(user, sc, prefix=''):
     """Hợp đồng của mình = mình lập, mình bán, hoặc của khách mình phụ trách."""
     if sc == 'all':
-        return Q()
+        return Q(pk__isnull=False)      # không dùng Q() rỗng: 'rỗng | điều kiện' chỉ còn lại điều kiện
     if sc is None:
         return Q(pk__in=[])
     return customer_q(user, sc, f'{prefix}customer__') | Q(**{f'{prefix}created_by': user}) | Q(**{f'{prefix}nguoi_ban': user})
@@ -125,7 +125,7 @@ def contract_q(user, sc, prefix=''):
 def role_users_q(user, sc, prefix=''):
     """Nhân sự theo phạm vi (báo cáo)."""
     if sc == 'all':
-        return Q()
+        return Q(pk__isnull=False)      # không dùng Q() rỗng: 'rỗng | điều kiện' chỉ còn lại điều kiện
     dept = department(user.role) if sc == 'team' else None
     return Q(**{f'{prefix}role__in': dept[1]}) if dept else Q(**{f'{prefix}pk': user.pk})
 
@@ -134,7 +134,7 @@ def appointment_q(user, sc):
     """Lịch của mình = mình được phân công, hoặc của khách mình phụ trách. Dùng cho thao tác SỬA:
     người điều trị không sửa được buổi của người khác dù cùng một khách."""
     if sc == 'all':
-        return Q()
+        return Q(pk__isnull=False)      # không dùng Q() rỗng: 'rỗng | điều kiện' chỉ còn lại điều kiện
     if sc is None:
         return Q(pk__in=[])
     q = Q(doctor=user) | Q(bs_dieu_tri=user) | Q(ktv=user) | Q(sale=user)

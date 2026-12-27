@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getDeposits } from '../../../api/deposits'
+import DepositActions from '../../../components/orders/Deposits'
+import '../../../components/orders/order.css'
 import OrderDrawer from '../../../components/orders/OrderDrawer'
 import { orderStatus } from '../../../components/orders/orderStatus'
 
@@ -37,13 +39,15 @@ export default function TaiChinhTab({ contracts, customer, onChanged }) {
   useEffect(() => { loadDeposits() }, [loadDeposits])
   const cocActive = deposits.filter(d => d.status === 'giu')
 
-  const totalTong = contracts.reduce((s, c) => s + Number(c.final_amount ?? 0), 0)
-  const totalThu  = contracts.reduce((s, c) => s + Number(c.thuc_thu ?? 0), 0)
-  const totalNo   = contracts.reduce((s, c) => s + Number(c.con_no ?? 0), 0)
+  const sold = contracts.filter(c => c.approval_status === 'approved')          // nháp, từ chối, đã huỷ không cộng
+  const totalTong = sold.reduce((s, c) => s + Number(c.final_amount ?? 0), 0)
+  const totalThu  = sold.reduce((s, c) => s + Number(c.thuc_thu ?? 0), 0)
+  const totalHoan = sold.reduce((s, c) => s + Number(c.refunded ?? 0), 0)
+  const totalNo   = sold.reduce((s, c) => s + Number(c.con_no ?? 0), 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Cọc đang giữ của khách (xem — không tạo ở đây) */}
+      {/* Cọc đang giữ của khách */}
       {cocActive.length > 0 && (
         <div style={{ background: '#f0fdff', border: '1px solid #a5f3fc', borderRadius: 10, padding: '12px 16px' }}>
           <p style={{ fontSize: 12, fontWeight: 700, color: '#0e7490', margin: '0 0 8px' }}>💠 Cọc đang giữ của khách</p>
@@ -51,16 +55,16 @@ export default function TaiChinhTab({ contracts, customer, onChanged }) {
             {cocActive.map(d => {
               const vm = DEP_VM[d.verify_status] ?? DEP_VM.cho_xac_nhan
               return (
-                <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid #cffafe', borderRadius: 8, padding: '8px 12px' }}>
+                <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: '#fff', border: '1px solid #cffafe', borderRadius: 8, padding: '8px 12px' }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: '#0891b2' }}>{d.code}</span>
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044' }}>{fmtMoney(d.amount)}</span>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>{d.method === 'cash' ? 'TM' : 'CK'}{d.reason ? ` · ${d.reason}` : ''}</span>
-                  <span style={{ marginLeft: 'auto', background: vm.bg, color: vm.color, padding: '2px 9px', borderRadius: 10, fontSize: 10, fontWeight: 700 }}>{vm.label}</span>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>{d.method_label}{d.reason ? ` · ${d.reason}` : ''}</span>
+                  <span style={{ background: vm.bg, color: vm.color, padding: '2px 9px', borderRadius: 10, fontSize: 10, fontWeight: 700 }}>{vm.label}</span>
+                  <span style={{ marginLeft: 'auto' }}><DepositActions d={d} onChanged={() => { loadDeposits(); onChanged?.() }} /></span>
                 </div>
               )
             })}
           </div>
-          <p style={{ fontSize: 10, color: '#0e7490', margin: '8px 0 0' }}>Cọc đã xác nhận có thể trừ vào HĐ ở màn Kế toán → Đặt cọc. Tạo HĐ/cọc thực hiện ở màn Sale.</p>
         </div>
       )}
 
@@ -91,7 +95,7 @@ export default function TaiChinhTab({ contracts, customer, onChanged }) {
                       <td style={{ ...tdS, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.item_names || (c.sale_round === 'upsale' ? 'Upsale' : 'Liệu trình')}</td>
                       <td style={{ ...tdS, fontWeight: 600 }}>{fmtMoney(c.final_amount)}</td>
                       <td style={{ ...tdS, color: '#15803d', fontWeight: 600 }}>{fmtMoney(c.thuc_thu)}</td>
-                      <td style={{ ...tdS, color: '#94a3b8' }}>—</td>
+                      <td style={{ ...tdS, color: c.refunded ? '#92400e' : '#94a3b8' }}>{c.refunded ? fmtMoney(c.refunded) : '—'}{c.waiting_refund && <div style={{ fontSize: 10.5, color: '#854d0e' }}>Chờ hoàn {c.waiting_refund}</div>}</td>
                       <td style={{ ...tdS, color: con > 0 ? '#dc2626' : '#94a3b8', fontWeight: con > 0 ? 600 : 400 }}>{con > 0 ? fmtMoney(con) : '0 ₫'}</td>
                       <td style={{ ...tdS, color: '#94a3b8' }}>—</td>
                       <td style={tdS}><Pill bg={st.bg} color={st.color}>{st.label}</Pill></td>
@@ -105,9 +109,10 @@ export default function TaiChinhTab({ contracts, customer, onChanged }) {
         )}
         {contracts.length > 0 && (
           <div style={{ display: 'flex', gap: 18, justifyContent: 'flex-end', padding: '10px 14px', fontSize: 12, color: '#64748b', borderTop: '1px solid #f1f5f9' }}>
-            <span>{contracts.length} đơn</span>
+            <span>{sold.length} đơn đã duyệt</span>
             <span>Tổng <b style={{ color: '#0f2044' }}>{fmtMoney(totalTong)}</b></span>
             <span>Đã thu <b style={{ color: '#15803d' }}>{fmtMoney(totalThu)}</b></span>
+            {totalHoan > 0 && <span>Đã hoàn <b style={{ color: '#92400e' }}>{fmtMoney(totalHoan)}</b></span>}
             <span>Còn nợ <b style={{ color: totalNo > 0 ? '#dc2626' : '#0f2044' }}>{totalNo > 0 ? fmtMoney(totalNo) : '0 ₫'}</b></span>
           </div>
         )}

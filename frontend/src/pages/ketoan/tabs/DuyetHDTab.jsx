@@ -6,8 +6,10 @@ import { getPendingPayments, verifyPayment } from '../../../api/payments'
 import { getDeposits, verifyDeposit } from '../../../api/deposits'
 import toast from 'react-hot-toast'
 import { useCan } from '../../../store/configStore'
-import { getAdjustments } from '../../../api/contracts'
+import { getAdjustments, getRefunds } from '../../../api/contracts'
 import { AdjustmentTable } from '../../../components/orders/Adjustments'
+import OrderDialog from '../../../components/orders/OrderDialog'
+import RefundTable from '../../../components/orders/RefundTable'
 import DuyetModal from '../modals/DuyetModal'
 import TuChoiModal from '../modals/TuChoiModal'
 
@@ -19,6 +21,8 @@ export default function DuyetHDTab() {
   const [payments, setPayments] = useState([])
   const [deposits, setDeposits] = useState([])
   const [adjusts, setAdjusts] = useState([])
+  const [refunds, setRefunds] = useState([])
+  const [flag, setFlag] = useState(null)             // phiếu đang báo lệch
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState('all')
   const [duyetTarget, setDuyetTarget] = useState(null)
@@ -30,6 +34,7 @@ export default function DuyetHDTab() {
   const load = useCallback(async () => {
     const none = { data: [] }
     setLoading(true)
+    getRefunds({ to_approve: 1 }).then(r => setRefunds(r.data)).catch(() => {})
     getAdjustments({ to_approve: 1 }).then(r => setAdjusts(r.data)).catch(() => {})
     try {
       const [rc, rp, rd] = await Promise.all([
@@ -50,17 +55,17 @@ export default function DuyetHDTab() {
 
   useEffect(() => { load() }, [load])
 
-  const doVerify = async (p, action, note = '') => {
+  const doVerify = async (p) => {
     try {
-      await verifyPayment(p.id, { action, note })
-      toast.success(action === 'confirm' ? 'Đã xác nhận' : 'Đã báo lệch')
+      await verifyPayment(p.id, { action: 'confirm' })
+      toast.success('Đã xác nhận')
       load()
     } catch (e) { toast.error(e.response?.data?.detail ?? 'Lỗi xử lý') }
   }
-  const doVerifyCoc = async (d, action, note = '') => {
+  const doVerifyCoc = async (d) => {
     try {
-      await verifyDeposit(d.id, { action, note })
-      toast.success(action === 'xac_nhan' ? 'Đã xác nhận cọc' : 'Đã báo lệch cọc')
+      await verifyDeposit(d.id, { action: 'xac_nhan' })
+      toast.success('Đã xác nhận cọc')
       load()
     } catch (e) { toast.error(e.response?.data?.detail ?? 'Lỗi xử lý') }
   }
@@ -131,6 +136,12 @@ export default function DuyetHDTab() {
         ))}
       </div>
 
+      {refunds.length > 0 && (
+        <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', fontSize: 12, fontWeight: 700, color: '#0f2044' }}>Hoàn tiền chờ bạn duyệt ({refunds.length})</div>
+          <RefundTable rows={refunds} onChanged={load} />
+        </div>
+      )}
       {adjusts.length > 0 && (
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', fontSize: 12, fontWeight: 700, color: '#0f2044' }}>Điều chỉnh buổi chờ bạn duyệt ({adjusts.length})</div>
@@ -255,17 +266,12 @@ export default function DuyetHDTab() {
                       <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap', textAlign: 'right' }}>⏳ Chờ người khác xác nhận<br />(không tự xác nhận phiếu mình ghi)</span>
                     ) : (
                       <>
-                        <button onClick={() => doVerifyCoc(d, 'xac_nhan')}
+                        <button onClick={() => doVerifyCoc(d)}
                           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                           <IconCheck size={12} /> Xác nhận
                         </button>
                         <button
-                          onClick={() => {
-                            const r = window.prompt('Nhập lý do lệch (vd: số tiền/phiếu không khớp):')
-                            if (r === null) return
-                            if (r.trim() === '') { toast.error('Cần nhập lý do lệch'); return }
-                            doVerifyCoc(d, 'lech', r.trim())
-                          }}
+                          onClick={() => setFlag({ code: d.code, who: d.customer_name, amount: d.amount, run: r => verifyDeposit(d.id, { action: 'lech', note: r }) })}
                           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: 'none', borderRadius: 6, background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                           <IconX size={12} /> Báo lệch
                         </button>
@@ -322,17 +328,12 @@ export default function DuyetHDTab() {
                     <span style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic', textAlign: 'right' }}>⏳ Chờ người khác xác nhận<br />(không tự xác nhận phiếu mình ghi)</span>
                   ) : (
                     <>
-                      <button onClick={() => doVerify(p, 'confirm')}
+                      <button onClick={() => doVerify(p)}
                         style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: 'none', borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                         <IconCheck size={12} /> Xác nhận
                       </button>
                       <button
-                        onClick={() => {
-                          const r = window.prompt('Nhập lý do lệch (vd: khách đưa 50 ghi 20):')
-                          if (r === null) return
-                          if (r.trim() === '') { toast.error('Cần nhập lý do lệch'); return }
-                          doVerify(p, 'flag', r.trim())
-                        }}
+                        onClick={() => setFlag({ code: p.contract_no, who: p.customer_name, amount: p.total, run: r => verifyPayment(p.id, { action: 'flag', note: r }) })}
                         style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: 'none', borderRadius: 6, background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                         <IconX size={12} /> Báo lệch
                       </button>
@@ -345,6 +346,9 @@ export default function DuyetHDTab() {
         })}
       </div>
 
+      {flag && <OrderDialog title={`Báo lệch ${flag.code}`} submitText="Báo lệch" danger reasonLabel="Lệch thế nào" onClose={() => setFlag(null)}
+        onSubmit={r => flag.run(r).then(() => { toast.success('Đã báo lệch'); load() })}>
+        <div>{flag.who}, {fmt(flag.amount)}đ. Phiếu quay về cho người ghi sửa.</div></OrderDialog>}
       {duyetTarget && <DuyetModal contract={duyetTarget} onClose={() => setDuyetTarget(null)} onDone={() => { setDuyetTarget(null); load() }} />}
       {tuChoiTarget && <TuChoiModal contract={tuChoiTarget} onClose={() => setTuChoiTarget(null)} onDone={() => { setTuChoiTarget(null); load() }} />}
     </div>

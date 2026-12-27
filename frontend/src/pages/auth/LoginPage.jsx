@@ -75,7 +75,6 @@ export default function LoginPage() {
               Đăng nhập
             </button>
           </form>
-          <p className="text-xs text-gray-400 text-center mt-6">Demo: sale@demo.vn / Demo@123456</p>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { IconBuildingBank, IconCreditCard, IconCoin, IconCheck, IconRefresh } from '@tabler/icons-react'
 import { getBankSettlement, confirmCardSettled, confirmInstallment, getCashRecon, saveCashRecon } from '../../../api/payments'
+import OrderNo from '../../../components/orders/OrderNo'
 import KetoanListShell from '../components/KetoanListShell'
 import toast from 'react-hot-toast'
 
@@ -40,6 +41,7 @@ export default function DoiSoatTab() {
   // ---- View: Két TM cuối ngày ----
   const [date, setDate] = useState(todayStr())
   const [soSach, setSoSach] = useState(0)
+  const [dauNgay, setDauNgay] = useState(0)
   const [tienDem, setTienDem] = useState('')
   const [existing, setExisting] = useState(null)
   const [note, setNote] = useState('')
@@ -48,6 +50,7 @@ export default function DoiSoatTab() {
   const loadKet = () => {
     getCashRecon({ date }).then(r => {
       setSoSach(Number(r.data?.so_sach ?? 0))
+      setDauNgay(Number(r.data?.dau_ngay ?? 0))
       const ex = r.data?.existing ?? null
       setExisting(ex)
       setTienDem(ex ? String(ex.tien_dem) : '')
@@ -59,6 +62,8 @@ export default function DoiSoatTab() {
 
   const lechLive = (Number(tienDem || 0)) - Number(soSach || 0)
   const saveKet = async () => {
+    if (tienDem === '') return toast.error('Nhập tiền đếm được trong két.')
+    if (lechLive !== 0 && !note.trim()) return toast.error('Két lệch thì phải ghi lý do.')
     try {
       await saveCashRecon({ date, tien_dem: Number(tienDem || 0), note })
       toast.success('Đã lưu đối soát két')
@@ -93,7 +98,7 @@ export default function DoiSoatTab() {
     </div>
   ) : (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
-      {card(<IconCoin size={13} color="#854d0e" />, 'Sổ sách (TM ghi)', fmt(soSach) + 'đ', `Ngày ${date}`, '#854d0e')}
+      {card(<IconCoin size={13} color="#854d0e" />, 'Tiền mặt phải có', fmt(soSach) + 'đ', `Ngày ${date}`, '#854d0e')}
       {card(<IconCoin size={13} color="#0f766e" />, 'Tiền đếm thực', fmt(tienDem) + 'đ', existing ? 'Đã lưu đối soát' : 'Chưa lưu', '#0f766e')}
       {card(<IconBuildingBank size={13} color={lechLive === 0 ? '#15803d' : '#dc2626'} />, 'Lệch (đếm − sổ)', (lechLive > 0 ? '+' : '') + fmt(lechLive) + 'đ', lechLive === 0 ? 'Khớp ✓' : (lechLive < 0 ? 'Thiếu két ⚠️' : 'Thừa két'), lechLive === 0 ? '#15803d' : '#dc2626', lechLive === 0 ? undefined : '#dc2626')}
     </div>
@@ -137,7 +142,7 @@ export default function DoiSoatTab() {
                       {r.kind === 'the' ? 'Thẻ' : 'Trả góp'}
                     </span>
                   </td>
-                  <td style={{ padding: '7px 11px', fontWeight: 700 }}>{r.contract_no}</td>
+                  <td style={{ padding: '7px 11px', fontWeight: 700 }}>{r.contract_id ? <OrderNo id={r.contract_id} no={r.contract_no} /> : r.contract_no}</td>
                   <td style={{ padding: '7px 11px' }}>{r.customer_name}</td>
                   <td style={{ padding: '7px 11px' }}>{r.provider}</td>
                   <td style={{ padding: '7px 11px', fontSize: 10, color: '#64748b' }}>{r.ref || '—'}</td>
@@ -175,8 +180,9 @@ export default function DoiSoatTab() {
                   style={{ width: '100%', border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 10px', fontSize: 13, boxSizing: 'border-box' }} />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Sổ sách — TM ghi trong CRM</label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Tiền mặt phải có trong két</label>
                 <div style={{ border: '1px solid #e5e7eb', borderRadius: 7, padding: '7px 10px', fontSize: 13, background: '#f9fafb', color: '#854d0e', fontWeight: 700 }}>{fmt(soSach)}đ</div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>Đầu ngày {fmt(dauNgay)}đ, trong ngày {soSach >= dauNgay ? '+' : '−'}{fmt(Math.abs(soSach - dauNgay))}đ (thu, cọc, chi, hoàn, nộp quỹ)</div>
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Tiền đếm thực trong két (₫) *</label>
@@ -191,7 +197,7 @@ export default function DoiSoatTab() {
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Ghi chú</label>
+              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>{lechLive !== 0 && tienDem !== '' ? 'Lý do lệch (bắt buộc)' : 'Ghi chú'}</label>
               <input value={note} onChange={e => setNote(e.target.value)} placeholder="Lý do lệch, người nộp, ca..."
                 style={{ width: '100%', border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 10px', fontSize: 13, boxSizing: 'border-box' }} />
             </div>

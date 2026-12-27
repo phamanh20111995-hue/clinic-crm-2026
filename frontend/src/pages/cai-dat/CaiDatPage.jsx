@@ -50,7 +50,7 @@ const VIEWS = {
     {f => <TaiKhoanNhan value={f.value('pay.bank')} onChange={v => f.set('pay.bank', v)}
       onReset={f.info['pay.bank'].overridden && !f.dirty && !f.busy ? () => f.reset('pay.bank') : undefined} />}
   </QuyDinhPage>,
-  'huy-hoan': (p) => <QuyDinhPage key="huy" title="Huỷ đơn" blocks={HUY_HOAN} {...p} />,
+  'huy-hoan': (p) => <QuyDinhPage key="huy" title="Huỷ đơn, hoàn tiền" blocks={HUY_HOAN} {...p} />,
   'tra-gop': () => <DanhMucPage kind="instal_partner" />,
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,

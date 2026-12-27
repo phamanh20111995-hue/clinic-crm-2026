@@ -114,6 +114,11 @@ SETTINGS = {
     'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
     # Huỷ, hoàn
     'sell.cancel_unused': Def(True, _bool, 'Chỉ huỷ được đơn khi khách chưa làm buổi nào'),
+    'sell.refund_price': Def('order', _choice('order', 'list'), 'Buổi đã làm tính theo giá nào khi hoàn tiền'),
+    'sell.refund_fee': Def(0, _int(0, 50), 'Phí hoàn tiền (%)'),
+    'sell.refund_adjust': Def(True, _bool, 'Người duyệt được giảm số tiền hoàn', per_clinic=False),
+    'sell.refund_separate': Def(True, _bool, 'Người gửi hoặc duyệt phiếu hoàn không được tự ghi đã chi', per_clinic=False, owner_only=True),
+    'pay.expense_separate': Def(False, _bool, 'Người duyệt đề xuất chi không được tự ghi đã chi', per_clinic=False, owner_only=True),
     # Lý do kết thúc lượt
     'end.require_huy': Def(True, _bool, 'Bắt buộc có lý do khi huỷ', per_clinic=False),
     'end.require_khong_den': Def(True, _bool, 'Bắt buộc có lý do khi không đến', per_clinic=False),
@@ -134,6 +139,7 @@ SETTINGS = {
     # Quy tắc đánh mã
     'code.contract': Def(_c('HĐ', 'YYYY', 'year', 4), _code, 'Mã hợp đồng'),
     'code.deposit': Def(_c('DC', '', 'none', 4), _code, 'Mã phiếu cọc'),
+    'code.refund': Def(_c('HT', '', 'none', 4), _code, 'Mã phiếu hoàn tiền'),
     'code.expense': Def(_c('DXC', '', 'none', 4), _code, 'Mã đề xuất chi'),
     'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
 }

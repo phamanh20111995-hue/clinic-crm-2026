@@ -162,8 +162,12 @@ function FlowForm({ flow, who, roles, isOwner, onDirty, onSaved }) {
   )
 }
 
-const KEY = 'pay.separate_verify'
-const KEYS = [KEY]
+const TACH = [
+  ['pay.separate_verify', 'Người ghi thu không được tự xác nhận phiếu của mình', 'Áp cho lần thu và phiếu cọc. Ai sửa số trên phiếu cũng tính là người ghi.'],
+  ['sell.refund_separate', 'Người gửi hoặc duyệt phiếu hoàn không được tự ghi đã chi', 'Hoàn tiền khách luôn có ít nhất hai người.'],
+  ['pay.expense_separate', 'Người duyệt đề xuất chi không được tự ghi đã chi', 'Bật khi có người khác giữ quyền ghi chi, nếu không phiếu sẽ kẹt.'],
+]
+const KEYS = TACH.map(t => t[0])
 function ThuTien({ isOwner, onDirty }) {
   const f = useSettingsForm(KEYS, null, onDirty)
   if (f.failed) return <LoadError onRetry={f.load} />
@@ -171,14 +175,14 @@ function ThuTien({ isOwner, onDirty }) {
   return (
     <>
       <section className="cd-card">
-        <div className="cd-ct"><span className="cd-ci"><IconShieldCheck size={17} /></span>Tách người ghi và người xác nhận</div>
-        <div className="cd-row">
-          <div><b>Người ghi thu không được tự xác nhận phiếu của mình</b>
-            <div className="cd-mut cd-sm">Áp cho lần thu và phiếu cọc. Ai sửa số trên phiếu cũng tính là người ghi. {!isOwner && 'Chỉ Chủ doanh nghiệp đổi được.'}</div></div>
-          <Switch label="Người ghi thu không được tự xác nhận phiếu của mình" checked={f.value(KEY)} disabled={!isOwner || f.busy} onChange={v => f.set(KEY, v)} />
-        </div>
+        <div className="cd-ct"><span className="cd-ci"><IconShieldCheck size={17} /></span>Tách người ghi, người duyệt, người chi</div>
+        {TACH.map(([key, label, help]) => (
+          <div className="cd-row" key={key}>
+            <div><b>{label}</b><div className="cd-mut cd-sm">{help} {!isOwner && 'Chỉ Chủ doanh nghiệp đổi được.'}</div></div>
+            <Switch label={label} checked={f.value(key)} disabled={!isOwner || f.busy} onChange={v => f.set(key, v)} />
+          </div>))}
       </section>
-      <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Ai được xác nhận thì bật ở Phân quyền: "Xác nhận thu, tiền trả góp về" và "Xác nhận, trừ, hoàn, mất cọc". Cần ít nhất hai người có quyền này để không bị kẹt phiếu.</div>
+      <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Ai được xác nhận thì bật ở Phân quyền: "Xác nhận thu, tiền trả góp về" và "Xác nhận, trừ vào đơn, ghi mất cọc". Cần ít nhất hai người có quyền này để không bị kẹt phiếu.</div>
       <SaveBar form={f} />
     </>
   )

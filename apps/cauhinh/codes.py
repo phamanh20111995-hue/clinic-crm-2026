@@ -11,6 +11,7 @@ from .services import get_setting, is_overridden
 TARGETS = {
     'contract': ('contracts', 'Contract', 'contract_no'),
     'deposit': ('contracts', 'Deposit', 'code'),
+    'refund': ('contracts', 'Refund', 'code'),
     'expense': ('contracts', 'ExpenseRequest', 'code'),
     'stock_entry': ('inventory', 'StockEntry', 'entry_no'),
 }

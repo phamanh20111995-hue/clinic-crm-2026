@@ -54,9 +54,27 @@ class Contract(models.Model):
 
     @property
     def held_amount(self):
-        """Tien khach dang giu o phong kham theo phieu thu that (gom coc da tru)."""
+        """Tien cua khach dang giu o phong kham: phieu thu that + coc da tru - da hoan (gom phi hoan)."""
         return int(sum(p.total for p in self.payments.all())
-                   + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted))
+                   + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted)
+                   - sum(r.amount + r.fee for r in self.paid_refunds))
+
+    @property
+    def paid_refunds(self):
+        return [r for r in self.refunds.all() if r.status == 'paid']
+
+    @property
+    def returned_value(self):
+        """Gia tri buoi khach da tra lai, bot khoi doanh thu cua don."""
+        return int(sum(r.value for r in self.paid_refunds))
+
+    @property
+    def net_amount(self):
+        return int(self.final_amount) - self.returned_value
+
+    @property
+    def active_refund(self):
+        return next((r for r in self.refunds.all() if r.status in ('pending', 'approved')), None)
 
 
 class ContractLine(models.Model):
@@ -120,17 +138,58 @@ class TreatmentCourse(models.Model):
         c = self.contract
         if self.is_deleted or c.is_deleted or c.approval_status not in self.usable_statuses():
             return False
-        return get_setting('appt.session_usable') != 'approved_paid' or c.paid_total >= c.final_amount
+        return get_setting('appt.session_usable') != 'approved_paid' or c.paid_total - sum(r.amount + r.fee for r in c.paid_refunds) >= c.net_amount
 
     @property
     def buoi_con_lai(self):
-        return max(0, self.so_du) if self.usable else 0
+        return max(0, self.so_du - self.locked) if self.usable else 0
+
+    @property
+    def locked(self):
+        """Buoi dang khoa vi nam trong phieu hoan tien chua xong."""
+        r = self.contract.active_refund
+        return sum(i['k'] for i in r.items if i['course'] == self.pk) if r else 0
 
     @property
     def so_du(self):
         """So du theo so buoi. Goi chua mo so (don nhap, du lieu cu chua nap): tam tinh mua - da dung."""
         total = self.entries.aggregate(s=models.Sum('change'))['s']
         return self.so_buoi - self.so_buoi_da_dung if total is None else total
+
+
+class Refund(models.Model):
+    """Phieu hoan tien: gui -> duyet -> chi. Buoi, cong no, so quy chi doi khi da chi (contracts/refunds.py)."""
+    STATUS_CHOICES = [('pending', 'Chờ duyệt'), ('approved', 'Đã duyệt, chờ chi'), ('paid', 'Đã hoàn'),
+                      ('rejected', 'Từ chối'), ('withdrawn', 'Đã rút')]
+    METHOD_CHOICES = [('cash', 'Tiền mặt'), ('transfer', 'Chuyển khoản')]
+    code = models.CharField(max_length=20, unique=True)
+    contract = models.ForeignKey('Contract', null=True, blank=True, on_delete=models.PROTECT, related_name='refunds')
+    deposit = models.ForeignKey('Deposit', null=True, blank=True, on_delete=models.PROTECT, related_name='refunds')
+    customer = models.ForeignKey('customers.Customer', on_delete=models.PROTECT, related_name='refunds')
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds')
+    items = models.JSONField(default=list, blank=True, help_text='[{course, line, name, k, value}] buoi tra lai')
+    value = models.DecimalField(max_digits=15, decimal_places=0, default=0, help_text='Gia tri buoi tra lai, bot khoi doanh thu')
+    calc = models.JSONField(default=dict, blank=True, help_text='Cach tinh, chup luc gui')
+    fee = models.DecimalField(max_digits=15, decimal_places=0, default=0, help_text='Phan phong kham giu lai')
+    amount = models.DecimalField(max_digits=15, decimal_places=0, default=0, help_text='Tien tra khach')
+    method = models.CharField(max_length=10, choices=METHOD_CHOICES, default='transfer')
+    payee = models.CharField(max_length=200, blank=True, help_text='Tai khoan nhan cua khach')
+    reason = models.CharField(max_length=255)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds_requested')
+    steps = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    close_note = models.CharField(max_length=255, blank=True)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds_paid')
+    paid_at = models.DateField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Phieu hoan tien'
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'{self.code} {self.amount}'
 
 
 class SessionAdjustment(models.Model):

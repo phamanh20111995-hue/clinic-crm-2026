@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { IconChartBar, IconEdit, IconSpeakerphone, IconFileAnalytics, IconLayoutKanban, IconCalendarMonth, IconChecks, IconUsers, IconChartPie, IconCalendar } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
 import useAuthStore from '../../store/authStore'
+import SampleNote       from '../../components/common/SampleNote'
 import TongQuanTab      from './tabs/TongQuanTab'
 import NhapChiPhiTab    from './tabs/NhapChiPhiTab'
 import ChienDichTab     from './tabs/ChienDichTab'
@@ -91,6 +92,7 @@ export default function MarketingPage() {
         )}
       </div>
 
+      {tab !== 'appt' && <SampleNote />}
       {/* Tab content */}
       <div style={{ flex: 1, overflowY: tab === 'kanban' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
         {tab === 'tq'        && <TongQuanTab  onGoNhap={handleGoNhap} month={month} />}
