@@ -47,6 +47,7 @@ class ContractListSerializer(serializers.ModelSerializer):
     item_names = serializers.SerializerMethodField()
     reject_reason = serializers.SerializerMethodField()     # lần từ chối gần nhất
     reject_count = serializers.SerializerMethodField()
+    held_amount = serializers.IntegerField(read_only=True)   # tiền của khách đang giữ
     created_by_role = serializers.CharField(source='created_by.role', read_only=True, default='')
 
     class Meta:
@@ -62,7 +63,7 @@ class ContractListSerializer(serializers.ModelSerializer):
             'clinic', 'clinic_name',
             'approval_status', 'approval_status_display',
             'created_by_name', 'approved_by_name', 'approved_at',
-            'created_at', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
+            'created_at', 'cancel_reason', 'held_amount', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
         ]
 
     # view tu choi ghi '[Từ chối: ly do]' vao cuoi notes
@@ -89,6 +90,8 @@ class ContractListSerializer(serializers.ModelSerializer):
         return int(sum(p.pending_total for p in obj.payments.all()))
 
     def get_con_no(self, obj):
+        if obj.approval_status == 'cancelled':
+            return 0
         # Khách CÒN NỢ PK = final − (đã chốt thu TM+CK+Thẻ+trả góp + CỌC đã trừ).
         return int(obj.final_amount) - int(sum(p.total for p in obj.payments.all())) - self._applied_deposit(obj)
 
@@ -303,12 +306,17 @@ class TreatmentCourseSerializer(serializers.ModelSerializer):
     so_buoi_da_dung = serializers.IntegerField(read_only=True)
     buoi_con_lai = serializers.IntegerField(read_only=True)
     sessions = TreatmentSessionSerializer(many=True, read_only=True)
+    contract_status = serializers.CharField(source='contract.approval_status', read_only=True)
+    adjusted = serializers.SerializerMethodField()        # tổng buổi đã điều chỉnh
 
     class Meta:
         model = TreatmentCourse
         fields = ['id', 'contract', 'customer', 'customer_name', 'service', 'service_name',
-                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'note', 'sessions', 'created_at']
+                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'contract_status', 'note', 'sessions', 'created_at']
         read_only_fields = ['id', 'created_at']
+
+    def get_adjusted(self, obj):
+        return sum(e.change for e in obj.entries.all() if e.kind == 'dieu_chinh')
 
 
 class ContractLineSerializer(serializers.ModelSerializer):

@@ -1,7 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { getCustomerCourses } from '../../../api/customerDetail'
-import { getSessionEntries } from '../../../api/contracts'
+import { getSessionEntries, getAdjustments } from '../../../api/contracts'
 import SessionTable from '../../../components/orders/SessionTable'
+import { AdjustmentTable, AdjustDialog } from '../../../components/orders/Adjustments'
+import { useCan } from '../../../store/configStore'
 import DatLichModal from '../../letan/modals/DatLichModal'
 
 const ACCENT = '#6d28d9'
@@ -31,18 +33,23 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
   const [sub, setSub] = useState('goi')          // 'goi' | 'the'
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
+  const [adjusts, setAdjusts] = useState([])
+  const [adjusting, setAdjusting] = useState(false)
+  const canAdjust = useCan()('sessions.adjust')
   const [entries, setEntries] = useState(null)          // null = đang tải, false = lỗi
   const [bookCourse, setBookCourse] = useState(null)   // course đang đặt lịch
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!customer?.id) return
-    setLoading(true)
     getCustomerCourses(customer.id)
       .then(res => setCourses(res.data?.results ?? res.data ?? []))
       .catch(() => {})
       .finally(() => setLoading(false))
     getSessionEntries(customer.id).then(r => setEntries(r.data?.results ?? r.data ?? [])).catch(() => setEntries(false))
+    getAdjustments({ customer: customer.id }).then(r => setAdjusts(r.data)).catch(() => {})
   }, [customer?.id])
+  useEffect(load, [load])
+  const usable = courses.filter(c => ['approved', 'pending_kt'].includes(c.contract_status))
 
   // Map contract id -> contract_no + trạng thái thanh toán (cho cột Đơn mua / Thanh toán)
   const cmap = useMemo(() => {
@@ -72,7 +79,8 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <b style={{ fontSize: 13 }}>Gói & lượt dịch vụ</b>
-            <span style={{ fontSize: 11.5, color: '#94a3b8' }}>{totalConLai} buổi còn dùng được</span>
+            <span style={{ fontSize: 11.5, color: '#64748b', display: 'flex', gap: 10, alignItems: 'center' }}>{totalConLai} buổi còn dùng được
+              {canAdjust && usable.length > 0 && <button type="button" className="od-x s" onClick={() => setAdjusting(true)}>Điều chỉnh buổi</button>}</span>
           </div>
           {loading ? (
             <div style={{ padding: 40, textAlign: 'center', color: '#9ca3af', fontSize: 13 }}>Đang tải…</div>
@@ -100,10 +108,10 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
                         onMouseLeave={e => e.currentTarget.style.background = ''}>
                         <td style={tdS}>{ct?.contract_no ?? (c.contract ? '#' + c.contract : '—')}</td>
                         <td style={{ ...tdS, fontWeight: 600, color: '#0f2044' }}>{c.service_name}</td>
-                        <td style={tdS}>{Number(c.so_buoi_da_dung ?? 0)}/{Number(c.so_buoi ?? 0)} <span style={{ color: '#94a3b8' }}>(còn {con})</span></td>
+                        <td style={tdS}>{Number(c.so_buoi_da_dung ?? 0)}/{Number(c.so_buoi ?? 0)}{c.adjusted ? ` (${c.adjusted > 0 ? '+' : ''}${c.adjusted} điều chỉnh)` : ''} <span style={{ color: '#94a3b8' }}>(còn {con})</span></td>
                         {canMoney && <td style={tdS}>{daThu == null ? '—' : <Pill tone={daThu ? 'green' : 'amber'}>{daThu ? 'Đã thu đủ' : 'Còn nợ'}</Pill>}</td>}
                         <td style={{ ...tdS, color: '#94a3b8' }}>Không hết hạn</td>
-                        <td style={tdS}>{het ? <Pill tone="gray">Hết buổi</Pill> : <Pill tone="green">Đang hiệu lực</Pill>}</td>
+                        <td style={tdS}>{c.contract_status === 'cancelled' ? <Pill tone="gray">Đã huỷ</Pill> : het ? <Pill tone="gray">Hết buổi</Pill> : <Pill tone="green">Đang hiệu lực</Pill>}</td>
                         <td style={{ ...tdS, color: '#64748b' }}>{fmtDate(c.created_at)}</td>
                         <td style={tdS}>
                           {!het && canBook && (
@@ -126,6 +134,12 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
             </div>
           )}
         </div>
+        {adjusts.length > 0 && (
+          <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
+            <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9' }}><b style={{ fontSize: 13 }}>Yêu cầu điều chỉnh buổi</b></div>
+            <AdjustmentTable rows={adjusts} onChanged={load} />
+          </div>
+        )}
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <b style={{ fontSize: 13 }}>Lịch sử buổi</b>
@@ -144,6 +158,7 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
         </div>
       )}
 
+      {adjusting && <AdjustDialog courses={usable} onClose={() => setAdjusting(false)} onDone={load} />}
       {bookCourse && (
         <DatLichModal
           appt={{ customer: customer.id, customer_name: customer.full_name, customer_phone: customer.phone, service: bookCourse.service }}

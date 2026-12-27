@@ -38,6 +38,7 @@ const HD_STATUS_CFG = {
   pending_kt: { bg: '#fff7ed', color: '#d97706', label: 'Chờ duyệt' },
   approved:   { bg: '#f0fdf4', color: '#15803d', label: 'Đã duyệt' },
   rejected:   { bg: '#fef2f2', color: '#dc2626', label: 'Từ chối' },
+  cancelled:  { bg: '#f3f4f6', color: '#4b5563', label: 'Đã huỷ' },
 }
 
 const ALL_COLUMNS = [

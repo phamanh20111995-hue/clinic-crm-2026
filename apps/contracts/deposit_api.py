@@ -175,6 +175,8 @@ def deposit_apply(request, pk):
     c = Contract.objects.filter(pk=contract_id, is_deleted=False).first()
     if not c:
         return Response({'detail': 'Khong tim thay HD.'}, status=404)
+    if c.approval_status != 'approved':
+        return Response({'detail': 'Chỉ trừ cọc vào đơn đã duyệt.'}, status=400)
     if c.customer_id != dep.customer_id:
         return Response({'detail': 'HD khong thuoc khach cua coc nay.'}, status=400)
     dep.status = 'da_dung'

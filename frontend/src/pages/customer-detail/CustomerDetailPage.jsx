@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconChevronLeft, IconRefresh, IconPencil, IconDots } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
 import AppLayout from '../../components/layout/AppLayout'
-import { useCan } from '../../store/configStore'
+import useConfigStore, { useCan } from '../../store/configStore'
 import { getCustomerDetail, getCustomerContracts, getCustomerAppts } from '../../api/customerDetail'
 import CustomerFormModal from '../customers/CustomerFormModal'
 import DatLichModal  from '../letan/modals/DatLichModal'
@@ -137,7 +137,7 @@ export default function CustomerDetailPage() {
   const [appts,     setAppts]     = useState([])
   const [loading,   setLoading]   = useState(true)
   const [error,     setError]     = useState(null)
-  const [activeTab, setActiveTab] = useState('tongquan')
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'tongquan')
   const [showEdit, setShowEdit] = useState(false)
   const [showDatLich, setShowDatLich] = useState(false)
   const [showMore, setShowMore] = useState(false)
@@ -145,6 +145,7 @@ export default function CustomerDetailPage() {
   const [showMerge, setShowMerge] = useState(false)
 
   const tabs = getTabs(can, from)
+  const permsLoaded = useConfigStore(s => !!s.perms)
   const canBook = can('appointments.create')
 
   const load = async () => {
@@ -174,10 +175,10 @@ export default function CustomerDetailPage() {
 
   // Ensure active tab is in allowed tabs
   useEffect(() => {
-    if (tabs.length && !tabs.find(t => t.key === activeTab)) {
+    if (permsLoaded && tabs.length && !tabs.find(t => t.key === activeTab)) {      // chưa tải xong quyền thì chưa kết luận
       setActiveTab(tabs[0].key)
     }
-  }, [can])
+  }, [can, permsLoaded])
 
   const datLichBtn = (
     <button onClick={() => setShowDatLich(true)}

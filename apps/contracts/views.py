@@ -338,7 +338,7 @@ def reject_contract(request, pk):
         log(request.user, 'contract.reject', contract, summary=f'Từ chối đơn {contract.contract_no}', reason=reason)
 
     notify_event('contract_rejected', f'HĐ {contract.contract_no} bị từ chối', people=[contract.created_by],
-                 body=reason, data={'contract_id': contract.id})
+                 body=reason, data={'contract_id': contract.id, 'customer_id': contract.customer_id})
     return Response(ContractDetailSerializer(contract).data)
 
 
@@ -411,7 +411,8 @@ class TreatmentCourseListCreateView(generics.ListAPIView):
             return qs.filter(contract_id=contract_id)
         # Goi cua HD nhap / tu choi / da xoa: an, tru khi lo da lam buoi (giu lich su)
         used = TreatmentSession.objects.filter(course=OuterRef('pk'), is_deleted=False)
-        return qs.filter(Q(contract__is_deleted=False, contract__approval_status__in=TreatmentCourse.usable_statuses())
+        qs = qs.prefetch_related('entries')
+        return qs.filter(Q(contract__is_deleted=False, contract__approval_status__in=(*TreatmentCourse.usable_statuses(), 'cancelled'))
                          | Exists(used))
 
 

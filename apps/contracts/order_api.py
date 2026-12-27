@@ -6,8 +6,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.models import ActivityLog
+from apps.quyen.services import can
 
-from .models import SessionEntry
+from .models import Payment, SessionEntry
+from .order_actions import cancel_block, delivered_goods, void_block
 from .payment_api import PaymentOutSerializer
 from .serializers import ContractDetailSerializer, ContractLineSerializer, SessionEntrySerializer
 
@@ -51,17 +53,19 @@ def _at(v):
 def order_detail(request, pk):
     """GET /api/contracts/{id}/order/"""
     from .views import _contract_queryset
-    contract = _contract_queryset(request.user).filter(pk=pk).first()
+    user = request.user
+    contract = _contract_queryset(user).filter(pk=pk).first()
     if not contract:
         return Response({'detail': 'Không tìm thấy đơn hoặc đơn ngoài phạm vi của bạn.'}, status=404)
-    payments = list(contract.payments.select_related('received_by', 'verified_by', 'contract').prefetch_related('installments'))
+    payments = list(Payment.all_objects.filter(contract=contract).select_related('received_by', 'verified_by', 'void_by', 'contract').prefetch_related('installments'))
     deposits = contract.applied_deposits.filter(status='da_dung', is_deleted=False)
     lines = contract.lines.select_related('contract').prefetch_related('courses')
     entries = SessionEntry.objects.filter(course__contract=contract).select_related('course__service', 'course__contract')
     return Response({
         **ContractDetailSerializer(contract).data,
         'lines': ContractLineSerializer(lines, many=True).data,
-        'payments': PaymentOutSerializer(payments, many=True).data,
+        'payments': [{**PaymentOutSerializer(p).data, 'void_block': 'Phiếu đã huỷ.' if p.void_at else void_block(user, p)} for p in payments],
+        'cancel': {'block': cancel_block(contract), 'goods': [str(g.get('name')) for g in delivered_goods(contract)]} if can(user, 'contracts.cancel') else None,
         'declared': int(contract.cash_amount + contract.transfer_amount + contract.card_amount + contract.installment_amount),
         'deposits': [{'id': d.id, 'code': d.code, 'amount': int(d.amount)} for d in deposits],
         'entries': SessionEntrySerializer(entries, many=True).data,

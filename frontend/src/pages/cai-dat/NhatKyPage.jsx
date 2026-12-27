@@ -3,12 +3,12 @@ import { getAuditLog } from '../../api/cauhinh'
 import { Head, Loading, LoadError } from './ui'
 
 const ACTION = {
-  'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.create': 'Tạo đơn', 'contract.edit': 'Sửa đơn', 'contract.submit': 'Gửi duyệt đơn', 'contract.approve': 'Duyệt đơn', 'contract.reject': 'Từ chối đơn', 'contract.deliver': 'Giao hàng', 'contract.delete': 'Xoá đơn nháp', 'appointment.reopen': 'Mở lại lượt đã về',
+  'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.create': 'Tạo đơn', 'contract.edit': 'Sửa đơn', 'contract.submit': 'Gửi duyệt đơn', 'contract.approve': 'Duyệt đơn', 'contract.reject': 'Từ chối đơn', 'contract.deliver': 'Giao hàng', 'contract.delete': 'Xoá đơn nháp', 'contract.cancel': 'Huỷ đơn', 'payment.void': 'Huỷ phiếu thu', 'cash_recon.recalc': 'Tính lại đối soát két', 'session.adjust': 'Đề nghị điều chỉnh buổi', 'session.adjust_approve': 'Duyệt điều chỉnh buổi', 'session.adjust_reject': 'Từ chối điều chỉnh buổi', 'appointment.reopen': 'Mở lại lượt đã về',
   'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
   'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'role.create': 'Thêm vai', 'role.rename': 'Đổi tên vai', 'role.delete': 'Xoá vai', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
 }
 const FIELD = {
-  total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
+  so_sach: 'Sổ sách', lech: 'Lệch két', total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
   title: 'Tên ca', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
   name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',

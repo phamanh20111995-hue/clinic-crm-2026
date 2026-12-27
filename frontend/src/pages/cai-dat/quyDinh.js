@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconWalk } from '@tabler/icons-react'
+import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconWalk } from '@tabler/icons-react'
 
 export const LICH_HEN = [
   { title: 'Giờ mở cửa', Icon: IconClock, rows: [
@@ -34,6 +34,12 @@ export const HOA_HONG = [
   { title: 'Hoa hồng và tua', Icon: IconCoins, rows: [
     ['comm.tele_first_only', 'Tele chỉ hưởng hợp đồng đầu tiên của khách', 'Tắt thì Tele hưởng mọi hợp đồng của khách do mình đặt lịch.'],
     ['comm.sale_tua', 'Sale được hưởng tiền tua', 'Bật thì Sale nhận tua theo mức của dịch vụ, tính cho tua chia từ lúc bật.'],
+  ] },
+]
+
+export const HUY_HOAN = [
+  { title: 'Huỷ đơn', Icon: IconArrowBackUp, rows: [
+    ['sell.cancel_unused', 'Chỉ huỷ được đơn khi khách chưa làm buổi nào', 'Tắt thì huỷ được cả đơn đã làm vài buổi, buổi còn lại bị thu hồi. Đơn đã giao hàng thì khách phải trả lại hàng.'],
   ] },
 ]
 

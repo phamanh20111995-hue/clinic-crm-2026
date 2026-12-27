@@ -4,6 +4,7 @@ from . import payment_api
 from . import expense_api
 from . import deposit_api
 from . import order_api
+from . import order_actions
 
 urlpatterns = [
     path('', views.ContractListCreateView.as_view(), name='contract-list-create'),
@@ -15,6 +16,7 @@ urlpatterns = [
     path('payments/pending/', payment_api.payments_pending, name='payments-pending'),
     path('payments/<int:pk>/verify/', payment_api.verify_payment, name='payment-verify'),
     path('payments/mine/', payment_api.payments_mine, name='payments-mine'),
+    path('payments/<int:pk>/void/', order_actions.void_payment, name='payment-void'),
     path('payments/<int:pk>/edit/', payment_api.edit_payment, name='payment-edit'),
     path('payments/<int:pk>/card-settled/', payment_api.confirm_card_settled, name='payment-card-settled'),
     path('doanh-thu-chi-tiet/', payment_api.doanh_thu_chi_tiet, name='doanh-thu-chi-tiet'),
@@ -41,6 +43,7 @@ urlpatterns = [
     path('deposits/<int:pk>/delete/', deposit_api.deposit_delete, name='deposit-delete'),
     path('<int:pk>/', views.ContractDetailView.as_view(), name='contract-detail'),
     path('<int:pk>/order/', order_api.order_detail, name='contract-order'),
+    path('<int:pk>/cancel/', order_actions.cancel_order, name='contract-cancel'),
     path('<int:pk>/submit/', views.submit_contract, name='contract-submit'),
     path('<int:pk>/approve/', views.approve_contract, name='contract-approve'),
     path('<int:pk>/deliver/', views.deliver_contract, name='contract-deliver'),

@@ -3,6 +3,7 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
+from apps.contracts.order_actions import adjustment_action, adjustments
 from apps.contracts.views import (
     TreatmentCourseListCreateView, TreatmentCourseDetailView,
     TreatmentSessionListCreateView, TreatmentSessionDetailView, SessionEntryListView,
@@ -21,6 +22,8 @@ urlpatterns = [
     path('api/treatment-courses/<int:pk>/', TreatmentCourseDetailView.as_view()),
     path('api/treatment-sessions/', TreatmentSessionListCreateView.as_view()),
     path('api/treatment-sessions/<int:pk>/', TreatmentSessionDetailView.as_view()),
+    path('api/session-adjustments/', adjustments),
+    path('api/session-adjustments/<int:pk>/<str:action>/', adjustment_action),
     path('api/session-entries/', SessionEntryListView.as_view()),
     path('api/services/', include('apps.services.urls')),
     path('api/attendance/',   include('apps.attendance.urls')),

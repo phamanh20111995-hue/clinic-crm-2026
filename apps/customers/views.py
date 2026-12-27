@@ -19,6 +19,7 @@ from .serializers import (
 )
 from .access import get_viewable_customer
 from .pagination import CustomerPagination
+from apps.contracts import money
 from apps.quyen.services import appointment_q, can, customer_q, department, scope
 from apps.chat.notifications import notify_event
 
@@ -210,17 +211,9 @@ def page_stats(request):
     dat_lich = qs.filter(appointment_date__isnull=False).count()
     nong_today = qs.filter(data_type='nong', created_at__date=today).count()
 
-    zero = Coalesce(Sum('contracts__final_amount', filter=Q(contracts__sale_round='sale')), 0, output_field=DecimalField())
-    paid = Coalesce(
-        Sum('contracts__cash_amount', filter=Q(contracts__sale_round='sale')), 0, output_field=DecimalField()
-    ) + Coalesce(
-        Sum('contracts__transfer_amount', filter=Q(contracts__sale_round='sale')), 0, output_field=DecimalField()
-    )
     sc = scope(request.user, 'customers.view_round1')
-    agg = qs.filter(customer_q(request.user, sc)).aggregate(round1_value=zero, round1_paid=paid)
-    r1_value = float(agg['round1_value'] or 0)
-    r1_paid = float(agg['round1_paid'] or 0)
-    r1_debt = r1_value - r1_paid
+    r1 = money.sums(money.sold(sale_round='sale', customer__in=qs.filter(customer_q(request.user, sc)).order_by().values('pk')))
+    r1_value, r1_paid, r1_debt = r1['value'], r1['paid'], r1['debt']
 
     return Response({
         'total': total,
@@ -293,24 +286,16 @@ def customers_stats(request):
     new_month = qs.filter(created_at__year=today.year, created_at__month=today.month).count()
     cham_soc = qs.filter(status='dang_cham_soc').count()
 
-    money = scope(user, 'customers.view_money')
-    con = Contract.objects.filter(customer_q(user, money, 'customer__'), customer__in=qs, approval_status='approved', is_deleted=False)
-    agg = con.aggregate(
-        revenue=Coalesce(Sum('final_amount'),    Value(0), output_field=DecimalField()),
-        paid_ck=Coalesce(Sum('transfer_amount'), Value(0), output_field=DecimalField()),
-        paid_tm=Coalesce(Sum('cash_amount'),     Value(0), output_field=DecimalField()),
-    )
-    revenue = float(agg['revenue'])
-    paid    = float(agg['paid_ck'] + agg['paid_tm'])
-    debt    = revenue - paid
+    see = scope(user, 'customers.view_money')
+    m = money.sums(money.sold(customer__in=qs.order_by().values('pk')).filter(customer_q(user, see, 'customer__')))
 
     return Response({
         'total':     total,
         'new_month': new_month,
         'cham_soc':  cham_soc,
-        'revenue':   revenue if money else None,
-        'paid':      paid if money else None,
-        'debt':      debt if money else None,
+        'revenue':   m['value'] if see else None,
+        'paid':      m['paid'] if see else None,
+        'debt':      m['debt'] if see else None,
     })
 
 
@@ -348,23 +333,15 @@ def sale_stats(request):
         approved_at__month=today.month,
     )
 
-    agg = month_qs.aggregate(
-        revenue=Coalesce(Sum('final_amount'),    Value(0), output_field=DecimalField()),
-        paid_ck=Coalesce(Sum('transfer_amount'), Value(0), output_field=DecimalField()),
-        paid_tm=Coalesce(Sum('cash_amount'),     Value(0), output_field=DecimalField()),
-    )
-
-    revenue_month = float(agg['revenue'])
-    paid          = float(agg['paid_ck'] + agg['paid_tm'])
-    debt          = revenue_month - paid
+    m = money.sums(month_qs)
 
     return Response({
         'total':         total,
         'chot_today':    chot_today,
         'hd_pending':    hd_pending,
-        'revenue_month': revenue_month,
-        'paid':          paid,
-        'debt':          debt,
+        'revenue_month': m['value'],
+        'paid':          m['paid'],
+        'debt':          m['debt'],
     })
 
 def _hidden_channels(user):

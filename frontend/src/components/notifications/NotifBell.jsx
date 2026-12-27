@@ -51,6 +51,10 @@ export default function NotifBell() {
       path = '/appointments'
     } else if (nType === 'shift_pending' || nType === 'leave_pending' || nType === 'absence_alert' || (nType || '').includes('shift')) {
       path = '/lich-lam-viec'
+    } else if (nType === 'hd_pending_kt') {
+      path = '/ketoan?tab=duyet'
+    } else if (['session_adjust', 'order_changed', 'hd_rejected'].includes(nType) && n.data?.customer_id) {
+      path = `/customers/${n.data.customer_id}?tab=${n.data.tab || 'thanhtoan'}`
     } else if (nType === 'general') {
       path = n.data?.kind === 'message_new' ? '/chat' : '/lich-lam-viec'
     }

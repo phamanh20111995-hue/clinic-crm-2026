@@ -6,6 +6,8 @@ import { getPendingPayments, verifyPayment } from '../../../api/payments'
 import { getDeposits, verifyDeposit } from '../../../api/deposits'
 import toast from 'react-hot-toast'
 import { useCan } from '../../../store/configStore'
+import { getAdjustments } from '../../../api/contracts'
+import { AdjustmentTable } from '../../../components/orders/Adjustments'
 import DuyetModal from '../modals/DuyetModal'
 import TuChoiModal from '../modals/TuChoiModal'
 
@@ -16,6 +18,7 @@ export default function DuyetHDTab() {
   const [contracts, setContracts] = useState([])
   const [payments, setPayments] = useState([])
   const [deposits, setDeposits] = useState([])
+  const [adjusts, setAdjusts] = useState([])
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState('all')
   const [duyetTarget, setDuyetTarget] = useState(null)
@@ -27,6 +30,7 @@ export default function DuyetHDTab() {
   const load = useCallback(async () => {
     const none = { data: [] }
     setLoading(true)
+    getAdjustments({ to_approve: 1 }).then(r => setAdjusts(r.data)).catch(() => {})
     try {
       const [rc, rp, rd] = await Promise.all([
         canHd ? getContracts({ approval_status: 'pending_kt' }) : none,
@@ -127,6 +131,12 @@ export default function DuyetHDTab() {
         ))}
       </div>
 
+      {adjusts.length > 0 && (
+        <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', fontSize: 12, fontWeight: 700, color: '#0f2044' }}>Điều chỉnh buổi chờ bạn duyệt ({adjusts.length})</div>
+          <AdjustmentTable rows={adjusts} onChanged={load} showCustomer />
+        </div>
+      )}
       <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
         {/* Header + filter */}
         <div style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>

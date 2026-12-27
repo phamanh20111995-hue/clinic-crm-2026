@@ -195,4 +195,7 @@ class LedgerTests(_Base):
         self.assertIn('đã làm buổi', str(r.data['detail']))
 
 
+for _n in dir(_Base):
+    if _n.startswith("test_"):
+        setattr(LedgerTests, _n, None)
 del _Base

@@ -24,3 +24,19 @@
 .od-tag{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
 .od-note{background:#fef2f2;color:#991b1b;border-radius:8px;padding:9px 12px;margin-bottom:12px}
 .od-link{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#6d28d9;cursor:pointer;text-align:left}.od-link:hover{text-decoration:underline}
+.od-mid{z-index:320;align-items:center;justify-content:center;padding:12px}
+.od-dl{background:#fff;border-radius:12px;width:520px;max-width:100%;max-height:92vh;display:flex;flex-direction:column;color:#172033;font-size:13px;line-height:1.5}
+.od-dl h2{margin:0;padding:14px 18px;font-size:15.5px;font-weight:600;border-bottom:1px solid #e3e8f1}
+.od-dlb{padding:14px 18px;overflow:auto;display:grid;gap:12px}
+.od-dl footer{padding:11px 18px;border-top:1px solid #e3e8f1;display:flex;justify-content:flex-end;gap:8px}
+.od-dl button{font:inherit;cursor:pointer}
+.od-x,.od .od-x{height:33px;padding:0 13px;border-radius:8px;border:1px solid #cfd7e5;background:#fff;font-weight:500;color:#172033}
+.od-dl .od-x.p{background:#6d28d9;border-color:#6d28d9;color:#fff}.od-dl .od-x.r{background:#b91c1c;border-color:#b91c1c;color:#fff}.od-x:disabled,.od .od-x:disabled{opacity:.45;cursor:not-allowed}
+.od-x.s,.od .od-x.s{height:27px;padding:0 10px;font-size:12px}
+.od-f{display:grid;gap:5px}.od-f>span{font-weight:500}
+.od-f textarea,.od-f input,.od-f select{border:1px solid #cfd7e5;border-radius:8px;padding:7px 10px;font:inherit;width:100%;background:#fff;color:inherit}
+.od-f textarea:focus,.od-f input:focus,.od-f select:focus{border-color:#6d28d9;outline:0}
+.od-what{background:#fef3c7;color:#78350f;border-radius:8px;padding:9px 12px}.od-what ul{margin:4px 0 0;padding-left:18px;list-style:disc}
+.od-ck{display:flex;gap:8px;align-items:flex-start}.od-ck input{margin-top:3px}
+.od-tw tr.void td{text-decoration:line-through;color:#64748b}.od-tw tr.void td.keep{text-decoration:none}
+.od-warn{background:#fef3c7;color:#78350f;border-radius:8px;padding:9px 12px;margin-bottom:12px}

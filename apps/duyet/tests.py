@@ -181,7 +181,7 @@ class FlowScreenTests(Flow):
         self.assertEqual(self.flow('QUAN_LY', 'expense', groups={'online': [s('KE_TOAN'), s('CHU_DN', 1_000_000)]}).status_code, 200)
 
     def test_bootstrap_says_who_approves(self):
-        a = lambda who: self.call(who, 'get', '/api/cauhinh/bootstrap/').data['approver']
+        a = lambda who: {k: v for k, v in self.call(who, 'get', '/api/cauhinh/bootstrap/').data['approver'].items() if k in ('expense', 'leave')}
         self.assertEqual((a('SALE'), a('LEAD_SALE'), a('KE_TOAN')),
                          ({'expense': False, 'leave': False}, {'expense': True, 'leave': True}, {'expense': True, 'leave': False}))
 

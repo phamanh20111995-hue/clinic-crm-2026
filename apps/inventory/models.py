@@ -90,6 +90,7 @@ class StockMovement(models.Model):
         ('tang', 'Tặng KH'),
         ('huy', 'Hủy'),
         ('kiem_ke', 'Kiểm kê'),
+        ('khach_tra', 'Khách trả'),
     ]
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='movements')
     change = models.IntegerField(default=0, help_text='+ nhập / - xuất')

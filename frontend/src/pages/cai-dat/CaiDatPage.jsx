@@ -18,7 +18,7 @@ import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, HINH_THUC, HOA_HONG, LICH_HEN, TINH_CONG } from './quyDinh'
+import { DI_MUON, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import './caidat.css'
 
@@ -50,6 +50,7 @@ const VIEWS = {
     {f => <TaiKhoanNhan value={f.value('pay.bank')} onChange={v => f.set('pay.bank', v)}
       onReset={f.info['pay.bank'].overridden && !f.dirty && !f.busy ? () => f.reset('pay.bank') : undefined} />}
   </QuyDinhPage>,
+  'huy-hoan': (p) => <QuyDinhPage key="huy" title="Huỷ đơn" blocks={HUY_HOAN} {...p} />,
   'tra-gop': () => <DanhMucPage kind="instal_partner" />,
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,

@@ -12,6 +12,7 @@ from apps.cauhinh.services import catalog_items, check_methods
 from apps.quyen.services import can, contract_q, scope
 from .verify import SELF_VERIFY, can_verify, initial_status
 from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
+from .money import order_paid
 
 PAYMENT_LOG_FIELDS = ('total', 'cash_amount', 'transfer_amount', 'received_at', 'note', 'verify_status', 'verify_note')
 
@@ -110,6 +111,7 @@ class PaymentOutSerializer(serializers.ModelSerializer):
     contract_no = serializers.CharField(source='contract.contract_no', read_only=True)
     verify_status_display = serializers.CharField(source='get_verify_status_display', read_only=True)
     verified_by_name = serializers.CharField(source='verified_by.display_name', read_only=True)
+    void_by_name = serializers.CharField(source='void_by.display_name', read_only=True, default='')
 
     class Meta:
         model = Payment
@@ -119,6 +121,7 @@ class PaymentOutSerializer(serializers.ModelSerializer):
             'received_at', 'received_by', 'received_by_name',
             'note', 'created_at', 'installments',
             'verify_status', 'verify_status_display', 'verified_by', 'verified_by_name', 'verified_at', 'verify_note',
+            'void_at', 'void_by_name', 'void_reason',
         ]
         read_only_fields = fields
 
@@ -163,6 +166,9 @@ def contract_payments(request, pk):
     # POST -> thu tien
     if not can(request.user, 'payments.create'):
         return Response({'detail': 'Bạn không có quyền thu tiền.'}, status=403)
+
+    if contract.approval_status != 'approved':
+        return Response({'detail': f'Đơn đang ở trạng thái {contract.get_approval_status_display().lower()} nên chưa thu tiền được.'}, status=400)
 
     data = request.data or {}
     cash = _num(data.get('cash_amount'))
@@ -222,11 +228,11 @@ def cong_no_list(request):
     qs = (Contract.objects
           .filter(contract_q(request.user, sc), is_deleted=False, approval_status='approved')
           .select_related('customer')
-          .prefetch_related('payments'))
+          .prefetch_related('payments', 'applied_deposits'))
     data = []
     for c in qs:
-        paid = sum(p.total for p in c.payments.all())
-        remaining = int(c.final_amount) - int(paid)
+        paid = order_paid(c)                # gom coc da tru, giong ho so khach
+        remaining = int(c.final_amount) - paid
         if remaining <= 0:
             continue
         data.append({

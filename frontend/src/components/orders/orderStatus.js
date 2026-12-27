@@ -10,6 +10,7 @@ export function orderStatus(c) {
   if (c.approval_status === 'draft') return { label: 'Nháp', ...T.gray }
   if (c.approval_status === 'pending_kt') return { label: 'Chờ duyệt', ...T.yellow }
   if (c.approval_status === 'rejected') return { label: 'Từ chối', ...T.red }
+  if (c.approval_status === 'cancelled') return Number(c.held_amount) > 0 ? { label: 'Đã huỷ, chưa trả tiền', ...T.red } : { label: 'Đã huỷ', ...T.gray }
   if (Number(c.con_no) <= 0) return { label: 'Đã thanh toán', ...T.green }
   return Number(c.final_amount) - Number(c.con_no) > 0 ? { label: 'Thu một phần', ...T.orange } : { label: 'Chưa thu', ...T.red }
 }

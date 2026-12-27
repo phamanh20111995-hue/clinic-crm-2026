@@ -25,7 +25,7 @@ class Contract(models.Model):
     card_info = models.JSONField(default=dict, blank=True, help_text='provider (VNPAY), fee (phi PK chiu), ref (ma GD)')
     PAYMENT_STATUS_CHOICES = [('pending','Chưa nhận'),('received','Đã nhận'),('partial','Nhận một phần')]
     payment_status = models.CharField(max_length=10, choices=PAYMENT_STATUS_CHOICES, default='pending')
-    APPROVAL_STATUS_CHOICES = [('draft','Nháp'),('pending_kt','Chờ KT duyệt'),('approved','Đã duyệt'),('rejected','Từ chối')]
+    APPROVAL_STATUS_CHOICES = [('draft','Nháp'),('pending_kt','Chờ KT duyệt'),('approved','Đã duyệt'),('rejected','Từ chối'),('cancelled','Đã huỷ')]
     approval_status = models.CharField(max_length=15, choices=APPROVAL_STATUS_CHOICES, default='draft')
     SALE_ROUND_CHOICES = [('sale', 'Sale (vòng 1)'), ('upsale', 'Upsale (vòng 2+)')]
     sale_round = models.CharField(max_length=10, choices=SALE_ROUND_CHOICES, default='sale')
@@ -33,6 +33,9 @@ class Contract(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='created_contracts')
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='approved_contracts')
     approved_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='cancelled_contracts')
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.CharField(max_length=255, blank=True)
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     notes = models.TextField(blank=True)
@@ -43,8 +46,18 @@ class Contract(models.Model):
     def paid_total(self):
         """Khach da tra (gom coc da tru). HD chua duyet thi chua co phieu thu -> lay so khai luc tao HD."""
         paid = [p.total for p in self.payments.all()]
-        money = sum(paid) if paid else self.cash_amount + self.transfer_amount + self.card_amount + self.installment_amount
+        if paid or Payment.all_objects.filter(contract=self).exists():      # moi phieu deu da huy = chua tra dong nao
+            money = sum(paid)
+        else:
+            money = self.cash_amount + self.transfer_amount + self.card_amount + self.installment_amount
         return money + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted)
+
+    @property
+    def held_amount(self):
+        """Tien khach dang giu o phong kham theo phieu thu that (gom coc da tru)."""
+        return int(sum(p.total for p in self.payments.all())
+                   + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted))
+
 
 class ContractLine(models.Model):
     """Mot dong cua don hang: dich vu, san pham hoac qua tang. Chi doi duoc khi don con nhap (contracts/ledger.py)."""
@@ -118,6 +131,32 @@ class TreatmentCourse(models.Model):
         """So du theo so buoi. Goi chua mo so (don nhap, du lieu cu chua nap): tam tinh mua - da dung."""
         total = self.entries.aggregate(s=models.Sum('change'))['s']
         return self.so_buoi - self.so_buoi_da_dung if total is None else total
+
+
+class SessionAdjustment(models.Model):
+    """Yeu cau cong / tru buoi (ghi nham, bu cho khach). Duyet xong moi vao so buoi."""
+    STATUS_CHOICES = [('pending', 'Chờ duyệt'), ('approved', 'Đã duyệt'), ('rejected', 'Từ chối'), ('withdrawn', 'Đã rút')]
+    course = models.ForeignKey('TreatmentCourse', on_delete=models.PROTECT, related_name='adjustments')
+    change = models.IntegerField()
+    reason = models.CharField(max_length=255)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='session_adjustments')
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='session_adjustments')
+    steps = models.JSONField(default=list, blank=True, help_text='Cac buoc duyet, chup luc gui (apps/duyet)')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    close_note = models.CharField(max_length=255, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Dieu chinh buoi'
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'{self.code} {self.change:+d}'
+
+    @property
+    def code(self):
+        return f'DC-{self.pk:05d}' if self.pk else 'DC'
 
 
 class SessionEntry(models.Model):
@@ -223,6 +262,16 @@ class TuaAllocation(models.Model):
         return f'{self.get_role_display()} {self.user} — {self.amount} ({self.get_status_display()})'
 
 
+class LivePayments(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(void_at__isnull=True)
+
+
+class LiveInstallments(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(payment__void_at__isnull=True)
+
+
 class Payment(models.Model):
     """Mot lan thu tien cho hop dong. 1 HD co the co nhieu Payment (tra gop)."""
     contract = models.ForeignKey('Contract', on_delete=models.CASCADE, related_name='payments')
@@ -248,6 +297,13 @@ class Payment(models.Model):
     verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='payments_verified')
     verified_at = models.DateTimeField(null=True, blank=True)
     verify_note = models.TextField(blank=True)
+    # Huy phieu ghi nham (order_actions.void_payment). Phieu nam lai nhung khong vao phep cong nao.
+    void_at = models.DateTimeField(null=True, blank=True)
+    void_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='payments_voided')
+    void_reason = models.CharField(max_length=255, blank=True)
+
+    objects = LivePayments()             # mac dinh (ca contract.payments): chi phieu con hieu luc
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = 'Phieu thu tien'
@@ -331,6 +387,9 @@ class Installment(models.Model):
     expected_date = models.DateField(null=True, blank=True, help_text='Ngay du kien ve ket (T+1 tru T6/7/CN)')
     actual_date = models.DateField(null=True, blank=True, help_text='Ngay thuc ve ket')
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = LiveInstallments()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = 'Khoan tra gop'

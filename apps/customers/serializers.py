@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from apps.cauhinh.services import catalog_items, check_catalog_code
+from apps.contracts import money
 from .models import Customer, CustomerImage, CallHistory, ReturnRequest
 from . import care
 from apps.quyen.services import can, customer_in_scope, scope
@@ -144,32 +145,30 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
     def get_services_interest_names(self, obj):
         return [s.name for s in obj.services_interest.all()]
 
-    def _round1_contracts(self, obj):
-        return obj.contracts.filter(sale_round='sale')
+    # Tien: dinh nghia o apps/contracts/money.py (chi don da duyet, tinh theo phieu thu that)
+    def _money(self, obj, sale_round=None):
+        return money.totals([o for o in money.customer_orders(obj) if sale_round in (None, o.sale_round)])
 
     def get_round1_value(self, obj):
-        return sum(float(c.final_amount or 0) for c in self._round1_contracts(obj))
+        return self._money(obj, 'sale')['value']
 
     def get_round1_paid(self, obj):
-        return sum(float(c.cash_amount or 0) + float(c.transfer_amount or 0) for c in self._round1_contracts(obj))
+        return self._money(obj, 'sale')['paid']
 
     def get_round1_debt(self, obj):
-        return self.get_round1_value(obj) - self.get_round1_paid(obj)
-
-    def _all_contracts(self, obj):
-        return obj.contracts.all()
+        return self._money(obj, 'sale')['debt']
 
     def get_total_value(self, obj):
-        return sum(float(c.final_amount or 0) for c in self._all_contracts(obj))
+        return self._money(obj)['value']
 
     def get_total_paid(self, obj):
-        return sum(float(c.cash_amount or 0) + float(c.transfer_amount or 0) for c in self._all_contracts(obj))
+        return self._money(obj)['paid']
 
     def get_total_debt(self, obj):
-        return self.get_total_value(obj) - self.get_total_paid(obj)
+        return self._money(obj)['debt']
 
     def get_upsale_value(self, obj):
-        return sum(float(c.final_amount or 0) for c in obj.contracts.filter(sale_round='upsale'))
+        return self._money(obj, 'upsale')['value']
 
     def get_so_buoi_total(self, obj):
         return sum(int(c.so_buoi or 0) for c in obj.treatment_courses.filter(is_deleted=False))
@@ -244,26 +243,10 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
         read_only_fields = ['id','call_count','created_by_name','created_at','updated_at']
 
     def get_total_paid(self, obj):
-        # Chi tieu tron doi = KHACH DA TRA that (TM+CK+The+tra gop da giai ngan) + COC da tru.
-        # Tinh tu Payment that giong ContractListSerializer, KHONG dung field cash/transfer co dinh.
-        total = 0
-        for c in obj.contracts.all():
-            if c.is_deleted:
-                continue
-            total += sum(float(p.settled_total) for p in c.payments.all())
-            total += sum(float(d.amount) for d in c.applied_deposits.filter(status='da_dung'))
-        return int(total)
+        return money.totals(money.customer_orders(obj))['paid']
 
     def get_total_debt(self, obj):
-        # Cong no = final - (da chot thu + coc da tru), tinh tu Payment that.
-        debt = 0
-        for c in obj.contracts.all():
-            if c.is_deleted:
-                continue
-            paid = sum(float(p.total) for p in c.payments.all())
-            paid += sum(float(d.amount) for d in c.applied_deposits.filter(status='da_dung'))
-            debt += float(c.final_amount or 0) - paid
-        return int(debt)
+        return money.totals(money.customer_orders(obj))['debt']
 
     def get_buoi_con_lai(self, obj):
         return care.get_buoi_con_lai(obj)

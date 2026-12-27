@@ -112,6 +112,8 @@ SETTINGS = {
     'pay.methods': Def(list(METHODS), _methods, 'Hình thức thanh toán đang nhận'),
     'pay.bank': Def({'bank': '', 'number': '', 'owner': ''}, _bank, 'Tài khoản nhận chuyển khoản'),
     'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
+    # Huỷ, hoàn
+    'sell.cancel_unused': Def(True, _bool, 'Chỉ huỷ được đơn khi khách chưa làm buổi nào'),
     # Lý do kết thúc lượt
     'end.require_huy': Def(True, _bool, 'Bắt buộc có lý do khi huỷ', per_clinic=False),
     'end.require_khong_den': Def(True, _bool, 'Bắt buộc có lý do khi không đến', per_clinic=False),

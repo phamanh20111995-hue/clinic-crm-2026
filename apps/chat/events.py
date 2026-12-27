@@ -23,6 +23,8 @@ EVENTS = {
     'contract_approved': Event('Hợp đồng được duyệt', 'Người lập hợp đồng', type='hd_approved'),
     'contract_care': Event('Khách sẵn sàng chăm sóc sau khi duyệt hợp đồng', roles=('LEAD_CSKH',), type='hd_approved_cskh'),
     'contract_rejected': Event('Hợp đồng bị từ chối', 'Người lập hợp đồng', type='hd_rejected'),
+    'contract_cancelled': Event('Đơn đã duyệt bị huỷ', 'Người lập đơn, người bán', ('CHU_DN',), 'order_changed'),
+    'payment_voided': Event('Phiếu thu bị huỷ', 'Người ghi phiếu', ('CHU_DN',), 'order_changed'),
     'tua_changed': Event('Tua bị thu hồi hoặc chia lại', 'Người bị thu hồi', ('QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'tua_rejected': Event('Tua bị từ chối', 'Người chia tua', ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'expense_ready': Event('Đề xuất chi duyệt xong, chờ ghi chi', 'Người đề xuất', ('KE_TOAN',)),
