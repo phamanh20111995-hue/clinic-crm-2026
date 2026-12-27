@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.cauhinh.services import get_setting
 
+from .ledger import open_ledger, post_entry, visit_doc, worker_note
 from .models import TreatmentCourse, TreatmentSession
 
 
@@ -26,7 +27,7 @@ def _ids(raw):
 
 
 @transaction.atomic
-def record_sessions(appt, course_ids, date=None):
+def record_sessions(appt, course_ids, date=None, actor=None):
     """Trừ 1 buổi ở mỗi gói đã chọn. Trả về số buổi vừa ghi."""
     ids = _ids(course_ids)
     if not ids or not appt.is_treatment:
@@ -54,14 +55,24 @@ def record_sessions(appt, course_ids, date=None):
             raise _loi(f'Hợp đồng {contract.contract_no} chưa thu tiền nên chưa cho khách về được. Thu tiền trước.')
         if course.buoi_con_lai <= 0:
             raise _loi(f'Gói "{name}" đã dùng hết {course.so_buoi} buổi. Bỏ chọn gói này hoặc làm hợp đồng mới.')
-        TreatmentSession.objects.create(
+        open_ledger(course)
+        session = TreatmentSession.objects.create(
             course=course, appointment=appt, date=date or timezone.localdate(),
             ktv_id=appt.ktv_id or appt.bs_dieu_tri_id,
         )
+        post_entry(course, 'dung', -1, actor=actor, session=session, date=session.date, doc=visit_doc(appt),
+                   reason=worker_note(appt, appt.ktv or appt.bs_dieu_tri))
         count += 1
     return count
 
 
-def cancel_sessions(appt):
+@transaction.atomic
+def cancel_sessions(appt, actor=None, reason=''):
     """Hoàn lại các buổi đã trừ của lịch hẹn. Trả về số buổi hoàn."""
-    return TreatmentSession.objects.filter(appointment=appt, is_deleted=False).update(is_deleted=True)
+    sessions = list(TreatmentSession.objects.select_for_update().filter(appointment=appt, is_deleted=False).select_related('course'))
+    for s in sessions:
+        open_ledger(s.course)
+        s.is_deleted = True
+        s.save(update_fields=['is_deleted'])
+        post_entry(s.course, 'hoan_buoi', 1, actor=actor, session=s, doc=visit_doc(appt), reason=reason)
+    return len(sessions)

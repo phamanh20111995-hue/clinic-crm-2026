@@ -84,7 +84,7 @@ export default function HanhTrinhTab({ customer, appointments, contracts = [] })
   // Contracts — mua liệu trình
   contracts.forEach(c => {
     if (c.approval_status === 'rejected' || c.is_deleted === true) return
-    const itemNames = Array.isArray(c.items_detail) ? c.items_detail.map(it => it.name).join(', ') : null
+    const itemNames = c.item_names || null
     const sub = [itemNames, c.so_buoi ? `${c.so_buoi} buổi` : null].filter(Boolean).join(' · ') || undefined
     events.push({
       ts: c.approved_at || c.created_at,

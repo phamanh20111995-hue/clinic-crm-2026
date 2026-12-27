@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { IconPlus, IconRefresh, IconEdit, IconSend, IconTrash } from '@tabler/icons-react'
 import { getCskhContracts } from '../../../api/cskh'
 import { submitContract, deleteContract } from '../../../api/sale'
+import OrderNo from '../../../components/orders/OrderNo'
 import ChotHDModal from '../../sale/modals/ChotHDModal'
 import toast from 'react-hot-toast'
 
@@ -149,14 +150,14 @@ export default function HopDongTab() {
                   {contracts.map(c => (
                     <tr key={c.id} style={{ background: c.approval_status === 'rejected' ? '#fef2f2' : '#fff' }}>
                       <td style={{ padding: '8px 11px', borderBottom: '1px solid #f1f5f9', fontWeight: 600, color: ACCENT, whiteSpace: 'nowrap' }}>
-                        {c.contract_no ?? `#${c.id}`}
+                        <OrderNo id={c.id} no={c.contract_no ?? `#${c.id}`} />
                       </td>
                       <td style={{ padding: '8px 11px', borderBottom: '1px solid #f1f5f9' }}>
                         <div style={{ fontWeight: 600, color: '#111827' }}>{c.customer_name ?? c.customer?.full_name ?? '—'}</div>
                         <div style={{ fontSize: 9, color: '#94a3b8' }}>{c.customer_phone ?? c.customer?.phone ?? ''}</div>
                       </td>
                       <td style={{ padding: '8px 11px', borderBottom: '1px solid #f1f5f9', fontSize: 10, color: '#374151', maxWidth: 140 }}>
-                        {c.service_name ?? c.items?.[0]?.name ?? '—'}
+                        {c.item_names || '—'}
                       </td>
                       <td style={{ padding: '8px 11px', borderBottom: '1px solid #f1f5f9', fontSize: 10, fontWeight: 600, color: '#0f2044', whiteSpace: 'nowrap' }}>
                         {fmtMoney(c.final_amount ?? c.total_amount)}

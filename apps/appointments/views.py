@@ -229,7 +229,7 @@ class AppointmentDetailView(generics.RetrieveUpdateAPIView):
         if old_status == 'done' and appt.status != 'done':   # serializer da chan: chi QL/Chu DN
             from apps.audit.services import log
             from apps.contracts.sessions import cancel_sessions
-            undone = cancel_sessions(appt)
+            undone = cancel_sessions(appt, self.request.user, 'Mở lại lượt đã về')
             appt.checked_out_at = None
             appt.save(update_fields=['checked_out_at'])
             log(self.request.user, 'appointment.reopen', appt,
@@ -446,7 +446,7 @@ def checkout(request, pk):
 
     from apps.contracts.sessions import record_sessions
     ghi_buoi = record_sessions(appt, request.data.get('course_ids') or appt.treatment_course_ids,
-                               date=timezone.localdate(now))
+                               date=timezone.localdate(now), actor=request.user)
     _sync_tua(appt, request.user)
 
     data = AppointmentListSerializer(appt, context={'request': request}).data

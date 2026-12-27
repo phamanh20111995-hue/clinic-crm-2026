@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import OrderNo from '../../../components/orders/OrderNo'
 import { IconTrendingUp, IconReceipt, IconPercentage, IconUpload, IconAlertTriangle } from '@tabler/icons-react'
 import { getContracts, getKpiDashboard } from '../../../api/ketoan'
 import KetoanListShell from '../components/KetoanListShell'
@@ -123,9 +124,9 @@ export default function DoanhThuTab() {
                   : { bg: '#f1f5f9', c: '#64748b', t: '⏳ Chưa thu' }
                 return (
                   <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '7px 11px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.contract_no}{c.clinic_name && <div style={{ fontSize: 9.5, color: '#94a3b8', fontWeight: 400 }}>{c.clinic_name}</div>}</td>
+                    <td style={{ padding: '7px 11px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><OrderNo id={c.id} no={c.contract_no} />{c.clinic_name && <div style={{ fontSize: 9.5, color: '#94a3b8', fontWeight: 400 }}>{c.clinic_name}</div>}</td>
                     <td style={{ padding: '7px 11px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.customer_name}</td>
-                    <td style={{ padding: '7px 11px', fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.items?.[0]?.name ?? '—'}</td>
+                    <td style={{ padding: '7px 11px', fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.item_names || '—'}</td>
                     <td style={{ padding: '7px 11px' }}>
                       <span style={{ background: isBL ? '#dbeafe' : '#fef9c3', color: isBL ? '#1e40af' : '#854d0e', padding: '1px 6px', borderRadius: 10, fontSize: 8, fontWeight: 600 }}>
                         {isBL ? 'Bệnh lý · KCT' : 'Thẩm mỹ'}

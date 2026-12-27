@@ -5,7 +5,7 @@ from django.conf.urls.static import static
 
 from apps.contracts.views import (
     TreatmentCourseListCreateView, TreatmentCourseDetailView,
-    TreatmentSessionListCreateView, TreatmentSessionDetailView,
+    TreatmentSessionListCreateView, TreatmentSessionDetailView, SessionEntryListView,
 )
 
 urlpatterns = [
@@ -21,6 +21,7 @@ urlpatterns = [
     path('api/treatment-courses/<int:pk>/', TreatmentCourseDetailView.as_view()),
     path('api/treatment-sessions/', TreatmentSessionListCreateView.as_view()),
     path('api/treatment-sessions/<int:pk>/', TreatmentSessionDetailView.as_view()),
+    path('api/session-entries/', SessionEntryListView.as_view()),
     path('api/services/', include('apps.services.urls')),
     path('api/attendance/',   include('apps.attendance.urls')),
     path('api/salary/',       include('apps.salary.urls')),

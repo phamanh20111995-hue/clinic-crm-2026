@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { getDeposits } from '../../../api/deposits'
-
-const ACCENT = '#6d28d9'
+import OrderDrawer from '../../../components/orders/OrderDrawer'
+import { orderStatus } from '../../../components/orders/orderStatus'
 
 const DEP_VM = {
   cho_xac_nhan: { label: 'Chờ KT xác nhận', bg: '#fef9c3', color: '#854d0e' },
@@ -18,18 +18,6 @@ function fmtDate(s) {
   return new Date(s).toLocaleDateString('vi', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-// Trạng thái gộp (giống Qub-X 1 cột): chưa duyệt → hiện bước duyệt; đã duyệt → hiện tình trạng thu.
-function statusOf(c) {
-  const apr = c.approval_status
-  if (apr === 'draft')    return { label: 'Nháp',      bg: '#f3f4f6', color: '#6b7280' }
-  if (apr === 'pending')  return { label: 'Chờ duyệt', bg: '#fef9c3', color: '#92400e' }
-  if (apr === 'rejected') return { label: 'Từ chối',   bg: '#fef2f2', color: '#dc2626' }
-  const thu = Number(c.thuc_thu ?? 0), con = Number(c.con_no ?? 0)
-  if (thu <= 0) return { label: 'Chưa thu',      bg: '#fef2f2', color: '#dc2626' }
-  if (con <= 0) return { label: 'Đã thanh toán', bg: '#dcfce7', color: '#15803d' }
-  return { label: 'Thu một phần', bg: '#fff7ed', color: '#c2410c' }
-}
-
 const thS = { padding: '9px 12px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: '#64748b', background: '#f8fafc', borderBottom: '1px solid #eef1f6', whiteSpace: 'nowrap' }
 const tdS = { padding: '10px 12px', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap', fontSize: 12 }
 
@@ -37,8 +25,11 @@ function Pill({ children, bg, color }) {
   return <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 99, padding: '2px 9px', background: bg, color }}>{children}</span>
 }
 
-export default function TaiChinhTab({ contracts, customer }) {
+export default function TaiChinhTab({ contracts, customer, onChanged }) {
   const [deposits, setDeposits] = useState([])
+  const [open, setOpen] = useState(null)
+  const dirty = useRef(false)               // đơn vừa đổi: đóng khung xong mới tải lại hồ sơ
+  const close = useCallback(() => { setOpen(null); if (dirty.current) { dirty.current = false; onChanged?.() } }, [onChanged])
   const loadDeposits = useCallback(() => {
     if (!customer?.id) return
     getDeposits({ customer_id: customer.id }).then(r => setDeposits(Array.isArray(r.data) ? r.data : [])).catch(() => {})
@@ -76,7 +67,7 @@ export default function TaiChinhTab({ contracts, customer }) {
       {/* Bảng đơn hàng (cột đúng Qub-X: Thanh toán & công nợ) */}
       <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9' }}>
-          <b style={{ fontSize: 13 }}>Đơn hàng</b>
+          <b style={{ fontSize: 13 }}>Đơn hàng</b> <span style={{ fontSize: 11.5, color: '#64748b', marginLeft: 6 }}>Bấm vào đơn để xem chi tiết</span>
         </div>
         {contracts.length === 0 ? (
           <div style={{ padding: '36px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Chưa có đơn hàng nào</div>
@@ -91,14 +82,13 @@ export default function TaiChinhTab({ contracts, customer }) {
               <tbody>
                 {contracts.map(c => {
                   const con = Number(c.con_no ?? 0)
-                  const st = statusOf(c)
-                  const itemNames = Array.isArray(c.items_detail) ? c.items_detail.map(it => it.name).join(', ') : null
+                  const st = orderStatus(c)
                   return (
-                    <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}
+                    <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }} onClick={() => setOpen(c.id)}
                       onMouseEnter={e => e.currentTarget.style.background = '#f0f9ff'}
                       onMouseLeave={e => e.currentTarget.style.background = ''}>
-                      <td style={{ ...tdS, fontWeight: 700, color: ACCENT }}>{c.contract_no}</td>
-                      <td style={{ ...tdS, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{itemNames || (c.sale_round === 'upsale' ? 'Upsale' : 'Liệu trình')}</td>
+                      <td style={tdS}><button type="button" className="od-link">{c.contract_no}</button></td>
+                      <td style={{ ...tdS, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.item_names || (c.sale_round === 'upsale' ? 'Upsale' : 'Liệu trình')}</td>
                       <td style={{ ...tdS, fontWeight: 600 }}>{fmtMoney(c.final_amount)}</td>
                       <td style={{ ...tdS, color: '#15803d', fontWeight: 600 }}>{fmtMoney(c.thuc_thu)}</td>
                       <td style={{ ...tdS, color: '#94a3b8' }}>—</td>
@@ -122,6 +112,7 @@ export default function TaiChinhTab({ contracts, customer }) {
           </div>
         )}
       </div>
+      {open && <OrderDrawer id={open} onClose={close} onChanged={() => { dirty.current = true }} />}
     </div>
   )
 }

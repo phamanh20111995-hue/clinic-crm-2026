@@ -1,9 +1,16 @@
+import re
+
 from django.db import transaction
 from rest_framework import serializers
+from apps.audit.services import log
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_methods
 from apps.quyen.services import customer_in_scope, scope
-from .models import Contract, TreatmentCourse, TreatmentSession
+from .ledger import rebuild_lines
+from .models import Contract, ContractLine, SessionEntry, TreatmentCourse, TreatmentSession
+
+
+REJECTED = re.compile(r'^\[Từ chối: (.*)\]$', re.M)
 
 
 class ContractItemSerializer(serializers.Serializer):
@@ -37,11 +44,15 @@ class ContractListSerializer(serializers.ModelSerializer):
     phi = serializers.SerializerMethodField()               # Phí (VNPAY/trả góp) — chi phí PK
     thuc_ve_bank = serializers.SerializerMethodField()      # Tiền thực về két/bank (net = khách trả − phí)
     httt_thuc_te = serializers.SerializerMethodField()
+    item_names = serializers.SerializerMethodField()
+    reject_reason = serializers.SerializerMethodField()     # lần từ chối gần nhất
+    reject_count = serializers.SerializerMethodField()
+    created_by_role = serializers.CharField(source='created_by.role', read_only=True, default='')
 
     class Meta:
         model = Contract
         fields = [
-            'id', 'contract_no', 'customer', 'customer_name', 'customer_phone',
+            'id', 'contract_no', 'customer', 'customer_name', 'customer_phone', 'item_names',
             'total_amount', 'discount_amount', 'final_amount',
             'payment_method', 'payment_method_display',
             'cash_amount', 'transfer_amount',
@@ -51,8 +62,19 @@ class ContractListSerializer(serializers.ModelSerializer):
             'clinic', 'clinic_name',
             'approval_status', 'approval_status_display',
             'created_by_name', 'approved_by_name', 'approved_at',
-            'created_at',
+            'created_at', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
         ]
+
+    # view tu choi ghi '[Từ chối: ly do]' vao cuoi notes
+    def get_reject_reason(self, obj):
+        found = REJECTED.findall(obj.notes or '')
+        return found[-1] if found else ''
+
+    def get_reject_count(self, obj):
+        return len(REJECTED.findall(obj.notes or ''))
+
+    def get_item_names(self, obj):
+        return ', '.join(str(i.get('name')) for i in (obj.items or []) if isinstance(i, dict) and i.get('name'))
 
     def _applied_deposit(self, obj):
         # Coc da tru vao HD nay (da_dung) — tinh nhu khach da tra, KHONG doi doanh thu
@@ -109,7 +131,20 @@ class ContractDetailSerializer(ContractListSerializer):
     class Meta(ContractListSerializer.Meta):
         fields = ContractListSerializer.Meta.fields + [
             'appointment', 'items_detail', 'promotions_detail', 'gifts_detail', 'notes',
+            'installment_amount', 'installment_info', 'card_amount', 'card_info',
         ]
+
+
+def _check_items(items):
+    """Dich vu / san pham trong don phai con that, neu khong khach mat buoi ma khong ai biet."""
+    from apps.inventory.models import Product
+    from apps.services.models import Service
+    for key, model, label in (('service_id', Service, 'Dịch vụ'), ('product_id', Product, 'Sản phẩm')):
+        for i in items:
+            v = i.get(key)
+            if v and not (str(v).isdigit() and model.objects.filter(pk=int(v)).exists()):
+                raise serializers.ValidationError(f'{label} "{i.get("name") or v}" không còn trong danh mục, chọn lại.')
+    return items
 
 
 def _check_methods(attrs, clinic_id):
@@ -150,6 +185,9 @@ class ContractCreateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError('Tiền mặt + CK phải bằng tổng thanh toán.')
         return attrs
 
+    def validate_items(self, items):
+        return _check_items(items)
+
     def validate_customer(self, customer):
         user = self.context['request'].user
         if not customer_in_scope(user, customer, scope(user, 'contracts.read')):
@@ -158,8 +196,10 @@ class ContractCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data['created_by'] = self.context['request'].user
-        validated_data['clinic'] = self.context['request'].user.home_clinic  # Dot 2C: dong dau co so
-        validated_data['contract_no'] = next_code('contract', self.context['request'].user.home_clinic_id)
+        # Dong dau co so: noi khach den (lich hen), khong co lich thi co so cua nguoi tao
+        appt = validated_data.get('appointment')
+        validated_data['clinic'] = (appt.clinic if appt else None) or self.context['request'].user.home_clinic
+        validated_data['contract_no'] = next_code('contract', validated_data['clinic'].id if validated_data['clinic'] else None)
         # Nguoi ban mac dinh = nguoi tao neu khong chon
         if not validated_data.get('nguoi_ban'):
             validated_data['nguoi_ban'] = self.context['request'].user
@@ -167,21 +207,17 @@ class ContractCreateSerializer(serializers.ModelSerializer):
 
         with transaction.atomic():
             contract = super().create(validated_data)
-            for item in (contract.items or []):
-                service_id = item.get('service_id')
-                if service_id:
-                    TreatmentCourse.objects.create(
-                        contract=contract,
-                        customer=contract.customer,
-                        service_id=service_id,
-                        so_buoi=item.get('sessions', 1),
-                    )
+            rebuild_lines(contract)
+            log(contract.created_by, 'contract.create', contract, summary=f'Tạo đơn {contract.contract_no}')
 
         return contract
 
 
+EDITABLE = ('draft', 'rejected')
+
+
 class ContractUpdateSerializer(serializers.ModelSerializer):
-    """Cập nhật HĐ nháp (chỉ khi draft)."""
+    """Cập nhật đơn nháp hoặc đơn bị từ chối (sửa xong thành nháp, gửi duyệt lại)."""
     class Meta:
         model = Contract
         fields = [
@@ -193,28 +229,35 @@ class ContractUpdateSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'contract_no']
 
+    def validate_items(self, items):
+        if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
+            raise serializers.ValidationError('Đơn phải có ít nhất một dòng.')
+        return _check_items(items)
+
     def validate(self, attrs):
-        if self.instance and self.instance.approval_status != 'draft':
-            raise serializers.ValidationError('Chỉ cập nhật được HĐ ở trạng thái Nháp.')
+        if self.instance.approval_status not in EDITABLE:
+            raise serializers.ValidationError({'detail': 'Đơn đã gửi duyệt thì không sửa được. Kế toán từ chối kèm lý do, người bán sửa rồi gửi lại.'})
+        if TreatmentSession.objects.filter(course__contract=self.instance, course__is_deleted=False, is_deleted=False).exists():
+            raise serializers.ValidationError({'detail': 'Đơn này đã làm buổi cho khách nên không sửa được. Tạo đơn mới cho phần thay đổi.'})
         if attrs.get('payment_method', self.instance.payment_method) != self.instance.payment_method:
             _check_methods(attrs, self.instance.clinic_id)
         return attrs
 
     def update(self, instance, validated_data):
         with transaction.atomic():
+            was = instance.approval_status
+            instance = Contract.objects.select_for_update().get(pk=instance.pk)
+            if instance.approval_status != was:
+                raise serializers.ValidationError({'detail': 'Đơn vừa được người khác xử lý, tải lại rồi thử tiếp.'})
+            if was == 'rejected':
+                instance.approval_status, instance.approved_by, instance.approved_at = 'draft', None, None
+                if 'notes' in validated_data and '[Từ chối: ' not in validated_data['notes']:     # giu vet cac lan tu choi
+                    validated_data['notes'] = '\n'.join([validated_data['notes']] + [f'[Từ chối: {r}]' for r in REJECTED.findall(instance.notes)]).strip()
+            before = int(instance.final_amount)
             contract = super().update(instance, validated_data)
-            # Soft-delete các TreatmentCourse cũ
-            TreatmentCourse.objects.filter(contract=contract, is_deleted=False).update(is_deleted=True)
-            # Tạo lại từ items mới
-            for item in (contract.items or []):
-                service_id = item.get('service_id')
-                if service_id:
-                    TreatmentCourse.objects.create(
-                        contract=contract,
-                        customer=contract.customer,
-                        service_id=service_id,
-                        so_buoi=item.get('sessions', 1),
-                    )
+            log(self.context['request'].user, 'contract.edit', contract, summary=f'Sửa đơn {contract.contract_no}',
+                changes={'final_amount': [before, int(contract.final_amount)]} if before != int(contract.final_amount) else {})
+            rebuild_lines(contract)
         return contract
 
 
@@ -266,3 +309,42 @@ class TreatmentCourseSerializer(serializers.ModelSerializer):
         fields = ['id', 'contract', 'customer', 'customer_name', 'service', 'service_name',
                   'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'note', 'sessions', 'created_at']
         read_only_fields = ['id', 'created_at']
+
+
+class ContractLineSerializer(serializers.ModelSerializer):
+    amount = serializers.IntegerField(read_only=True)
+    used = serializers.SerializerMethodField()
+    left = serializers.SerializerMethodField()
+    delivery = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContractLine
+        fields = ['id', 'kind', 'name', 'qty', 'price', 'discount', 'amount', 'is_gift', 'used', 'left', 'delivery']
+
+    def _course(self, obj):
+        return next((c for c in obj.courses.all() if not c.is_deleted), None)
+
+    def get_used(self, obj):
+        c = self._course(obj)
+        return c.so_buoi_da_dung if c else None
+
+    def get_left(self, obj):
+        c = self._course(obj)
+        return max(0, c.so_du) if c else None
+
+    def get_delivery(self, obj):
+        items = obj.contract.items or []
+        if obj.kind != 'product' or obj.position >= len(items):
+            return None
+        return items[obj.position].get('delivery_status')
+
+
+class SessionEntrySerializer(serializers.ModelSerializer):
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+    service_name = serializers.CharField(source='course.service.name', read_only=True)
+    contract_no = serializers.CharField(source='course.contract.contract_no', read_only=True)
+
+    class Meta:
+        model = SessionEntry
+        fields = ['id', 'course', 'contract_no', 'service_name', 'kind', 'kind_display', 'before', 'change', 'after',
+                  'doc', 'reason', 'actor_name', 'date', 'is_backfill']

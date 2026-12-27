@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import { IconCheck, IconX, IconEdit, IconRefresh, IconInfoCircle, IconGitBranch, IconFileInvoice, IconCoin, IconAlertTriangle, IconPigMoney } from '@tabler/icons-react'
+import OrderNo from '../../../components/orders/OrderNo'
+import { IconCheck, IconX, IconRefresh, IconInfoCircle, IconGitBranch, IconFileInvoice, IconCoin, IconAlertTriangle, IconPigMoney } from '@tabler/icons-react'
 import { getContracts } from '../../../api/ketoan'
 import { getPendingPayments, verifyPayment } from '../../../api/payments'
 import { getDeposits, verifyDeposit } from '../../../api/deposits'
@@ -7,7 +8,6 @@ import toast from 'react-hot-toast'
 import { useCan } from '../../../store/configStore'
 import DuyetModal from '../modals/DuyetModal'
 import TuChoiModal from '../modals/TuChoiModal'
-import SuaTruocModal from '../modals/SuaTruocModal'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 const ACCENT = '#b45309'
@@ -20,7 +20,6 @@ export default function DuyetHDTab() {
   const [filter, setFilter] = useState('all')
   const [duyetTarget, setDuyetTarget] = useState(null)
   const [tuChoiTarget, setTuChoiTarget] = useState(null)
-  const [suaTarget, setSuaTarget] = useState(null)
 
   const can = useCan()
   const canHd = can('contracts.approve'), canThu = can('payments.verify'), canCoc = can('deposits.confirm')   // chỉ kéo việc mình xử lý được
@@ -163,11 +162,11 @@ export default function DuyetHDTab() {
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginBottom: 6 }}>
                       <span style={{ background: '#dbeafe', color: '#1e40af', padding: '1px 7px', borderRadius: 5, fontSize: 9, fontWeight: 600 }}>Hóa đơn khách mới</span>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044' }}>{c.contract_no}</span>
+                      <OrderNo id={c.id} no={c.contract_no} />
                       {isLan2(c) ? (
                         <>
                           <span style={{ background: '#fef9c3', color: '#854d0e', padding: '1px 7px', borderRadius: 10, fontSize: 9, fontWeight: 700 }}>Chờ duyệt lần 2</span>
-                          <span style={{ background: '#ede9fe', color: '#5b21b6', padding: '1px 7px', borderRadius: 10, fontSize: 8, fontWeight: 700 }}>Đã từ chối 1 lần</span>
+                          <span style={{ background: '#ede9fe', color: '#5b21b6', padding: '1px 7px', borderRadius: 10, fontSize: 8, fontWeight: 700 }}>Đã từ chối {c.reject_count} lần</span>
                         </>
                       ) : (
                         <span style={{ background: '#fef9c3', color: '#854d0e', padding: '1px 7px', borderRadius: 10, fontSize: 9, fontWeight: 700 }}>Chờ duyệt</span>
@@ -182,7 +181,7 @@ export default function DuyetHDTab() {
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, fontSize: 11 }}>
                       <div><span style={{ color: '#94a3b8' }}>KH:</span> <b>{c.customer_name}</b></div>
-                      <div><span style={{ color: '#94a3b8' }}>DV:</span> {c.items?.[0]?.name ?? '—'}</div>
+                      <div><span style={{ color: '#94a3b8' }}>DV:</span> {c.item_names || '—'}</div>
                       <div><span style={{ color: '#94a3b8' }}>Loại:</span> <span style={{ color: '#854d0e', fontWeight: 500 }}>{c.loai_dv === 'benh_ly' ? 'Bệnh lý · Miễn VAT' : 'Thẩm mỹ · VAT 10%'}</span></div>
                       <div><span style={{ color: '#94a3b8' }}>Sale nhập:</span> <b>{fmt(c.final_amount)}đ</b></div>
                       <div><span style={{ color: '#94a3b8' }}>Người gửi:</span> {c.created_by_name}</div>
@@ -203,10 +202,6 @@ export default function DuyetHDTab() {
                     <button onClick={() => setTuChoiTarget(c)}
                       style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: 'none', borderRadius: 6, background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                       <IconX size={12} /> Từ chối
-                    </button>
-                    <button onClick={() => setSuaTarget(c)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', border: '1px solid #dde3ef', borderRadius: 6, background: '#fff', fontSize: 11, cursor: 'pointer' }}>
-                      <IconEdit size={12} /> Sửa nhỏ
                     </button>
                   </div>
                 </div>
@@ -342,7 +337,6 @@ export default function DuyetHDTab() {
 
       {duyetTarget && <DuyetModal contract={duyetTarget} onClose={() => setDuyetTarget(null)} onDone={() => { setDuyetTarget(null); load() }} />}
       {tuChoiTarget && <TuChoiModal contract={tuChoiTarget} onClose={() => setTuChoiTarget(null)} onDone={() => { setTuChoiTarget(null); load() }} />}
-      {suaTarget && <SuaTruocModal contract={suaTarget} onClose={() => setSuaTarget(null)} onDone={() => { setSuaTarget(null); load() }} />}
     </div>
   )
 }

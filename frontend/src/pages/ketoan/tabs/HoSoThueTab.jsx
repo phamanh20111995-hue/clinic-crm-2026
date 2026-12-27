@@ -63,7 +63,7 @@ export default function HoSoThueTab() {
                   return (
                     <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9', background: !full ? '#fef2f2' : undefined }}>
                       <td style={{ padding: '7px 11px', fontWeight: 700 }}>{c.customer_name}</td>
-                      <td style={{ padding: '7px 11px', fontSize: 10 }}>{c.items?.[0]?.name ?? '—'}</td>
+                      <td style={{ padding: '7px 11px', fontSize: 10 }}>{c.item_names || '—'}</td>
                       <td style={{ padding: '7px 11px', fontSize: 10 }}>{c.contract_no}</td>
                       {[checks.hd_dien_tu, checks.cccd, checks.anh_ts, checks.benh_an].map((ok, i) => (
                         <td key={i} style={{ padding: '7px 11px' }}>

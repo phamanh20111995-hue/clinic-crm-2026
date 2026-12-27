@@ -26,7 +26,7 @@ export default function TuChoiModal({ onClose, onDone, contract }) {
   const handleReject = async () => {
     setSaving(true)
     try {
-      await rejectContract(contract.id, { reject_reason: ly_do, notes })
+      await rejectContract(contract.id, { reason: [ly_do, notes.trim()].filter(Boolean).join('. ') })
       toast.success(`Đã từ chối HĐ ${contract.contract_no} — Sale nhận thông báo`)
       onDone?.(); onClose()
     } catch (err) {

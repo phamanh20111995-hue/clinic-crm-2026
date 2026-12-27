@@ -42,7 +42,7 @@ export default function DuyetModal({ onClose, onDone, contract }) {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
               <div><span style={{ color: '#64748b' }}>Khách hàng:</span> <b>{contract?.customer_name}</b></div>
               <div><span style={{ color: '#64748b' }}>Người tạo:</span> <b>{contract?.created_by_name}</b></div>
-              <div><span style={{ color: '#64748b' }}>Dịch vụ:</span> <b>{contract?.items?.[0]?.name ?? '—'}</b></div>
+              <div><span style={{ color: '#64748b' }}>Dịch vụ:</span> <b>{contract?.item_names || '—'}</b></div>
               <div><span style={{ color: '#64748b' }}>Loại:</span> <b>{contract?.loai_dv === 'benh_ly' ? 'Bệnh lý' : 'Thẩm mỹ'}</b></div>
             </div>
             <div style={{ marginTop: 8, borderTop: '1px solid #bbf7d0', paddingTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

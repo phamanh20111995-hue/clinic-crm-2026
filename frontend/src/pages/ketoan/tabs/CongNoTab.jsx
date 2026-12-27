@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import OrderNo from '../../../components/orders/OrderNo'
 import { IconClockDollar, IconUsers, IconBuildingBank, IconCheck } from '@tabler/icons-react'
 import { getCongNo, getInstallments, confirmInstallment } from '../../../api/payments'
 import KetoanListShell from '../components/KetoanListShell'
@@ -96,7 +97,7 @@ export default function CongNoTab() {
                     <tr><td colSpan={7} style={{ padding: 24, textAlign: 'center', color: '#15803d', fontSize: 12 }}>Không có công nợ</td></tr>
                   ) : paged.map(c => (
                     <tr key={c.contract_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '7px 11px', fontWeight: 700 }}>{c.contract_no}</td>
+                      <td style={{ padding: '7px 11px', fontWeight: 700 }}><OrderNo id={c.contract_id} no={c.contract_no} /></td>
                       <td style={{ padding: '7px 11px' }}>{c.customer_name}</td>
                       <td style={{ padding: '7px 11px', fontSize: 10, color: '#64748b' }}>{c.customer_phone}</td>
                       <td style={tdR}>{fmt(c.final_amount)}đ</td>

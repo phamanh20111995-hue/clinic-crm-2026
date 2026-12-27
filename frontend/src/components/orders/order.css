@@ -1,0 +1,26 @@
+/* Khung xem đơn — theo demo đã chốt crm_huy_hoan_demo.html */
+.od-ov{position:fixed;inset:0;background:#0f204466;z-index:300;display:flex}
+.od{margin-left:auto;width:min(820px,100%);height:100%;background:#eef1f6;display:flex;flex-direction:column;color:#172033;font-size:13px;line-height:1.5;text-align:left;white-space:normal;font-weight:400;cursor:default}
+.od button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+.od :focus-visible{outline:2px solid #6d28d9;outline-offset:2px}
+.od header{background:#fff;padding:13px 16px;border-bottom:1px solid #e3e8f1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.od header h2{margin:0;font-size:16px;font-weight:700}
+.od-act{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.od .od-x{height:33px;padding:0 13px;border-radius:8px;border:1px solid #cfd7e5;background:#fff;font-weight:500}.od .od-x:hover{background:#f5f7fb}.od .od-x:disabled{opacity:.5}
+.od .od-x.p{background:#6d28d9;border-color:#6d28d9;color:#fff}.od .od-x.d{color:#b91c1c;border-color:#fca5a5}
+.od-in{padding:12px 16px;overflow:auto;flex:1}
+.od-tabs{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+.od .od-tabs button{padding:6px 13px;border-radius:8px;color:#46536d;border:1px solid transparent}
+.od .od-tabs button:hover{background:#fff}.od .od-tabs .on{background:#fff;border-color:#6d28d9;color:#5b21b6;font-weight:600}
+.od-card{background:#fff;border:1px solid #dde3ef;border-radius:10px;margin-bottom:12px;overflow:hidden}
+.od-tw{overflow-x:auto}.od-tw table{border-collapse:collapse;width:100%}
+.od-tw th{background:#f8fafc;text-align:left;font-size:10.5px;font-weight:600;color:#64748b;padding:9px 12px;white-space:nowrap;border-bottom:1px solid #eef1f6}
+.od-tw td{padding:9px 12px;border-top:1px solid #f1f5f9;vertical-align:top;font-size:12.5px}
+.od-tw tbody tr:hover td{background:#f0f9ff}
+.od-tw .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.od-tw .nw{white-space:nowrap}
+.od-mut{color:#64748b;font-size:12px}.od-em{padding:32px 16px;text-align:center;color:#64748b}
+.od-kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 14px}.od-kv b{text-align:right;font-variant-numeric:tabular-nums}
+.od-kv .t{border-top:1px solid #e3e8f1;padding-top:8px;font-size:15px;font-weight:700}
+.od-tag{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.od-note{background:#fef2f2;color:#991b1b;border-radius:8px;padding:9px 12px;margin-bottom:12px}
+.od-link{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#6d28d9;cursor:pointer;text-align:left}.od-link:hover{text-decoration:underline}

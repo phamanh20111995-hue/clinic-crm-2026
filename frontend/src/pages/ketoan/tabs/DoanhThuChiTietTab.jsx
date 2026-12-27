@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import OrderNo from '../../../components/orders/OrderNo'
 import { IconRefresh, IconSearch, IconDownload, IconTrendingUp, IconFileInvoice } from '@tabler/icons-react'
 import { getDoanhThuChiTiet } from '../../../api/payments'
 import KetoanListShell from '../components/KetoanListShell'
@@ -218,7 +219,7 @@ export default function DoanhThuChiTietTab() {
                   : paged.length === 0 ? <tr><td colSpan={8} style={{ padding: 24, textAlign: 'center', color: '#15803d' }}>Không có dữ liệu</td></tr>
                     : paged.map((r, i) => (
                       <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ ...td, fontWeight: 700 }}>{r.contract_no}</td>
+                        <td style={{ ...td, fontWeight: 700 }}><OrderNo id={r.contract_id} no={r.contract_no} /></td>
                         <td style={td}>{r.customer_name}</td>
                         <td style={{ ...td, fontWeight: 600, color: '#0f2044' }}>{r.user_name}</td>
                         <td style={td}>{r.role_display}</td>

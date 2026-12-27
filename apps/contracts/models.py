@@ -46,9 +46,36 @@ class Contract(models.Model):
         money = sum(paid) if paid else self.cash_amount + self.transfer_amount + self.card_amount + self.installment_amount
         return money + sum(d.amount for d in self.applied_deposits.all() if d.status == 'da_dung' and not d.is_deleted)
 
+class ContractLine(models.Model):
+    """Mot dong cua don hang: dich vu, san pham hoac qua tang. Chi doi duoc khi don con nhap (contracts/ledger.py)."""
+    KIND_CHOICES = [('service', 'Dịch vụ'), ('product', 'Sản phẩm')]
+    contract = models.ForeignKey('Contract', on_delete=models.CASCADE, related_name='lines')
+    position = models.PositiveIntegerField(default=0)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default='service')
+    service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.PROTECT, related_name='contract_lines')
+    product = models.ForeignKey('inventory.Product', null=True, blank=True, on_delete=models.PROTECT, related_name='contract_lines')
+    name = models.CharField(max_length=200, help_text='Ten luc ban')
+    qty = models.PositiveIntegerField(default=1, help_text='So buoi hoac so luong')
+    price = models.DecimalField(max_digits=15, decimal_places=0, default=0, help_text='Thanh tien truoc giam')
+    discount = models.DecimalField(max_digits=15, decimal_places=0, default=0)
+    is_gift = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = 'Dong don hang'
+        ordering = ['position', 'id']
+
+    def __str__(self):
+        return f'{self.contract_id} - {self.name}'
+
+    @property
+    def amount(self):
+        return max(0, int(self.price) - int(self.discount))
+
+
 class TreatmentCourse(models.Model):
     """Lieu trinh theo tung dich vu, sinh ra khi chot HD."""
     contract = models.ForeignKey('Contract', on_delete=models.CASCADE, related_name='courses')
+    line = models.ForeignKey('ContractLine', null=True, blank=True, on_delete=models.SET_NULL, related_name='courses')
     customer = models.ForeignKey('customers.Customer', on_delete=models.CASCADE, related_name='treatment_courses')
     service = models.ForeignKey('services.Service', on_delete=models.PROTECT, related_name='courses')
     so_buoi = models.PositiveIntegerField(default=0, help_text='Tong so buoi mua cho dich vu nay')
@@ -84,7 +111,49 @@ class TreatmentCourse(models.Model):
 
     @property
     def buoi_con_lai(self):
-        return max(0, self.so_buoi - self.so_buoi_da_dung) if self.usable else 0
+        return max(0, self.so_du) if self.usable else 0
+
+    @property
+    def so_du(self):
+        """So du theo so buoi. Goi chua mo so (don nhap, du lieu cu chua nap): tam tinh mua - da dung."""
+        total = self.entries.aggregate(s=models.Sum('change'))['s']
+        return self.so_buoi - self.so_buoi_da_dung if total is None else total
+
+
+class SessionEntry(models.Model):
+    """So buoi: moi lan cong / tru mot dong. Chi ghi qua contracts/ledger.py, khong sua, khong xoa."""
+    KIND_CHOICES = [
+        ('mua', 'Mua'), ('dung', 'Dùng'), ('hoan_buoi', 'Trả lại buổi'), ('dieu_chinh', 'Điều chỉnh'),
+        ('thu_hoi', 'Thu hồi do hoàn tiền'), ('huy', 'Huỷ đơn'),
+    ]
+    course = models.ForeignKey('TreatmentCourse', on_delete=models.PROTECT, related_name='entries')
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    before = models.IntegerField()
+    change = models.IntegerField()
+    after = models.IntegerField()
+    session = models.ForeignKey('TreatmentSession', null=True, blank=True, on_delete=models.PROTECT, related_name='entries')
+    doc = models.CharField(max_length=60, blank=True, help_text='Ma don / lich hen / phieu')
+    reason = models.CharField(max_length=255, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='session_entries')
+    actor_name = models.CharField(max_length=150, blank=True)
+    date = models.DateField()
+    is_backfill = models.BooleanField(default=False, help_text='Nap bu tu du lieu truoc khi co so')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'So buoi'
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'{self.course_id} {self.kind} {self.change:+d}'
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError('So buoi khong sua duoc, hay ghi dong nguoc lai.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError('So buoi khong xoa duoc, hay ghi dong nguoc lai.')
 
 
 class TreatmentSession(models.Model):

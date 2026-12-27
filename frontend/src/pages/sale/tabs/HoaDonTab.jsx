@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { IconSearch, IconRefresh } from '@tabler/icons-react'
 import { getContracts } from '../../../api/sale'
-import SuaHDModal from '../modals/SuaHDModal'
+import OrderNo from '../../../components/orders/OrderNo'
 import ThuNoModal from '../modals/ThuNoModal'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
@@ -31,7 +31,6 @@ export default function HoaDonTab() {
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
-  const [suaTarget, setSuaTarget] = useState(null)
   const [thuNoTarget, setThuNoTarget] = useState(null)
 
   const load = useCallback(async () => {
@@ -96,7 +95,7 @@ export default function HoaDonTab() {
             <div key={c.id} style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#0f2044' }}>{c.contract_no}</span>
+                  <OrderNo id={c.id} no={c.contract_no} onChanged={load} />
                   <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 10, background: st.bg, color: st.c, fontWeight: 600 }}>{st.l}</span>
                   <span style={{ fontSize: 10, color: py.c, fontWeight: 600 }}>{py.l}</span>
                 </div>
@@ -107,12 +106,6 @@ export default function HoaDonTab() {
                 )}
               </div>
               <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                {isRejected && (
-                  <button onClick={() => setSuaTarget(c)}
-                    style={{ fontSize: 11, padding: '4px 8px', borderRadius: 6, border: '1px solid #dc2626', background: '#fff', color: '#dc2626', cursor: 'pointer', fontWeight: 600 }}>
-                    Sửa
-                  </button>
-                )}
                 {hasDebt && c.approval_status === 'approved' && (
                   <button onClick={() => setThuNoTarget(c)}
                     style={{ fontSize: 11, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#15803d', color: '#fff', cursor: 'pointer', fontWeight: 600 }}>
@@ -129,7 +122,6 @@ export default function HoaDonTab() {
         DT chỉ ghi nhận khi KT duyệt HĐ. HĐ nháp/từ chối không tính vào doanh số.
       </div>
 
-      {suaTarget && <SuaHDModal contract={suaTarget} onClose={() => setSuaTarget(null)} onDone={() => { setSuaTarget(null); load() }} />}
       {thuNoTarget && <ThuNoModal contract={thuNoTarget} onClose={() => setThuNoTarget(null)} onDone={() => { setThuNoTarget(null); load() }} />}
     </div>
   )

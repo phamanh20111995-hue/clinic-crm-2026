@@ -13,10 +13,12 @@ from .serializers import (
 )
 from .payment_api import build_installment
 from apps.audit.services import log
+from .ledger import close_contract, open_contract
 from .verify import initial_status
 from apps.quyen.services import can, contract_q, customer_q, scope
 from apps.chat.notifications import notify_event
 from apps.accounts.scoping import scope_by_clinic
+from apps.customers.pagination import CustomerPagination
 from apps.inventory.models import Product, StockMovement
 
 
@@ -36,6 +38,7 @@ class ContractListCreateView(generics.ListCreateAPIView):
     Query: approval_status, customer_id, payment_status
     """
     permission_classes = [IsAuthenticated]
+    pagination_class = CustomerPagination      # nhan ?page_size=
 
     def get_serializer_class(self):
         return ContractCreateSerializer if self.request.method == 'POST' else ContractListSerializer
@@ -69,9 +72,6 @@ class ContractDetailView(generics.RetrieveUpdateAPIView):
     def update(self, request, *args, **kwargs):
         if not can(request.user, 'contracts.create'):
             return Response({'detail': 'Bạn không có quyền sửa hợp đồng.'}, status=403)
-        contract = self.get_object()
-        if contract.approval_status != 'draft':
-            return Response({'detail': 'Chỉ cập nhật được HĐ ở trạng thái Nháp.'}, status=400)
         return super().update(request, *args, **kwargs)
 
 
@@ -86,18 +86,20 @@ def submit_contract(request, pk):
     if not can(request.user, 'contracts.create'):
         return Response({'detail': 'Không có quyền submit.'}, status=403)
 
-    contract = _contract_queryset(request.user).filter(pk=pk).first()
-    if not contract:
+    if not _contract_queryset(request.user).filter(pk=pk).exists():
         return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
-    if contract.approval_status != 'draft':
-        return Response({'detail': f'HĐ đang ở trạng thái {contract.get_approval_status_display()}, không thể submit.'}, status=400)
+    with transaction.atomic():
+        contract = Contract.objects.select_for_update().get(pk=pk)     # bam hai lan chi an mot
+        if contract.approval_status != 'draft':
+            return Response({'detail': f'HĐ đang ở trạng thái {contract.get_approval_status_display()}, không thể submit.'}, status=400)
+        contract.approval_status = 'pending_kt'
+        contract.save(update_fields=['approval_status'])
+        open_contract(contract, request.user)
+        log(request.user, 'contract.submit', contract, summary=f'Gửi duyệt đơn {contract.contract_no}')
 
-    contract.approval_status = 'pending_kt'
-    contract.save(update_fields=['approval_status'])
-
-    # Cập nhật customer status
-    contract.customer.status = 'dat_lich'
-    contract.customer.save(update_fields=['status', 'updated_at'])
+        # Cập nhật customer status
+        contract.customer.status = 'dat_lich'
+        contract.customer.save(update_fields=['status', 'updated_at'])
 
     notify_event('contract_pending', f'HĐ {contract.contract_no} cần duyệt',
                  body=f'KH: {contract.customer.full_name}', data={'contract_id': contract.id})
@@ -127,6 +129,8 @@ def approve_contract(request, pk):
         contract.approved_by = request.user
         contract.approved_at = timezone.now()
         contract.save()
+        open_contract(contract, None)          # don gui duyet truoc khi co so thi nap so luc nay
+        log(request.user, 'contract.approve', contract, summary=f'Duyệt đơn {contract.contract_no}')
 
         # Chuyển KH vào hàng chờ CSKH hoặc đang chăm sóc nếu đã phân CSKH
         customer = contract.customer
@@ -176,7 +180,7 @@ def approve_contract(request, pk):
                 installment_amount=0,
                 received_at=timezone.localdate(), received_by=contract.created_by,
                 **initial_status(request.user, contract.created_by_id),
-                note='Lan thu dau khi tao HD',
+                note='Thu lần đầu khi tạo đơn',
             )
 
         # --- Tra gop: vat chat hoa phan nha tai tro ganh thanh Payment (cho giai ngan) + Installment ---
@@ -189,7 +193,7 @@ def approve_contract(request, pk):
                 received_at=None,  # tien chua ve ket -> set khi xac nhan giai ngan
                 received_by=contract.created_by,
                 **initial_status(request.user, contract.created_by_id),
-                note='Tra gop khi tao HD (KT duyet)',
+                note='Trả góp khi tạo đơn',
             )
             if not _info.get('principal'):
                 _info['principal'] = _ia
@@ -294,6 +298,8 @@ def deliver_contract(request, pk):
             delivered.append(product.name)
         contract.items = items
         contract.save(update_fields=['items'])
+        if delivered:
+            log(request.user, 'contract.deliver', contract, summary='Giao hàng: ' + ', '.join(delivered))
 
     msg = ('Đã giao: ' + ', '.join(delivered)) if delivered else 'Không có dòng nào được giao.'
     if thieu_ton:
@@ -312,21 +318,24 @@ def reject_contract(request, pk):
     if not can(request.user, 'contracts.approve'):
         return Response({'detail': 'Chỉ Kế toán mới từ chối HĐ.'}, status=403)
 
-    contract = Contract.objects.filter(pk=pk, is_deleted=False).first()
-    if not contract:
-        return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
-    if contract.approval_status != 'pending_kt':
-        return Response({'detail': 'HĐ chưa được submit hoặc đã xử lý.'}, status=400)
+    reason = str(request.data.get('reason') or '').strip()
+    with transaction.atomic():
+        contract = Contract.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+        if not contract:
+            return Response({'detail': 'Không tìm thấy HĐ.'}, status=404)
+        if contract.approval_status != 'pending_kt':
+            return Response({'detail': 'HĐ chưa được submit hoặc đã xử lý.'}, status=400)
+        if not reason:
+            return Response({'detail': 'Vui lòng nhập lý do từ chối.'}, status=400)
 
-    reason = request.data.get('reason', '').strip()
-    if not reason:
-        return Response({'detail': 'Vui lòng nhập lý do từ chối.'}, status=400)
-
-    contract.approval_status = 'rejected'
-    contract.approved_by = request.user
-    contract.approved_at = timezone.now()
-    contract.notes = (contract.notes + f'\n[Từ chối: {reason}]').strip()
-    contract.save()
+        open_contract(contract, None)          # don gui duyet truoc khi co so: nap so khi con dang cho duyet
+        contract.approval_status = 'rejected'
+        contract.approved_by = request.user
+        contract.approved_at = timezone.now()
+        contract.notes = (contract.notes + f'\n[Từ chối: {reason}]').strip()
+        contract.save()
+        close_contract(contract, 'huy', request.user, f'Đơn bị từ chối: {reason}'[:255])
+        log(request.user, 'contract.reject', contract, summary=f'Từ chối đơn {contract.contract_no}', reason=reason)
 
     notify_event('contract_rejected', f'HĐ {contract.contract_no} bị từ chối', people=[contract.created_by],
                  body=reason, data={'contract_id': contract.id})
@@ -375,8 +384,8 @@ def pending_contracts(request):
     })
 
 from rest_framework.permissions import IsAuthenticated
-from .models import TreatmentCourse, TreatmentSession
-from .serializers import TreatmentCourseSerializer, TreatmentSessionSerializer
+from .models import SessionEntry, TreatmentCourse, TreatmentSession
+from .serializers import SessionEntrySerializer, TreatmentCourseSerializer, TreatmentSessionSerializer
 
 
 def _in_scope(qs, user, prefix):
@@ -389,6 +398,7 @@ def _in_scope(qs, user, prefix):
 class TreatmentCourseListCreateView(generics.ListAPIView):
     serializer_class = TreatmentCourseSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = CustomerPagination
 
     def get_queryset(self):
         qs = TreatmentCourse.objects.filter(is_deleted=False).select_related('service', 'customer', 'contract')
@@ -432,3 +442,18 @@ class TreatmentSessionDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return _in_scope(TreatmentSession.objects.filter(is_deleted=False), self.request.user, 'course__customer__')
+
+
+class SessionEntryListView(generics.ListAPIView):
+    """GET /api/session-entries/?customer=&contract=  Lich su buoi, chi xem."""
+    serializer_class = SessionEntrySerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = CustomerPagination
+
+    def get_queryset(self):
+        qs = _in_scope(SessionEntry.objects.select_related('course__service', 'course__contract'), self.request.user, 'course__customer__')
+        for key, field in (('customer', 'course__customer_id'), ('contract', 'course__contract_id')):
+            v = self.request.query_params.get(key) or ''
+            if v:
+                qs = qs.filter(**{field: int(v)}) if v.isdigit() else qs.none()
+        return qs

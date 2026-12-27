@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { getCustomerCourses } from '../../../api/customerDetail'
+import { getSessionEntries } from '../../../api/contracts'
+import SessionTable from '../../../components/orders/SessionTable'
 import DatLichModal from '../../letan/modals/DatLichModal'
 
 const ACCENT = '#6d28d9'
@@ -29,6 +31,7 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
   const [sub, setSub] = useState('goi')          // 'goi' | 'the'
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
+  const [entries, setEntries] = useState(null)          // null = đang tải, false = lỗi
   const [bookCourse, setBookCourse] = useState(null)   // course đang đặt lịch
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
       .then(res => setCourses(res.data?.results ?? res.data ?? []))
       .catch(() => {})
       .finally(() => setLoading(false))
+    getSessionEntries(customer.id).then(r => setEntries(r.data?.results ?? r.data ?? [])).catch(() => setEntries(false))
   }, [customer?.id])
 
   // Map contract id -> contract_no + trạng thái thanh toán (cho cột Đơn mua / Thanh toán)
@@ -64,7 +68,7 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
         {subBtn('the', 'Thẻ trả trước')}
       </div>
 
-      {sub === 'goi' ? (
+      {sub === 'goi' ? (<>
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <b style={{ fontSize: 13 }}>Gói & lượt dịch vụ</b>
@@ -122,7 +126,14 @@ export default function GoiTheTab({ customer, contracts = [], canBook, canMoney 
             </div>
           )}
         </div>
-      ) : (
+        <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ padding: '11px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <b style={{ fontSize: 13 }}>Lịch sử buổi</b>
+            <span style={{ fontSize: 11.5, color: '#64748b' }}>Mỗi lần cộng, trừ buổi là một dòng. Chỉ xem, không ai sửa được.</span>
+          </div>
+          {entries ? <SessionTable entries={entries} showOrder /> : <div className="od-em">{entries === null ? 'Đang tải…' : 'Không tải được lịch sử buổi, bấm Làm mới để thử lại.'}</div>}
+        </div>
+      </>) : (
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, padding: '44px 20px', textAlign: 'center', color: '#94a3b8' }}>
           <div style={{ fontSize: 30 }}>💳</div>
           <h3 style={{ margin: '10px 0 4px', fontSize: 15, color: '#0f2044' }}>Thẻ trả trước</h3>

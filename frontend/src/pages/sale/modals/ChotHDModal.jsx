@@ -68,7 +68,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
     customer:   defaultCustomer?.id ?? initialData?.customer ?? '',
     loai_dv:    'tham_my',
     bs:         '',
-    dot1:       String(initialData?.transfer_amount ?? initialData?.cash_amount ?? ''),
+    dot1:       initialData ? String({ cash: initialData.cash_amount, card: initialData.card_amount }[initialData.payment_method] ?? initialData.transfer_amount ?? '') : '',
     ck_amount:  String(initialData?.transfer_amount ?? ''),
     tm_amount:  String(initialData?.cash_amount ?? ''),
     notes:      initialData?.notes ?? '',
@@ -267,8 +267,8 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
     try {
       let data
       if (isEdit) {
-        const res = await updateContract(initialData.id, buildPayload())
-        data = res.data
+        await updateContract(initialData.id, buildPayload())
+        data = initialData
       } else {
         const res = await createContract(buildPayload())
         data = res.data
@@ -296,7 +296,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
           <div>
-            <p style={{ fontWeight: 700, fontSize: 15, margin: 0 }}>{isEdit ? 'Sửa Hợp đồng nháp' : (mode === 'coc' ? 'Tạo phiếu đặt cọc' : 'Tạo Hoá đơn')}</p>
+            <p style={{ fontWeight: 700, fontSize: 15, margin: 0 }}>{isEdit ? initialData.approval_status === 'rejected' ? 'Sửa đơn bị từ chối' : 'Sửa Hợp đồng nháp' : (mode === 'coc' ? 'Tạo phiếu đặt cọc' : 'Tạo Hoá đơn')}</p>
             <p style={{ fontSize: 11, color: '#6b7280', margin: 0 }}>{mode === 'coc' ? 'Cọc giữ chỗ → KT xác nhận thu → chưa tính doanh thu' : 'HĐ tạo là Bản nháp → KT duyệt → DT ghi chính thức'}</p>
           </div>
           <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#9ca3af' }}><IconX size={20} /></button>

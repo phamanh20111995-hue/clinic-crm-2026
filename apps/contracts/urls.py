@@ -3,6 +3,7 @@ from . import views
 from . import payment_api
 from . import expense_api
 from . import deposit_api
+from . import order_api
 
 urlpatterns = [
     path('', views.ContractListCreateView.as_view(), name='contract-list-create'),
@@ -39,6 +40,7 @@ urlpatterns = [
     path('deposits/<int:pk>/edit/', deposit_api.deposit_edit, name='deposit-edit'),
     path('deposits/<int:pk>/delete/', deposit_api.deposit_delete, name='deposit-delete'),
     path('<int:pk>/', views.ContractDetailView.as_view(), name='contract-detail'),
+    path('<int:pk>/order/', order_api.order_detail, name='contract-order'),
     path('<int:pk>/submit/', views.submit_contract, name='contract-submit'),
     path('<int:pk>/approve/', views.approve_contract, name='contract-approve'),
     path('<int:pk>/deliver/', views.deliver_contract, name='contract-deliver'),
