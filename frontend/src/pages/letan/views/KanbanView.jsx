@@ -1,3 +1,4 @@
+import { dmy, localDay } from '../../../utils/timeRange'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconSettings, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { useCan, useCatalog, useSetting, useVisitTypes } from '../../../store/configStore'
@@ -215,10 +216,9 @@ function allMenuItems(appt, walkinOnly) {
   return { common, forward, lui, term }
 }
 
-const navBtnStyle = { border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', background: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }
 const selectStyle = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, outline: 'none', fontFamily: 'inherit', background: '#fff' }
 
-export default function KanbanView({ appointments = [], loading = false, onMoveCard, onCardClick, onAction, viewDate, onDateChange, onPrevDate, onNextDate, onTodayDate, isToday, onReload, onOpenDayNote, hasNote, boardCols = {}, onToggleCol, refreshSec = 10, onChangeRefresh }) {
+export default function KanbanView({ appointments = [], loading = false, onMoveCard, onCardClick, onAction, timeFilter, multiDay, onReload, onOpenDayNote, hasNote, boardCols = {}, onToggleCol, refreshSec = 10, onChangeRefresh }) {
   const [dragId, setDragId] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [overLane, setOverLane] = useState(null)
@@ -344,16 +344,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* Thanh lọc — y hệt Danh sách, khiếu nại ở cuối */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
-        {viewDate !== undefined && (
-          <>
-            <button onClick={onPrevDate} style={navBtnStyle}>←</button>
-            <input type="date" value={viewDate} onChange={e => onDateChange?.(e.target.value)}
-              style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit', cursor: 'pointer' }} />
-            <button onClick={onNextDate} style={navBtnStyle}>→</button>
-            <button onClick={onTodayDate} disabled={isToday}
-              style={{ ...navBtnStyle, opacity: isToday ? 0.4 : 1, cursor: isToday ? 'default' : 'pointer', fontWeight: 600, color: ACCENT, borderColor: isToday ? '#dde3ef' : ACCENT }}>Hôm nay</button>
-          </>
-        )}
+        {timeFilter}
         <div style={{ position: 'relative', width: 220 }}>
           <IconSearch size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
           <input placeholder="Tìm tên, SĐT..." value={search} onChange={e => setSearch(e.target.value)}
@@ -514,7 +505,7 @@ export default function KanbanView({ appointments = [], loading = false, onMoveC
                         {/* Hàng 1: STT + giờ + đồng hồ (pill) */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8, paddingRight: 24 }}>
                           <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: '#1e293b', borderRadius: 5, padding: '1px 6px' }}>{idx + 1}</span>
-                          <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044' }}>{fmtTime(appt.scheduled_at)}</span>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: '#0f2044' }}>{fmtTime(appt.scheduled_at)}{multiDay && ` · ${dmy(localDay(appt.scheduled_at)).slice(0, 5)}`}</span>
                           {clk && <span title={clk.tip} className={clk.blink ? 'wait-blink' : undefined} style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: clk.bg, color: clk.color }}>{clk.text}</span>}
                         </div>
                         {/* Hàng 2: avatar + tên + nhóm KH + SĐT */}

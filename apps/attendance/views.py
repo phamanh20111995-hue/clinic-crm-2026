@@ -4,10 +4,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 from django.contrib.auth import get_user_model
 
 from apps.duyet.services import can_approve, current_step, notify, sign, signed_by, start
 from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.period import in_period
+from apps.customers.pagination import CustomerPagination
 from apps.quyen.services import can
 from apps.quyen.views import needs
 from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
@@ -332,10 +335,12 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
     """
     permission_classes = [IsAuthenticated]
     serializer_class = LeaveRequestSerializer
+    pagination_class = CustomerPagination      # nhan ?page_size=, truoc day chi tra 20 don
 
     def get_queryset(self):
         user = self.request.user
         qs = LeaveRequest.objects.select_related('user', 'approved_by')
+        qs = in_period(qs, self.request.query_params, 'start_date', keep=Q(status='pending'), end_field='end_date')
         status_filter = self.request.query_params.get('status')
         if status_filter:
             qs = qs.filter(status=status_filter)

@@ -1,4 +1,5 @@
 import { useCatalog, useVisitTypes, catalogOptions } from '../../../store/configStore'
+import { MonthFilter } from '../../../components/common/TimeFilter'
 import { useState, useEffect } from 'react'
 import {
   IconCoin, IconWallet, IconCheck, IconCalculator, IconDeviceFloppy,
@@ -72,12 +73,7 @@ const statsGrid = (cards) => (
 )
 const monthYearBar = (month, setMonth, year, setYear, extra) => (
   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-    <select value={month} onChange={e => setMonth(+e.target.value)} style={selStyle}>
-      {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Tháng {i + 1}</option>)}
-    </select>
-    <select value={year} onChange={e => setYear(+e.target.value)} style={selStyle}>
-      {[year - 1, year, year + 1].map(y => <option key={y} value={y}>{y}</option>)}
-    </select>
+    <MonthFilter year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m) }} />
     {extra}
   </div>
 )

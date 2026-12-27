@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { IconRefresh, IconEdit, IconSearch } from '@tabler/icons-react'
 import { getPaymentsMine } from '../../../api/payments'
 import SuaThuModal from '../modals/SuaThuModal'
+import TimeFilter, { Compare } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import StatCard from '../../tele/components/StatCard'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
@@ -15,40 +17,6 @@ const STATUS = {
   lech:         { l: 'Lệch - cần sửa', c: '#991b1b', bg: '#fee2e2' },
 }
 
-const TIME_PRESETS = [
-  { value: '', label: 'Tất cả thời gian' },
-  { value: 'today', label: 'Hôm nay' },
-  { value: 'yesterday', label: 'Hôm qua' },
-  { value: 'this_week', label: 'Tuần này' },
-  { value: 'this_month', label: 'Tháng này' },
-  { value: 'this_quarter', label: 'Quý này' },
-  { value: 'this_year', label: 'Năm nay' },
-  { value: 'custom', label: 'Tùy chọn...' },
-]
-
-function inPreset(dateStr, preset, from, to) {
-  if (!preset) return true
-  if (!dateStr) return false
-  const d = new Date(dateStr)
-  const dd = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  switch (preset) {
-    case 'today': return dd.getTime() === today.getTime()
-    case 'yesterday': { const y = new Date(today); y.setDate(y.getDate() - 1); return dd.getTime() === y.getTime() }
-    case 'this_week': { const s = new Date(today); const day = (s.getDay() + 6) % 7; s.setDate(s.getDate() - day); return dd >= s }
-    case 'this_month': return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth()
-    case 'this_quarter': return d.getFullYear() === today.getFullYear() && Math.floor(d.getMonth() / 3) === Math.floor(today.getMonth() / 3)
-    case 'this_year': return d.getFullYear() === today.getFullYear()
-    case 'custom': {
-      if (from && dd < new Date(from)) return false
-      if (to) { const t = new Date(to); t.setHours(23, 59, 59, 999); if (dd > t) return false }
-      return true
-    }
-    default: return true
-  }
-}
-
 export default function KhoanThuTab() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
@@ -57,9 +25,7 @@ export default function KhoanThuTab() {
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('all')      // all | cho | lech | da
   const [method, setMethod] = useState('')          // '' | tm | ck | tg
-  const [timePreset, setTimePreset] = useState('')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  const t = useTimeRange('khoanthu', { def: 'today' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
@@ -69,9 +35,12 @@ export default function KhoanThuTab() {
   }
   useEffect(() => { load() }, [])
 
-  const lechCount = rows.filter(r => r.verify_status === 'lech').length
+  const lechCount = rows.filter(r => r.verify_status === 'lech').length        // việc phải sửa thì luôn đếm đủ
   const choCount = rows.filter(r => r.verify_status === 'cho_xac_nhan').length
-  const tongThu = rows.reduce((s, r) => s + Number(r.total ?? 0), 0)
+  const sum = xs => xs.reduce((s, r) => s + Number(r.total ?? 0), 0)
+  const inTime = rows.filter(r => t.has(r.received_at))
+  const tongThu = sum(inTime)
+  const open = status === 'cho' || status === 'lech'                             // xem việc chờ thì không giới hạn thời gian
 
   const breakdown = p => [
     Number(p.cash_amount) > 0 && `TM ${fmt(p.cash_amount)}`,
@@ -90,13 +59,13 @@ export default function KhoanThuTab() {
       if (method === 'ck' && !(Number(p.transfer_amount) > 0)) return false
       if (method === 'the' && !(Number(p.card_amount) > 0)) return false
       if (method === 'tg' && !(Number(p.installment_amount) > 0)) return false
-      if (!inPreset(p.received_at, timePreset, customFrom, customTo)) return false
+      if (!s && !open && !t.has(p.received_at)) return false
       if (s && !(String(p.customer_name || '').toLowerCase().includes(s) || String(p.contract_no || '').toLowerCase().includes(s))) return false
       return true
     })
-  }, [rows, q, status, method, timePreset, customFrom, customTo])
+  }, [rows, q, status, open, method, t])
 
-  useEffect(() => { setPage(1) }, [q, status, method, timePreset, customFrom, customTo])
+  useEffect(() => { setPage(1) }, [q, status, method, t])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const curPage = Math.min(page, totalPages)
@@ -112,7 +81,7 @@ export default function KhoanThuTab() {
       {/* Header cố định: thẻ + bộ lọc */}
       <div style={{ flexShrink: 0, padding: '14px 16px 12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-          <StatCard label="Tổng đã ghi thu" value={fmt(tongThu) + 'đ'} accent="#0f766e" />
+          <div><StatCard label={`Đã ghi thu, ${t.name.toLowerCase()}`} value={fmt(tongThu) + 'đ'} accent="#0f766e" /><Compare t={t} now={tongThu} prev={sum(rows.filter(r => t.hadPrev(r.received_at)))} /></div>
           <StatCard label="Chờ xác nhận" value={String(choCount)} accent="#d97706" />
           <StatCard label="Cần sửa (lệch)" value={String(lechCount)} accent="#dc2626" />
         </div>
@@ -129,16 +98,7 @@ export default function KhoanThuTab() {
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm khách / HĐ..."
               style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px 7px 28px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
           </div>
-          <select value={timePreset} onChange={e => setTimePreset(e.target.value)} style={selectStyle}>
-            {TIME_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-          {timePreset === 'custom' && (
-            <>
-              <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} style={selectStyle} />
-              <span style={{ color: '#94a3b8', fontSize: 12 }}>→</span>
-              <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)} style={selectStyle} />
-            </>
-          )}
+          <TimeFilter t={t} compare searching={!!q.trim()} />
           <select value={method} onChange={e => setMethod(e.target.value)} style={selectStyle}>
             <option value="">Mọi hình thức</option>
             <option value="tm">Tiền mặt</option>
@@ -152,7 +112,7 @@ export default function KhoanThuTab() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {seg('all', `Tất cả (${rows.length})`)}
+          {seg('all', `Tất cả (${inTime.length})`)}
           {seg('cho', `Chờ xác nhận (${choCount})`)}
           {seg('lech', `Cần sửa (${lechCount})`)}
           {seg('da', 'Đã xác nhận')}

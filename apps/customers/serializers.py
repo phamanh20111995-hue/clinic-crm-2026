@@ -203,6 +203,14 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
         return {'latest': latest.approval_status, 'pending_count': pending_count}
 
 
+class VisitCustomerSerializer(CustomerListSerializer):
+    """Phần khách mà bảng lịch hẹn cần, bỏ các cột chăm sóc để xem được khoảng dài mà không chậm."""
+    class Meta(CustomerListSerializer.Meta):
+        fields = ['id', 'full_name', 'phone', 'source', 'source_display', 'data_type', 'data_type_display', 'customer_group', 'province',
+                  'tele', 'tele_name', 'sale', 'sale_name', 'cskh', 'cskh_name', 'ads', 'ads_name',
+                  'services_interest_names', 'total_debt', 'buoi_con_lai', 'hd_status']
+
+
 class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
     """Chi tiết — full 5 tab."""
     status_display = serializers.CharField(source='get_status_display', read_only=True)

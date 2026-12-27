@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MonthFilter } from '../../components/common/TimeFilter'
 import DashboardLayout from '../../components/layout/DashboardLayout'
 import Spinner from '../../components/ui/Spinner'
 import Badge from '../../components/ui/Badge'
@@ -54,14 +55,7 @@ export default function SalaryPage() {
       <div className="space-y-4">
         {/* Period + actions */}
         <div className="flex items-center gap-3 flex-wrap">
-          <select className="input w-24 text-sm" value={month} onChange={e => setMonth(Number(e.target.value))}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i+1} value={i+1}>Tháng {i+1}</option>
-            ))}
-          </select>
-          <select className="input w-24 text-sm" value={year} onChange={e => setYear(Number(e.target.value))}>
-            {[2024,2025,2026].map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <MonthFilter year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m) }} />
           {isHR && (
             <button onClick={handleCalculate} disabled={calcLoading} className="btn-primary text-sm">
               {calcLoading ? '⏳ Đang tính...' : '⚙️ Tính lương tự động'}

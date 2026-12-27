@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { IconSearch, IconRefresh } from '@tabler/icons-react'
-import { getContracts } from '../../../api/sale'
+import { getAllContracts } from '../../../api/ketoan'
+import TimeFilter, { OutsideNote } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import OrderNo from '../../../components/orders/OrderNo'
 import ThuNoModal from '../modals/ThuNoModal'
 
@@ -26,6 +28,8 @@ const PIPELINE = [
   { k: 'rejected', l: 'Từ chối' },
 ]
 
+const OPEN = ['draft', 'pending_kt']
+
 export default function HoaDonTab() {
   const [contracts, setContracts] = useState([])
   const [loading, setLoading] = useState(false)
@@ -33,23 +37,28 @@ export default function HoaDonTab() {
   const [filterStatus, setFilterStatus] = useState('')
   const [thuNoTarget, setThuNoTarget] = useState(null)
 
+  const t = useTimeRange('donhang', { def: 'mo' })
+  const q = search.trim().toLowerCase(), searching = !!q
+  const seq = useRef(0)
+
   const load = useCallback(async () => {
+    const n = ++seq.current
     setLoading(true)
     try {
-      const params = {}
-      if (filterStatus) params.approval_status = filterStatus
-      if (search) params.search = search
-      const r = await getContracts(params)
-      setContracts(r.data?.results ?? r.data ?? [])
-    } catch { } finally { setLoading(false) }
-  }, [filterStatus, search])
+      // Đơn chưa duyệt xong luôn lấy đủ; đang tìm thì tìm trong mọi thời gian
+      const lists = await Promise.all(searching || t.all
+        ? [getAllContracts()]
+        : [getAllContracts(t.params), ...OPEN.map(approval_status => getAllContracts({ approval_status }))])
+      if (n === seq.current) setContracts([...new Map(lists.flat().map(c => [c.id, c])).values()])
+    } catch { if (n === seq.current) setContracts([]) } finally { if (n === seq.current) setLoading(false) }
+  }, [t, searching])
 
   useEffect(() => { load() }, [load])
 
-  const counts = PIPELINE.reduce((acc, p) => {
-    acc[p.k] = contracts.filter(c => c.approval_status === p.k).length
-    return acc
-  }, {})
+  const found = q ? contracts.filter(c => `${c.contract_no} ${c.customer_name} ${c.customer_phone}`.toLowerCase().includes(q)) : contracts
+  const inTime = searching ? found : found.filter(c => t.has(c.created_at))
+  const of = k => (OPEN.includes(k) ? found : inTime).filter(c => c.approval_status === k)
+  const shown = filterStatus ? of(filterStatus) : inTime
 
   return (
     <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -62,17 +71,18 @@ export default function HoaDonTab() {
               style={{ padding: '8px', borderRadius: 8, border: `2px solid ${filterStatus === p.k ? s.c : '#dde3ef'}`, background: filterStatus === p.k ? s.bg : '#fff', cursor: 'pointer', textAlign: 'center', position: 'relative' }}>
               <div style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>Bước {i + 1}</div>
               <div style={{ fontSize: 12, fontWeight: 700, color: s.c }}>{p.l}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: s.c }}>{counts[p.k] ?? 0}</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: s.c }}>{of(p.k).length}</div>
             </button>
           )
         })}
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <div style={{ position: 'relative', flex: 1 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TimeFilter t={t} searching={searching} />
+        <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
           <IconSearch size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af' }} />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm HĐ, tên KH..."
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm số đơn, tên, SĐT..."
             style={{ width: '100%', paddingLeft: 26, border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 8px 7px 26px', fontSize: 12, boxSizing: 'border-box' }} />
         </div>
         <button onClick={load} style={{ padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, background: '#fff', cursor: 'pointer', color: '#64748b' }}>
@@ -80,13 +90,15 @@ export default function HoaDonTab() {
         </button>
       </div>
 
+      {!filterStatus && <OutsideNote n={found.length - inTime.length} what="đơn nháp, chờ duyệt" onShow={t.showAll} />}
+
       {/* Table */}
       <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden' }}>
         {loading ? (
           <div style={{ padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>Đang tải...</div>
-        ) : contracts.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>Không có hoá đơn nào</div>
-        ) : contracts.map(c => {
+        ) : shown.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>Không có đơn nào</div>
+        ) : shown.map(c => {
           const st = STATUS_LABEL[c.approval_status] ?? STATUS_LABEL.draft
           const py = PAY_LABEL[c.payment_status] ?? PAY_LABEL.pending
           const isRejected = c.approval_status === 'rejected'

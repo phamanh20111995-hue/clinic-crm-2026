@@ -1,6 +1,6 @@
 import { useCatalog, useSetting, useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { getAppointmentsRange } from '../../../api/letan'
+import { getTodayAppointments } from '../../../api/letan'
 
 // ===== View Lich (calendar): Thang / Tuan / Ngay — khop Qub-X =====
 // Xep theo GIO (khong cot resource — tranh phinh to); phong/nhan su hien trong block.
@@ -80,7 +80,7 @@ export default function CalendarView({ viewDate, onDateChange, onOpenAppt, onCre
     let alive = true
     const [from, to] = range()
     setLoading(true)
-    getAppointmentsRange(from, to)
+    getTodayAppointments({ from, to })
       .then(r => { if (alive) setAppts(r.data?.results ?? r.data ?? []) })
       .catch(() => { if (alive) setAppts([]) })
       .finally(() => { if (alive) setLoading(false) })

@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { IconBuildingBank, IconCreditCard, IconCoin, IconCheck, IconRefresh } from '@tabler/icons-react'
 import { getBankSettlement, confirmCardSettled, confirmInstallment, getCashRecon, saveCashRecon } from '../../../api/payments'
 import OrderNo from '../../../components/orders/OrderNo'
+import TimeFilter from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../components/KetoanListShell'
 import toast from 'react-hot-toast'
 
@@ -23,11 +25,12 @@ export default function DoiSoatTab() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  const t = useTimeRange('doisoat', { def: 'all' })
   const loadBank = () => getBankSettlement(showDa ? {} : { status: 'cho' })
     .then(r => { setRows(r.data?.rows ?? []); setSummary(r.data?.summary ?? {}) })
     .catch(() => {})
   useEffect(() => { if (view === 'bank') loadBank() }, [view, showDa])
-  useEffect(() => { setPage(1) }, [view, showDa, pageSize])
+  useEffect(() => { setPage(1) }, [view, showDa, pageSize, t])
 
   const confirmVe = async (row) => {
     try {
@@ -109,20 +112,25 @@ export default function DoiSoatTab() {
       {tabBtn('bank', 'Tiền về bank (thẻ + trả góp)')}
       {tabBtn('ket', 'Két tiền mặt cuối ngày')}
       {view === 'bank' && (
-        <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b', cursor: 'pointer', paddingRight: 8 }}>
+        <div style={{ marginLeft: 'auto' }}>{showDa && <TimeFilter t={t} />}</div>
+      )}
+      {view === 'bank' && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b', cursor: 'pointer', paddingRight: 8 }}>
           <input type="checkbox" checked={showDa} onChange={e => setShowDa(e.target.checked)} /> Hiện cả đã về
         </label>
       )}
     </div>
   )
 
-  const bankPaged = rows.slice((page - 1) * pageSize, page * pageSize)
+  // Khoản chờ về luôn hiện; khoản đã về thì theo khoảng ngày về
+  const bankRows = rows.filter(r => !r.settled || t.has(r.settled_at || r.date))
+  const bankPaged = bankRows.slice((page - 1) * pageSize, page * pageSize)
 
   return (
     <KetoanListShell
       stats={stats}
       toolbar={toolbar}
-      pagination={view === 'bank' ? { page, pageSize, count: rows.length, onPage: setPage, onPageSize: setPageSize } : null}
+      pagination={view === 'bank' ? { page, pageSize, count: bankRows.length, onPage: setPage, onPageSize: setPageSize } : null}
     >
       {view === 'bank' ? (
         <div style={{ minWidth: 1700 }}>

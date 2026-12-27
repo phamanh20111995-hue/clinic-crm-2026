@@ -1,6 +1,13 @@
 import api from './client'
 
 export const getContracts      = (params) => api.get('/api/contracts/', { params: { page_size: 1000, ...params } })
+/** Lấy hết các trang: khoảng xa có thể quá 1000 đơn, thiếu trang là cộng sai tiền. */
+export const getAllContracts = async (params) => {
+  const { data } = await getContracts(params)
+  const rows = data.results ?? data, pages = Math.ceil((data.count ?? 0) / 1000)
+  for (let page = 2; page <= pages; page++) rows.push(...(await getContracts({ ...params, page })).data.results)
+  return rows
+}
 export const approveContract   = (id, data) => api.post(`/api/contracts/${id}/approve/`, data)
 export const rejectContract    = (id, data) => api.post(`/api/contracts/${id}/reject/`, data)
 export const updateContract    = (id, data) => api.patch(`/api/contracts/${id}/`, data)

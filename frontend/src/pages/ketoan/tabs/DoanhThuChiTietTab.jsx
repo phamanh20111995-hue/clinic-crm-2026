@@ -1,20 +1,14 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import OrderNo from '../../../components/orders/OrderNo'
 import { IconRefresh, IconSearch, IconDownload, IconTrendingUp, IconFileInvoice } from '@tabler/icons-react'
 import { getDoanhThuChiTiet } from '../../../api/payments'
+import TimeFilter, { Compare } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../components/KetoanListShell'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 const selectStyle = { border: '1px solid #dde3ef', borderRadius: 6, padding: '5px 9px', fontSize: 11, fontFamily: 'inherit', outline: 'none', background: '#fff', color: '#334155' }
 
-const PERIODS = [
-  { v: '', l: 'Tất cả thời gian' },
-  { v: 'thismonth', l: 'Tháng này' },
-  { v: 'lastmonth', l: 'Tháng trước' },
-  { v: 'thisquarter', l: 'Quý này' },
-  { v: 'thisyear', l: 'Năm nay' },
-  { v: 'custom', l: 'Tùy chọn...' },
-]
 const ROLES = [
   { v: '', l: 'Mọi vai trò' },
   { v: 'SALE', l: 'Sale' }, { v: 'TELE', l: 'Tele' }, { v: 'CSKH', l: 'CSKH' },
@@ -24,20 +18,6 @@ const GROUPS = [
   { v: 'user', l: 'Theo người' }, { v: 'role', l: 'Theo vai trò' },
   { v: 'clinic', l: 'Theo cơ sở' }, { v: 'region', l: 'Theo miền' },
 ]
-
-const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-function periodRange(preset, cf, ct) {
-  const now = new Date(); const y = now.getFullYear(); const m = now.getMonth()
-  const first = (yy, mm) => new Date(yy, mm, 1); const last = (yy, mm) => new Date(yy, mm + 1, 0)
-  switch (preset) {
-    case 'thismonth': return [iso(first(y, m)), iso(last(y, m))]
-    case 'lastmonth': { const d = new Date(y, m - 1, 1); return [iso(first(d.getFullYear(), d.getMonth())), iso(last(d.getFullYear(), d.getMonth()))] }
-    case 'thisquarter': { const q = Math.floor(m / 3); return [iso(first(y, q * 3)), iso(last(y, q * 3 + 2))] }
-    case 'thisyear': return [iso(new Date(y, 0, 1)), iso(new Date(y, 11, 31))]
-    case 'custom': return [cf || '', ct || '']
-    default: return ['', '']
-  }
-}
 
 function downloadCSV(filename, headers, matrix) {
   const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"'
@@ -51,8 +31,8 @@ function downloadCSV(filename, headers, matrix) {
 export default function DoanhThuChiTietTab() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
-  const [period, setPeriod] = useState('thismonth')
-  const [cf, setCf] = useState(''); const [ct, setCt] = useState('')
+  const t = useTimeRange('dtchitiet', { def: 'mo' })
+  const [before, setBefore] = useState(null)
   const [roleF, setRoleF] = useState('')
   const [groupBy, setGroupBy] = useState('user')
   const [mode, setMode] = useState('summary')   // 'summary' | 'detail'
@@ -62,26 +42,27 @@ export default function DoanhThuChiTietTab() {
 
   const load = () => {
     setLoading(true)
-    const [from, to] = periodRange(period, cf, ct)
-    const params = {}
-    if (from) params.from = from
-    if (to) params.to = to
-    if (roleF) params.role = roleF
-    getDoanhThuChiTiet(params)
-      .then(r => setRows(r.data?.rows ?? []))
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false))
+    setBefore(null)
+    const n = ++seq.current, last = f => v => { if (n === seq.current) f(v) }
+    const role = roleF ? { role: roleF } : {}
+    getDoanhThuChiTiet({ ...t.params, ...role })
+      .then(last(r => setRows(r.data?.rows ?? [])))
+      .catch(last(() => setRows([])))
+      .finally(last(() => setLoading(false)))
+    if (t.prevParams) getDoanhThuChiTiet({ ...t.prevParams, ...role }).then(last(r => setBefore(r.data?.rows ?? []))).catch(() => {})
   }
-  useEffect(() => { load() }, [period, cf, ct, roleF])
-  useEffect(() => { setPage(1) }, [groupBy, mode, q, period, roleF])
+  const seq = useRef(0)          // đổi bộ lọc nhanh thì chỉ nhận kết quả của lần cuối
+  useEffect(() => { load() }, [t, roleF])
+  useEffect(() => { setPage(1) }, [groupBy, mode, q, t, roleF])
 
   // tổng (distinct theo HĐ, tránh cộng trùng nhiều vai trò)
-  const totals = useMemo(() => {
+  const totalOf = list => {
     const seen = new Map()
-    rows.forEach(r => { if (!seen.has(r.contract_id)) seen.set(r.contract_id, r.thuc_thu) })
+    list.forEach(r => { if (!seen.has(r.contract_id)) seen.set(r.contract_id, r.thuc_thu) })
     let tt = 0; seen.forEach(v => tt += Number(v || 0))
     return { thucThu: tt, soHD: seen.size }
-  }, [rows])
+  }
+  const totals = totalOf(rows)
 
   // gộp nhóm phía client
   const summary = useMemo(() => {
@@ -115,6 +96,7 @@ export default function DoanhThuChiTietTab() {
         <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}><IconTrendingUp size={13} color="#0f766e" />Tổng thực thu (kỳ)</div>
         <div style={{ fontSize: 19, fontWeight: 700, color: '#0f766e' }}>{fmt(totals.thucThu)}đ</div>
         <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>Cộng đúng theo HĐ, không trùng vai trò</div>
+        <Compare t={t} now={totals.thucThu} prev={before && totalOf(before).thucThu} />
       </div>
       <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 9, padding: '11px 13px' }}>
         <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}><IconFileInvoice size={13} color="#1e40af" />Số HĐ có thu</div>
@@ -146,16 +128,7 @@ export default function DoanhThuChiTietTab() {
 
   const toolbar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <select value={period} onChange={e => setPeriod(e.target.value)} style={selectStyle}>
-        {PERIODS.map(p => <option key={p.v} value={p.v}>{p.l}</option>)}
-      </select>
-      {period === 'custom' && (
-        <>
-          <input type="date" value={cf} onChange={e => setCf(e.target.value)} style={selectStyle} />
-          <span style={{ color: '#94a3b8', fontSize: 11 }}>→</span>
-          <input type="date" value={ct} onChange={e => setCt(e.target.value)} style={selectStyle} />
-        </>
-      )}
+      <TimeFilter t={t} compare />
       <select value={roleF} onChange={e => setRoleF(e.target.value)} style={selectStyle}>
         {ROLES.map(r => <option key={r.v} value={r.v}>{r.l}</option>)}
       </select>

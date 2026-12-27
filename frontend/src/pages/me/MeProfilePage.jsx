@@ -1,4 +1,5 @@
 import { useRoleLabel } from '../../store/configStore'
+import { MonthFilter } from '../../components/common/TimeFilter'
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -177,12 +178,7 @@ export default function MeProfilePage() {
       <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', padding: 20 }}>
         {(tab === 'luong' || tab === 'congcc') && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 16, alignItems: 'center' }}>
-            <select value={month} onChange={e => setMonth(+e.target.value)} style={{ padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', background: '#fff', cursor: 'pointer' }}>
-              {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Tháng {i + 1}</option>)}
-            </select>
-            <select value={year} onChange={e => setYear(+e.target.value)} style={{ padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', background: '#fff', cursor: 'pointer' }}>
-              {[year - 1, year, year + 1].map(y => <option key={y} value={y}>{y}</option>)}
-            </select>
+            <MonthFilter year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m) }} />
           </div>
         )}
 

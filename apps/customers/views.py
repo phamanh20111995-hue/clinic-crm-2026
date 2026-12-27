@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 import secrets
 from datetime import timedelta
 from django_filters.rest_framework import DjangoFilterBackend
@@ -19,6 +20,8 @@ from .serializers import (
 )
 from .access import get_viewable_customer
 from .pagination import CustomerPagination
+from apps.appointments.models import Appointment
+from apps.cauhinh.period import bounds, in_period
 from apps.contracts import money
 from apps.quyen.services import appointment_q, can, customer_q, department, scope
 from apps.chat.notifications import notify_event
@@ -40,8 +43,7 @@ class CustomerFilter(django_filters.FilterSet):
     services_interest = django_filters.NumberFilter(field_name='services_interest', lookup_expr='exact')
     assigned_to = django_filters.NumberFilter(method='filter_assigned_to')
     unassigned_role = django_filters.CharFilter(method='filter_unassigned_role')
-    appt_after = django_filters.DateFilter(method='filter_appt_after')
-    appt_before = django_filters.DateFilter(method='filter_appt_before')
+    basis = django_filters.CharFilter(method='filter_period')      # tao | hen | den, kem ?from= &to=
 
     class Meta:
         model = Customer
@@ -62,11 +64,16 @@ class CustomerFilter(django_filters.FilterSet):
             return queryset.filter(**{m[value]: True})
         return queryset
 
-    def filter_appt_after(self, queryset, name, value):
-        return queryset.filter(appointments__scheduled_at__date__gte=value).exclude(appointments__status='cancelled').distinct()
-
-    def filter_appt_before(self, queryset, name, value):
-        return queryset.filter(appointments__scheduled_at__date__lte=value).exclude(appointments__status='cancelled').distinct()
+    def filter_period(self, queryset, name, value):
+        """tao: ngay de lai so. hen: co lich trong khoang. den: da den trong khoang. Phai CUNG mot lich nam trong khoang."""
+        if value == 'tao':
+            return in_period(queryset, self.data, 'created_at__date')
+        if value not in ('hen', 'den') or not any(bounds(self.data)):
+            return queryset
+        visits = Appointment.objects.filter(customer=OuterRef('pk')).exclude(status='cancelled')
+        if value == 'den':
+            visits = visits.exclude(status='pending')
+        return queryset.filter(Exists(in_period(visits, self.data, 'scheduled_at__date')))
 
 
 class CustomerListCreateView(generics.ListCreateAPIView):

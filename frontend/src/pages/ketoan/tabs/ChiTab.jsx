@@ -3,13 +3,14 @@ import { IconFileInvoice, IconCoin, IconPlus, IconCheck, IconX, IconCash, IconEd
 import { getExpenses, approveExpense, getCashBook, createCashDeposit } from '../../../api/expenses'
 import useAuthStore from '../../../store/authStore'
 import { useCan } from '../../../store/configStore'
+import TimeFilter, { OutsideNote } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../components/KetoanListShell'
 import ExpenseDialog from '../components/ExpenseDialog'
 import ChiModal from '../modals/ChiModal'
 import toast from 'react-hot-toast'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
-const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01` }
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 const STATUS_META = {
@@ -37,20 +38,23 @@ export default function ChiTab() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  const loadExpenses = () => getExpenses().then(r => setRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
-  useEffect(() => { if (view === 'dexuat') loadExpenses() }, [view])
-  useEffect(() => { setPage(1) }, [filter, view, pageSize])
+  const t = useTimeRange('chi', { def: 'mo' })
+  const loadExpenses = () => getExpenses(t.params).then(r => setRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+  useEffect(() => { if (view === 'dexuat') loadExpenses() }, [view, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPage(1) }, [filter, view, pageSize, t])
 
+  // Đề xuất đang chờ luôn hiện đủ; đã chi, từ chối thì theo khoảng thời gian
+  const inTime = rows.filter(r => t.has(r.created_at))
   const toApproveCount = rows.filter(r => r.can_i_approve).length
   const counts = {
-    all: rows.length,
+    all: inTime.length,
     to_approve: toApproveCount,
     cho_duyet: rows.filter(r => r.status === 'cho_duyet').length,
     da_duyet: rows.filter(r => r.status === 'da_duyet').length,
-    da_chi: rows.filter(r => r.status === 'da_chi').length,
-    tu_choi: rows.filter(r => r.status === 'tu_choi').length,
+    da_chi: inTime.filter(r => r.status === 'da_chi').length,
+    tu_choi: inTime.filter(r => r.status === 'tu_choi').length,
   }
-  const filtered = rows.filter(r => {
+  const filtered = (['to_approve', 'cho_duyet', 'da_duyet'].includes(filter) ? rows : inTime).filter(r => {
     if (filter === 'all') return true
     if (filter === 'to_approve') return r.can_i_approve
     return r.status === filter
@@ -68,12 +72,11 @@ export default function ChiTab() {
   const canEdit = (e) => ['cho_duyet', 'tu_choi'].includes(e.status) && (e.requested_by_name === (user?.display_name ?? user?.email) || can('expense.manage'))
 
   // ----- Sổ quỹ TM -----
-  const [cbFrom, setCbFrom] = useState(monthStart())
-  const [cbTo, setCbTo] = useState(todayStr())
+  const cb = useTimeRange('soquy', { def: 'today' })
   const [cbRows, setCbRows] = useState([])
   const [cbSum, setCbSum] = useState({})
-  const loadCashBook = () => getCashBook({ from: cbFrom, to: cbTo }).then(r => { setCbRows(r.data?.rows ?? []); setCbSum(r.data?.summary ?? {}) }).catch(() => {})
-  useEffect(() => { if (view === 'soquy') loadCashBook() }, [view, cbFrom, cbTo])
+  const loadCashBook = () => getCashBook(cb.params).then(r => { setCbRows(r.data?.rows ?? []); setCbSum(r.data?.summary ?? {}) }).catch(() => {})
+  useEffect(() => { if (view === 'soquy') loadCashBook() }, [view, cb]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Nộp quỹ ngân hàng
   const [showNop, setShowNop] = useState(false)
@@ -122,7 +125,7 @@ export default function ChiTab() {
       {card(<IconClockDollar size={13} color="#854d0e" />, 'Chờ duyệt', String(counts.cho_duyet), fmt(rows.filter(r => r.status === 'cho_duyet').reduce((s, r) => s + r.amount, 0)) + 'đ', '#854d0e')}
       {card(<IconCheck size={13} color="#b45309" />, 'Chờ tôi duyệt', String(counts.to_approve), 'Cần tôi ký', '#b45309', counts.to_approve ? '#b45309' : undefined)}
       {card(<IconCash size={13} color="#1e40af" />, 'Đã duyệt - chờ chi', String(counts.da_duyet), fmt(rows.filter(r => r.status === 'da_duyet').reduce((s, r) => s + r.amount, 0)) + 'đ', '#1e40af')}
-      {card(<IconReceipt size={13} color="#15803d" />, 'Đã chi', String(counts.da_chi), fmt(rows.filter(r => r.status === 'da_chi').reduce((s, r) => s + r.amount, 0)) + 'đ', '#15803d')}
+      {card(<IconReceipt size={13} color="#15803d" />, 'Đã chi', String(counts.da_chi), fmt(inTime.filter(r => r.status === 'da_chi').reduce((s, r) => s + r.amount, 0)) + 'đ', '#15803d')}
     </div>
   ) : (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
@@ -146,6 +149,7 @@ export default function ChiTab() {
       </div>
       {view === 'dexuat' ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <TimeFilter t={t} />
           {chip('all', 'Tất cả', counts.all)}
           {chip('to_approve', 'Chờ tôi duyệt', counts.to_approve)}
           {chip('cho_duyet', 'Chờ duyệt', counts.cho_duyet)}
@@ -155,11 +159,8 @@ export default function ChiTab() {
           <button onClick={loadExpenses} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, padding: '5px 9px', border: '1px solid #dde3ef', borderRadius: 7, background: '#fff', cursor: 'pointer', color: '#64748b', fontSize: 11 }}><IconRefresh size={12} /> Tải lại</button>
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <label style={{ fontSize: 11, color: '#64748b' }}>Từ</label>
-          <input type="date" value={cbFrom} onChange={e => setCbFrom(e.target.value)} style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '5px 9px', fontSize: 12 }} />
-          <label style={{ fontSize: 11, color: '#64748b' }}>đến</label>
-          <input type="date" value={cbTo} onChange={e => setCbTo(e.target.value)} style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '5px 9px', fontSize: 12 }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <TimeFilter t={cb} />
           <button onClick={loadCashBook} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 9px', border: '1px solid #dde3ef', borderRadius: 7, background: '#fff', cursor: 'pointer', color: '#64748b', fontSize: 11 }}><IconRefresh size={12} /> Tải lại</button>
           {canPay && (
             <button onClick={() => setShowNop(true)} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', borderRadius: 7, border: 'none', background: '#b45309', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
@@ -168,6 +169,7 @@ export default function ChiTab() {
           )}
         </div>
       )}
+      {view === 'dexuat' && filter === 'all' && <OutsideNote n={rows.length - inTime.length} what="đề xuất đang chờ" onShow={t.showAll} />}
     </div>
   )
 

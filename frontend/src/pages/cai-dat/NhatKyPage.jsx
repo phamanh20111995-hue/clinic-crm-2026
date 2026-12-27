@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { getAuditLog } from '../../api/cauhinh'
+import TimeFilter from '../../components/common/TimeFilter'
+import useTimeRange from '../../components/common/useTimeRange'
 import { Head, Loading, LoadError } from './ui'
 
 const ACTION = {
@@ -35,15 +37,17 @@ function show(v, key) {
 }
 
 export default function NhatKyPage() {
-  const [filter, setFilter] = useState({ action: '', from: '', to: '' })
+  const [filter, setFilter] = useState({ action: '' })
+  const t = useTimeRange('nhatky', { def: 'd7' })
   const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [t])
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   const load = useCallback(() => {
     setFailed(false)
-    const params = Object.fromEntries(Object.entries({ ...filter, page }).filter(([, v]) => v))
+    const params = Object.fromEntries(Object.entries({ ...filter, ...t.params, page }).filter(([, v]) => v))
     getAuditLog(params).then(r => setData(r.data)).catch(() => setFailed(true))
-  }, [filter, page])
+  }, [filter, page, t])
   useEffect(load, [load])
   const change = (p) => { setPage(1); setFilter(f => ({ ...f, ...p })) }
   const pages = data ? Math.max(1, Math.ceil(data.count / 20)) : 1
@@ -53,8 +57,7 @@ export default function NhatKyPage() {
       <Head title="Nhật ký thao tác" />
       <div className="cd-bar">
         <select className="cd-in" aria-label="Loại việc" value={filter.action} onChange={e => change({ action: e.target.value })}><option value="">Mọi việc</option>{Object.entries(ACTION).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <input type="date" className="cd-in" aria-label="Từ ngày" value={filter.from} onChange={e => change({ from: e.target.value })} />
-        <input type="date" className="cd-in" aria-label="Đến ngày" value={filter.to} onChange={e => change({ to: e.target.value })} />
+        <TimeFilter t={t} />
       </div>
       {failed ? <LoadError onRetry={load} /> : !data ? <Loading /> : <>
         <div className="cd-tw"><table>

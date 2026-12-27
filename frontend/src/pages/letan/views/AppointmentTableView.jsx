@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { dmy, localDay } from '../../../utils/timeRange'
 import { IconSearch, IconRefresh, IconFilter, IconX, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { SORT_OPTS, sortAppts, resolveSaleName } from './KanbanView'
 import InlineEditCell from '../../../components/common/InlineEditCell'
@@ -134,11 +135,6 @@ const HEADERS = [
   'Tình trạng HĐ', 'Điều trị hôm nay', 'Buổi còn lại', 'Công nợ',
 ]
 
-const navBtnStyle = {
-  border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px',
-  background: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
-}
-
 const pgBtnStyle = (disabled) => ({
   padding: '6px 12px', borderRadius: 7, border: '1px solid #dde3ef',
   background: '#fff', fontSize: 12, cursor: disabled ? 'default' : 'pointer',
@@ -156,12 +152,8 @@ export default function AppointmentTableView({
   onRowClick,
   onReload,
   loading = false,
-  viewDate,
-  onDateChange,
-  onPrevDate,
-  onNextDate,
-  onTodayDate,
-  isToday,
+  timeFilter,
+  multiDay,
   rooms = [],
   bsList = [],
   ktvList = [],
@@ -266,25 +258,7 @@ export default function AppointmentTableView({
       {/* Filter bar */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {/* Date navigator */}
-        {viewDate !== undefined && (
-          <>
-            <button onClick={onPrevDate} style={navBtnStyle}>←</button>
-            <input
-              type="date"
-              value={viewDate}
-              onChange={e => onDateChange?.(e.target.value)}
-              style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '6px 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit', cursor: 'pointer' }}
-            />
-            <button onClick={onNextDate} style={navBtnStyle}>→</button>
-            <button
-              onClick={onTodayDate}
-              disabled={isToday}
-              style={{ ...navBtnStyle, opacity: isToday ? 0.4 : 1, cursor: isToday ? 'default' : 'pointer', fontWeight: 600, color: ACCENT, borderColor: isToday ? '#dde3ef' : ACCENT }}
-            >
-              Hôm nay
-            </button>
-          </>
-        )}
+        {timeFilter}
 
         <div style={{ position: 'relative', width: 220 }}>
           <IconSearch size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
@@ -540,6 +514,7 @@ export default function AppointmentTableView({
                         <span style={{ fontFamily: 'monospace', fontWeight: 700, color: ACCENT }}>
                           {fmtTime(appt.scheduled_at)}
                         </span>
+                        {multiDay && <div style={{ fontSize: 10, color: '#64748b' }}>{dmy(localDay(appt.scheduled_at))}</div>}
                       </td>
 
                       {/* 9 Loại lượt — inline edit (khoá khi lượt đã đóng: Đã về / Chưa chốt / Huỷ) */}

@@ -9,6 +9,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 
 import calendar
 from apps.cauhinh.codes import next_code
+from apps.cauhinh.period import in_period
 from apps.cauhinh.services import check_catalog_code
 from apps.chat.notifications import notify_event
 from apps.audit.services import diff, log, snapshot
@@ -263,7 +264,10 @@ def expense_list_create(request):
         qs = qs.filter(requested_by=request.user)
     if not can(request.user, 'expense.read_all'):      # cua minh, hoac minh la nguoi ky
         qs = qs.filter(Q(requested_by=request.user) | Q(approvals__role=request.user.role)).distinct()
-    rows = [_expense_row(e, request.user) for e in qs[:500]]
+    if scope == 'to_approve':
+        qs = qs.filter(status='cho_duyet')
+    qs = in_period(qs, request.query_params, 'created_at__date', keep=Q(status__in=('cho_duyet', 'da_duyet')))
+    rows = [_expense_row(e, request.user) for e in qs]
     if scope == 'to_approve':
         rows = [r for r in rows if r['can_i_approve']]
     return Response(rows)

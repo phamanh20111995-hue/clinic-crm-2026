@@ -11,16 +11,18 @@ from django.db.models import Q
 
 from .models import Appointment, DayNote
 from .serializers import (
-    AppointmentListSerializer, AppointmentCreateSerializer,
+    AppointmentListSerializer, AppointmentRangeSerializer, AppointmentCreateSerializer,
     AppointmentUpdateSerializer, WalkInSerializer, AssignRoomSerializer,
     DayNoteSerializer,
 )
 from apps.quyen.services import appointment_q, can, customer_q, scope
 from apps.chat.notifications import notify_event
 from apps.accounts.scoping import scope_by_clinic, get_active_clinic, accessible_clinic_ids
+from apps.cauhinh.period import bounds, in_period
 from apps.cauhinh.services import check_catalog_code, codes_with, get_setting
 
 logger = logging.getLogger(__name__)
+RANGE_LIMIT = 1500      # so lich toi da tra ve khi xem ca khoang dai
 
 
 def _sync_tua(appt, actor):
@@ -95,7 +97,15 @@ class AppointmentListCreateView(generics.ListCreateAPIView):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def today_appointments(request):
-    """GET /api/appointments/today/ — Lịch hẹn hôm nay."""
+    """GET /api/appointments/today/ — Lịch hẹn hôm nay, một ngày (?date=) hoặc một khoảng (?from=&to=)."""
+    if any(bounds(request.query_params)):
+        qs = in_period(_appointment_queryset(request.user), request.query_params, 'scheduled_at__date')
+        rows = list(qs.select_related(
+            'clinic', 'end_reason', 'bs_dieu_tri', 'room__floor', 'treatment_room__floor',
+            'customer__tele', 'customer__sale', 'customer__cskh', 'customer__ads',
+        ).prefetch_related('services', 'machines', 'tua_allocations', 'customer__services_interest', 'customer__contracts')
+            .order_by('-scheduled_at', '-id')[:RANGE_LIMIT])[::-1]     # qua nhieu thi giu cac lich muon nhat
+        return Response({'count': qs.count(), 'results': AppointmentRangeSerializer(rows, many=True, context={'request': request}).data})
     date_param = request.query_params.get('date')
     if date_param:
         from datetime import datetime

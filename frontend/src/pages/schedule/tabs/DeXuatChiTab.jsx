@@ -5,6 +5,8 @@ import { getClinics } from '../../../api/clinics'
 import useConfigStore, { useCan } from '../../../store/configStore'
 import ExpenseDialog from '../../ketoan/components/ExpenseDialog'
 import ChiModal from '../../ketoan/modals/ChiModal'
+import TimeFilter, { OutsideNote } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../../ketoan/components/KetoanListShell'
 import toast from 'react-hot-toast'
 
@@ -18,7 +20,6 @@ const STATUS_META = {
   tu_choi: { label: 'Từ chối', bg: '#fee2e2', c: '#b91c1c' },
 }
 const STEP_COLOR = { cho: { bg: '#f1f5f9', c: '#64748b' }, duyet: { bg: '#dcfce7', c: '#15803d' }, tu_choi: { bg: '#fee2e2', c: '#b91c1c' } }
-const PERIODS = [['', 'Tất cả thời gian'], ['thismonth', 'Tháng này'], ['lastmonth', 'Tháng trước'], ['thisyear', 'Năm nay']]
 
 const th = { padding: '8px 12px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: '#64748b', borderBottom: '1px solid #eef1f6', whiteSpace: 'nowrap', position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }
 const thR = { ...th, textAlign: 'right' }
@@ -107,15 +108,19 @@ export default function DeXuatChiTab() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  const t = useTimeRange('dexuat', { def: 'mo' })
   const load = () => {
-    getExpenses({ scope: 'mine' }).then(r => setMineRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+    getExpenses({ scope: 'mine', ...t.params }).then(r => setMineRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
     if (isApprover) getExpenses({ scope: 'to_approve' }).then(r => setApRows(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }
-  useEffect(() => { load() }, [isApprover])
+  useEffect(() => { load() }, [isApprover, t]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { getClinics().then(r => setClinics(r.data?.results ?? r.data ?? [])).catch(() => {}) }, [])
-  useEffect(() => { setPage(1) }, [view, q, fDept, fCs, fStatus, fCat, pageSize])
+  useEffect(() => { setPage(1) }, [view, q, fDept, fCs, fStatus, fCat, pageSize, t])
 
-  const baseRows = view === 'approve' ? apRows : mineRows
+  // Đề xuất đang chờ luôn xem được đủ; đã chi, từ chối thì theo khoảng thời gian
+  const inTime = mineRows.filter(e => t.has(e.created_at))
+  const openView = view === 'approve' || ['cho_duyet', 'da_duyet'].includes(fStatus)
+  const baseRows = view === 'approve' ? apRows : openView ? mineRows : inTime
   const depts = [...new Set(baseRows.map(e => e.requested_by_role_display).filter(Boolean))]
   const filtered = baseRows.filter(e => {
     if (q) { const s = q.toLowerCase(); if (!((e.code || '').toLowerCase().includes(s) || (e.title || '').toLowerCase().includes(s))) return false }
@@ -126,7 +131,7 @@ export default function DeXuatChiTab() {
     return true
   })
   const paged = filtered.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize)
-  const cnt = k => mineRows.filter(e => e.status === k).length
+  const cnt = k => (['cho_duyet', 'da_duyet'].includes(k) ? mineRows : inTime).filter(e => e.status === k).length
 
   const doApprove = async e => { try { await approveExpense(e.id, {}); toast.success('Đã duyệt'); load() } catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi duyệt') } }
   const doReject = e => setAsk({ what: 'reject', e })
@@ -135,7 +140,7 @@ export default function DeXuatChiTab() {
 
   const stats = (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10 }}>
-      <StatCard label="Tổng đề xuất (của tôi)" value={mineRows.length} accent={ACCENT} />
+      <StatCard label="Tổng đề xuất (của tôi)" value={inTime.length} accent={ACCENT} />
       <StatCard label="Chờ duyệt" value={cnt('cho_duyet')} sub="Cần duyệt" accent="#854d0e" />
       <StatCard label="Đã duyệt · chờ chi" value={cnt('da_duyet')} sub="Chờ chi" accent="#1e40af" />
       <StatCard label="Đã chi" value={cnt('da_chi')} sub="Hoàn tất" accent="#15803d" />
@@ -147,7 +152,7 @@ export default function DeXuatChiTab() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 2, background: '#f1f5f9', borderRadius: 8, padding: 2 }}>
-          <button onClick={() => setView('mine')} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: view === 'mine' ? ACCENT : 'transparent', color: view === 'mine' ? '#fff' : '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Đề xuất của tôi ({mineRows.length})</button>
+          <button onClick={() => setView('mine')} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: view === 'mine' ? ACCENT : 'transparent', color: view === 'mine' ? '#fff' : '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Đề xuất của tôi ({inTime.length})</button>
           {isApprover && <button onClick={() => setView('approve')} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: view === 'approve' ? '#b45309' : 'transparent', color: view === 'approve' ? '#fff' : (apRows.length ? '#b45309' : '#64748b'), fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Chờ tôi duyệt ({apRows.length})</button>}
         </div>
         <button onClick={load} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', border: '1px solid #dde3ef', borderRadius: 7, background: '#fff', cursor: 'pointer', color: '#64748b', fontSize: 11 }}><IconRefresh size={12} /> Tải lại</button>
@@ -158,11 +163,13 @@ export default function DeXuatChiTab() {
           <IconSearch size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm mã / nội dung..." style={{ ...inp, paddingLeft: 28, width: '100%' }} />
         </div>
+        {view === 'mine' && <TimeFilter t={t} />}
         <select value={fDept} onChange={e => setFDept(e.target.value)} style={selStyle}><option value="">Tất cả bộ phận</option>{depts.map(d => <option key={d} value={d}>{d}</option>)}</select>
         <select value={fCs} onChange={e => setFCs(e.target.value)} style={selStyle}><option value="">Tất cả cơ sở</option>{clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select value={fStatus} onChange={e => setFStatus(e.target.value)} style={selStyle}><option value="">Tất cả trạng thái</option><option value="cho_duyet">Chờ duyệt</option><option value="da_duyet">Đã duyệt - chờ chi</option><option value="da_chi">Đã chi</option><option value="tu_choi">Từ chối</option></select>
         <button onClick={clearFilters} style={{ ...selStyle, color: '#64748b' }}>✕ Xóa lọc</button>
       </div>
+      {!openView && <OutsideNote n={mineRows.length - inTime.length} what="đề xuất đang chờ" onShow={t.showAll} />}
     </div>
   )
 

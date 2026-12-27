@@ -1,6 +1,6 @@
 import { useCan, useCatalog, useVisitTypes } from '../../../store/configStore'
 import { waitAlert } from '../../../utils/waitAlert'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getTodayAppointments, getRooms, getUsers, checkinAppointment, toTreatment, getSaleUsers, assignSale, updateAppointment, enqueueAppointment, checkoutAppointment, getDayNote, getUiPrefs, saveUiPrefs } from '../../../api/letan'
 import AppointmentTableView from '../views/AppointmentTableView'
@@ -15,27 +15,13 @@ import DatLichModal from '../modals/DatLichModal'
 import DayNoteModal from '../modals/DayNoteModal'
 import StageAssignModal from '../modals/StageAssignModal'
 import toast from 'react-hot-toast'
+import TimeFilter from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
+import { isDay } from '../../../utils/timeRange'
 
 // Vai duoc xem doanh thu tren man le tan (le tan CHI xem cong no, KHONG doanh thu)
 
 const ACCENT = '#b45309'
-
-function todayStr() {
-  const d = new Date()
-  const y  = d.getFullYear()
-  const m  = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${dd}`
-}
-
-function shiftDate(dateStr, delta) {
-  const d = new Date(dateStr + 'T00:00:00')
-  d.setDate(d.getDate() + delta)
-  const y  = d.getFullYear()
-  const m  = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${dd}`
-}
 
 function StatCard({ label, value, accent }) {
   return (
@@ -63,7 +49,13 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   const [showDayNote, setShowDayNote] = useState(false)
   const [hasNote, setHasNote] = useState(false)
   const [stageModal, setStageModal] = useState(null) // { appt, stage, fromDrag }
-  const [viewDate, setViewDate]   = useState(() => new URLSearchParams(window.location.search).get('date') || todayStr())
+  // Đường dẫn cũ ?date=... vẫn mở đúng ngày
+  const [oldDate] = useState(() => new URLSearchParams(window.location.search).get('date'))
+  const t = useTimeRange('lichhen', { def: 'today', initial: isDay(oldDate) ? `${oldDate}_${oldDate}` : undefined })
+  const multiDay = t.a !== t.b || t.all
+  const viewDate = !multiDay ? t.a : t.has(t.now) ? t.now : t.a      // ngày của Lịch và ghi chú ngày khi đang xem cả khoảng
+  const setViewDate = useCallback(d => t.setRange([d, d]), [t])
+  const [total, setTotal] = useState(0)                              // tổng lịch trong khoảng, có thể nhiều hơn số tải về
   const [view, setView]           = useState(() => {      // nho view dang lam qua reload
     try { return localStorage.getItem('letan_homnay_view') || 'danhsach' } catch { return 'danhsach' }
   }) // 'danhsach' | 'kanban' | 'lich'
@@ -77,7 +69,8 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   }, [viewDate])
   useEffect(() => { reloadDayNote() }, [reloadDayNote])
 
-  const isToday = viewDate === todayStr()
+  const isToday = !multiDay && viewDate === t.now
+  const liveRefresh = t.has(t.now) && appts.length <= 200              // khoảng dài thì bấm Làm mới, không tự tải liên tục
 
   // Nap cai dat Bang theo tai khoan 1 lan
   useEffect(() => {
@@ -101,24 +94,20 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
     saveUiPrefs({ letan_board: { refresh_sec: sec } }).catch(() => {})
   }, [])
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (viewDate === todayStr()) params.delete('date')
-    else params.set('date', viewDate)
-    const qs = params.toString()
-    window.history.replaceState(null, '', qs ? '?' + qs : window.location.pathname)
-  }, [viewDate])
-
   const patchAppt = useCallback((updated) => {
     setAppts(prev => prev.map(a => a.id === updated.id ? updated : a))
   }, [])
 
+  const loadSeq = useRef(0)            // đổi ngày nhanh thì chỉ nhận kết quả của lần cuối
   const loadAppts = useCallback(async () => {
+    const seq = ++loadSeq.current
     try {
-      const res = await getTodayAppointments({ date: viewDate })
+      const res = await getTodayAppointments(!multiDay ? { date: t.a } : t.all ? { from: '2000-01-01' } : t.params)
+      if (seq !== loadSeq.current) return
       setAppts(res.data?.results ?? res.data ?? [])
-    } catch {}
-  }, [viewDate])
+      setTotal(res.data?.count ?? 0)
+    } catch { /* giữ danh sách đang có */ }
+  }, [t, multiDay])
 
   const loadStatic = useCallback(async () => {
     // Load ĐỘC LẬP — 1 endpoint lỗi không làm rỗng các list khác (tránh mất inline)
@@ -144,16 +133,16 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   useEffect(() => {
     if (!newWalkIn?.id) return
     const d = (newWalkIn.scheduled_at || '').slice(0, 10)
-    if (d && d !== viewDate) return   // khac ngay dang xem → de refetch lo
+    if (d && !t.has(d)) return   // khac ngay dang xem → de refetch lo
     setAppts(prev => prev.some(a => a.id === newWalkIn.id) ? prev : [newWalkIn, ...prev])
   }, [newWalkIn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-refresh theo mức cài đặt (mặc định 10s, như Qub-X) — chỉ khi xem hôm nay; 0 = Tắt
   useEffect(() => {
-    if (!isToday || !boardPrefs.refresh_sec) return
+    if (!liveRefresh || !boardPrefs.refresh_sec) return
     const t = setInterval(loadAppts, boardPrefs.refresh_sec * 1000)
     return () => clearInterval(t)
-  }, [loadAppts, isToday, boardPrefs.refresh_sec])
+  }, [loadAppts, liveRefresh, boardPrefs.refresh_sec])
 
   // Tick 30s cho đồng hồ chờ / Đang trễ đếm live
   useEffect(() => {
@@ -162,7 +151,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
   }, [])
 
   // KPI stats
-  const total      = appts.filter(a => a.status !== 'cancelled').length  // "Lịch hôm nay" không tính huỷ/không đến
+  const booked     = appts.filter(a => a.status !== 'cancelled').length  // "Lịch hôm nay" không tính huỷ/không đến
   const daDen      = appts.filter(a => !['pending', 'cancelled'].includes(a.status)).length
   const dangDT     = appts.filter(a => a.status === 'in_progress').length
   const hoanThanh  = appts.filter(a => a.status === 'done').length
@@ -364,6 +353,8 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
     { key: 'lich',     label: 'Lịch' },
   ]
 
+  const timeFilter = <TimeFilter t={t} future todayButton />
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* Waiting badge */}
@@ -377,7 +368,7 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
 
       {/* KPI tiles — 6 ô */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: 14, flexShrink: 0 }}>
-        <StatCard label="Lịch hôm nay"      value={total}     accent={ACCENT} />
+        <StatCard label={isToday ? 'Lịch hôm nay' : 'Lịch hẹn'} value={booked}     accent={ACCENT} />
         <StatCard label="Đã đến"             value={daDen}     accent="#1e40af" />
         <StatCard label="Đang điều trị"      value={dangDT}    accent="#15803d" />
         <StatCard label="Hoàn thành"         value={hoanThanh} accent="#0f766e" />
@@ -408,6 +399,10 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
         ))}
       </div>
 
+      {view !== 'lich' && total > appts.length && multiDay && (
+        <div className="tf-out" style={{ marginBottom: 10 }}>Khoảng này có {total.toLocaleString('vi-VN')} lịch, đang hiện {appts.length.toLocaleString('vi-VN')} lịch muộn nhất. Chọn khoảng ngắn hơn để xem đủ.</div>
+      )}
+
       {/* View content */}
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         {view === 'danhsach' && (
@@ -422,12 +417,8 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
             onAssignSale={handleAssignSale}
             onRowClick={(appt) => { const cid = appt.customer ?? appt.customer_detail?.id; if (cid) navigate('/customers/' + cid + '?from=letan') }}
             onReload={loadAll}
-            viewDate={viewDate}
-            onDateChange={setViewDate}
-            onPrevDate={() => setViewDate(d => shiftDate(d, -1))}
-            onNextDate={() => setViewDate(d => shiftDate(d, 1))}
-            onTodayDate={() => setViewDate(todayStr())}
-            isToday={isToday}
+            timeFilter={timeFilter}
+            multiDay={multiDay}
             rooms={rooms}
             bsList={bsList}
             ktvList={ktvList}
@@ -449,12 +440,8 @@ export default function HoMnayTab({ onWalkIn, reloadSignal, newWalkIn }) {
             loading={loading}
             onMoveCard={handleMoveCard}
             onAction={handleAction}
-            viewDate={viewDate}
-            onDateChange={setViewDate}
-            onPrevDate={() => setViewDate(d => shiftDate(d, -1))}
-            onNextDate={() => setViewDate(d => shiftDate(d, 1))}
-            onTodayDate={() => setViewDate(todayStr())}
-            isToday={isToday}
+            timeFilter={timeFilter}
+            multiDay={multiDay}
             onReload={loadAll}
             boardCols={boardPrefs.cols}
             onToggleCol={updateBoardCols}

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { IconPlus, IconRefresh, IconSearch, IconX } from '@tabler/icons-react'
+import TimeFilter from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import { getLeaves, createLeave, resubmitLeave } from '../../../api/attendance'
 import { getClinics } from '../../../api/clinics'
 import NghiPhepKTModal from '../../ketoan/modals/NghiPhepKTModal'
@@ -172,16 +174,17 @@ export default function NghiPhepTab() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  const t = useTimeRange('nghiphep', { def: 'all' })
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const r = await getLeaves()
+      const r = await getLeaves({ page_size: 1000, ...t.params })
       const d = r.data?.results ?? r.data ?? []
       setLeaves(Array.isArray(d) ? d : [])
     } catch { setLeaves([]) } finally { setLoading(false) }
-  }, [])
+  }, [t])
   useEffect(() => { load(); getClinics().then(r => setClinics(r.data?.results ?? r.data ?? [])).catch(() => {}) }, [load])
-  useEffect(() => { setPage(1) }, [q, fDept, fCs, fStatus, fType, pageSize])
+  useEffect(() => { setPage(1) }, [q, fDept, fCs, fStatus, fType, pageSize, t])
 
   const depts = [...new Set(leaves.map(l => l.department_display).filter(Boolean))]
   const filtered = leaves.filter(l => {
@@ -197,7 +200,7 @@ export default function NghiPhepTab() {
 
   const stats = (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10 }}>
-      <StatCard label="Tổng đơn" value={leaves.length} sub="Tất cả kỳ" accent={ACCENT} />
+      <StatCard label="Tổng đơn" value={leaves.length} sub={t.name} accent={ACCENT} />
       <StatCard label="Chờ duyệt" value={cnt('pending')} sub="Cần xử lý" accent="#854d0e" />
       <StatCard label="Đã duyệt" value={cnt('approved')} accent="#15803d" />
       <StatCard label="Từ chối" value={cnt('rejected')} accent="#dc2626" />
@@ -219,6 +222,7 @@ export default function NghiPhepTab() {
           <IconSearch size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm nhân viên / lý do..." style={{ ...inp, paddingLeft: 28, width: '100%' }} />
         </div>
+        <TimeFilter t={t} future />
         <select value={fDept} onChange={e => setFDept(e.target.value)} style={selStyle}><option value="">Tất cả bộ phận</option>{depts.map(d => <option key={d} value={d}>{d}</option>)}</select>
         <select value={fCs} onChange={e => setFCs(e.target.value)} style={selStyle}><option value="">Tất cả cơ sở</option>{clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select value={fStatus} onChange={e => setFStatus(e.target.value)} style={selStyle}><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="approved">Đã duyệt</option><option value="rejected">Từ chối</option></select>

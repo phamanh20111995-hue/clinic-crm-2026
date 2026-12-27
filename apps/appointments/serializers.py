@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 from .models import Appointment, DayNote
 from apps.cauhinh.services import check_catalog_code, get_setting
-from apps.customers.serializers import CustomerListSerializer
+from apps.customers.serializers import CustomerListSerializer, VisitCustomerSerializer
 from apps.quyen.services import appointment_in_scope, can, scope
 
 
@@ -89,6 +89,11 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'checked_out_at', 'created_at', 'status_changed_at',
             'cancel_reason', 'cancel_note',
         ]
+
+
+class AppointmentRangeSerializer(AppointmentListSerializer):
+    """Như danh sách, phần khách gọn hơn: dùng khi xem nhiều ngày."""
+    customer_detail = VisitCustomerSerializer(source='customer', read_only=True)
 
 
 class AppointmentCreateSerializer(serializers.ModelSerializer):

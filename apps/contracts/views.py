@@ -12,6 +12,7 @@ from .serializers import (
     ContractCreateSerializer, ContractUpdateSerializer,
 )
 from .payment_api import build_installment
+from apps.cauhinh.period import in_period
 from apps.audit.services import log
 from .ledger import close_contract, open_contract
 from .verify import initial_status
@@ -49,7 +50,9 @@ class ContractListCreateView(generics.ListCreateAPIView):
         if p.get('approval_status'): qs = qs.filter(approval_status=p['approval_status'])
         if p.get('payment_status'):  qs = qs.filter(payment_status=p['payment_status'])
         if p.get('customer_id'):     qs = qs.filter(customer_id=p['customer_id'])
-        return qs.order_by('-created_at')
+        # Tinh theo ngay tao don, hoac ngay ke toan duyet
+        field = 'approved_at__date' if p.get('basis') == 'approved' else 'created_at__date'
+        return in_period(qs, p, field).order_by('-created_at', '-id')
 
     def create(self, request, *args, **kwargs):
         if not can(request.user, 'contracts.create'):

@@ -1,6 +1,6 @@
 from datetime import timedelta, datetime
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.period import in_period
 from apps.cauhinh.services import catalog_items, check_methods
 from apps.quyen.services import can, contract_q, scope
 from .verify import SELF_VERIFY, can_verify, initial_status
@@ -391,6 +392,7 @@ def payments_mine(request):
     vs = request.query_params.get('verify_status')
     if vs:
         qs = qs.filter(verify_status=vs)
+    qs = in_period(qs, request.query_params, 'received_at', keep=Q(verify_status__in=('cho_xac_nhan', 'lech')))
     data = []
     for p in qs:
         row = PaymentOutSerializer(p).data

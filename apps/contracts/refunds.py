@@ -7,6 +7,7 @@ from datetime import date as date_cls
 
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -15,6 +16,7 @@ from rest_framework.response import Response
 
 from apps.audit.services import log
 from apps.cauhinh.codes import next_code
+from apps.cauhinh.period import in_period
 from apps.cauhinh.services import get_setting
 from apps.chat.notifications import notify_event, send_notification
 from apps.duyet import services as duyet
@@ -221,7 +223,9 @@ def refund_list(request):
             qs = qs.filter(status=p['status'])
         if p.get('customer'):
             qs = qs.filter(customer_id=int(p['customer'])) if p['customer'].isdigit() else qs.none()
-        return Response([refund_row(r, request.user) for r in qs[:1000]])
+        qs = qs.annotate(day=Coalesce('paid_at', TruncDate('created_at')))        # đã chi thì tính theo ngày chi
+        qs = in_period(qs, p, 'day', keep=Q(status__in=ACTIVE))
+        return Response([refund_row(r, request.user) for r in qs])
 
     data = request.data
     reason = _reason(data)

@@ -1,16 +1,10 @@
 import api from './client'
 
-const today = () => new Date().toISOString().slice(0, 10)
-
 export const getTodayAppointments = (params) =>
   api.get('/api/appointments/today/', { params })
 
 export const getAppointments = (params) =>
   api.get('/api/appointments/', { params })
-
-// Lay lich theo KHOANG ngay (cho view Lich: Tuan/Thang)
-export const getAppointmentsRange = (dateFrom, dateTo, params = {}) =>
-  api.get('/api/appointments/', { params: { date_from: dateFrom, date_to: dateTo, ...params } })
 
 export const checkinAppointment = (id) =>
   api.post(`/api/appointments/${id}/checkin/`)

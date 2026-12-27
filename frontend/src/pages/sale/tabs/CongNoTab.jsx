@@ -3,23 +3,14 @@ import { IconRefresh, IconSearch } from '@tabler/icons-react'
 import { getCongNo } from '../../../api/payments'
 import { useCan } from '../../../store/configStore'
 import ThuNoKTModal from '../../ketoan/modals/ThuNoKTModal'
+import TimeFilter, { OutsideNote } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import StatCard from '../../tele/components/StatCard'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 const COLS = '2.5fr 1fr 1fr 1fr 110px'
 const PAGE_SIZES = [20, 50, 100, 200]
 const selectStyle = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, outline: 'none', fontFamily: 'inherit', background: '#fff', color: '#334155' }
-
-const TIME_PRESETS = [
-  { value: '', label: 'Tất cả thời gian' },
-  { value: 'today', label: 'Hôm nay' },
-  { value: 'yesterday', label: 'Hôm qua' },
-  { value: 'this_week', label: 'Tuần này' },
-  { value: 'this_month', label: 'Tháng này' },
-  { value: 'this_quarter', label: 'Quý này' },
-  { value: 'this_year', label: 'Năm nay' },
-  { value: 'custom', label: 'Tùy chọn...' },
-]
 
 const SORTS = [
   { value: 'no_desc', label: 'Còn nợ nhiều nhất' },
@@ -28,29 +19,6 @@ const SORTS = [
   { value: 'cu', label: 'HĐ cũ nhất' },
 ]
 
-function inPreset(dateStr, preset, from, to) {
-  if (!preset) return true
-  if (!dateStr) return false
-  const d = new Date(dateStr)
-  const dd = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  switch (preset) {
-    case 'today': return dd.getTime() === today.getTime()
-    case 'yesterday': { const y = new Date(today); y.setDate(y.getDate() - 1); return dd.getTime() === y.getTime() }
-    case 'this_week': { const s = new Date(today); const day = (s.getDay() + 6) % 7; s.setDate(s.getDate() - day); return dd >= s }
-    case 'this_month': return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth()
-    case 'this_quarter': return d.getFullYear() === today.getFullYear() && Math.floor(d.getMonth() / 3) === Math.floor(today.getMonth() / 3)
-    case 'this_year': return d.getFullYear() === today.getFullYear()
-    case 'custom': {
-      if (from && dd < new Date(from)) return false
-      if (to) { const t = new Date(to); t.setHours(23, 59, 59, 999); if (dd > t) return false }
-      return true
-    }
-    default: return true
-  }
-}
-
 export default function CongNoTab() {
   const can = useCan()
   const [rows, setRows] = useState([])
@@ -58,9 +26,7 @@ export default function CongNoTab() {
   const [thuNoTarget, setThuNoTarget] = useState(null)
 
   const [q, setQ] = useState('')
-  const [timePreset, setTimePreset] = useState('')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  const t = useTimeRange('congno', { def: 'all' })
   const [sort, setSort] = useState('no_desc')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -74,7 +40,7 @@ export default function CongNoTab() {
   const filtered = useMemo(() => {
     const s = (q || '').trim().toLowerCase()
     let out = rows.filter(c => {
-      if (!inPreset(c.created_at, timePreset, customFrom, customTo)) return false
+      if (!s && !t.has(c.created_at)) return false
       if (s && !(String(c.customer_name || '').toLowerCase().includes(s) || String(c.customer_phone || '').toLowerCase().includes(s))) return false
       return true
     })
@@ -86,9 +52,9 @@ export default function CongNoTab() {
       return 0
     })
     return out
-  }, [rows, q, timePreset, customFrom, customTo, sort])
+  }, [rows, q, t, sort])
 
-  useEffect(() => { setPage(1) }, [q, timePreset, customFrom, customTo, sort])
+  useEffect(() => { setPage(1) }, [q, t, sort])
 
   const totalDebt = filtered.reduce((s, c) => s + Number(c.remaining ?? 0), 0)
   const totalPaid = filtered.reduce((s, c) => s + Number(c.paid ?? 0), 0)
@@ -113,16 +79,7 @@ export default function CongNoTab() {
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm tên / SĐT..."
               style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px 7px 28px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
           </div>
-          <select value={timePreset} onChange={e => setTimePreset(e.target.value)} style={selectStyle}>
-            {TIME_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-          {timePreset === 'custom' && (
-            <>
-              <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} style={selectStyle} />
-              <span style={{ color: '#94a3b8', fontSize: 12 }}>→</span>
-              <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)} style={selectStyle} />
-            </>
-          )}
+          <TimeFilter t={t} searching={!!q.trim()} />
           <select value={sort} onChange={e => setSort(e.target.value)} style={selectStyle}>
             {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
@@ -130,6 +87,7 @@ export default function CongNoTab() {
             <IconRefresh size={14} /> Làm mới
           </button>
         </div>
+        {!q.trim() && <OutsideNote n={rows.filter(c => !t.has(c.created_at)).length} what="đơn còn nợ" onShow={t.showAll} />}
       </div>
 
       {/* Bảng — lấp đầy chiều cao, cuộn bám đáy giống Khách của tôi */}

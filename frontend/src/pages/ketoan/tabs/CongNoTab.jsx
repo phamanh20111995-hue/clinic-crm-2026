@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import OrderNo from '../../../components/orders/OrderNo'
 import { IconClockDollar, IconUsers, IconBuildingBank, IconCheck } from '@tabler/icons-react'
 import { getCongNo, getInstallments, confirmInstallment } from '../../../api/payments'
+import TimeFilter, { OutsideNote } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../components/KetoanListShell'
 import { useCan } from '../../../store/configStore'
 import ThuNoKTModal from '../modals/ThuNoKTModal'
@@ -18,15 +20,17 @@ export default function CongNoTab() {
   const [congno, setCongno] = useState([])
   const [installments, setInstallments] = useState([])
   const [thuNoTarget, setThuNoTarget] = useState(null)
+  const t = useTimeRange('kt-congno', { def: 'all' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
   const loadCongNo = () => getCongNo().then(r => setCongno(r.data ?? [])).catch(() => {})
   const loadInstallments = () => getInstallments({ status: 'cho_giai_ngan' }).then(r => setInstallments(r.data ?? [])).catch(() => {})
   useEffect(() => { loadCongNo(); loadInstallments() }, [])
-  useEffect(() => { setPage(1) }, [view, pageSize])
+  useEffect(() => { setPage(1) }, [view, pageSize, t])
 
-  const totalDebt = congno.reduce((s, c) => s + Number(c.remaining ?? 0), 0)
+  const debts = congno.filter(c => t.has(c.created_at))
+  const totalDebt = debts.reduce((s, c) => s + Number(c.remaining ?? 0), 0)
   const choVeKetSum = installments.reduce((s, i) => s + Number(i.pk_net ?? 0), 0)
 
   const confirmVe = async (inst) => {
@@ -37,7 +41,7 @@ export default function CongNoTab() {
     } catch (err) { toast.error(err.response?.data?.detail ?? 'Lỗi xác nhận') }
   }
 
-  const rows = view === 'no' ? congno : installments
+  const rows = view === 'no' ? debts : installments
   const paged = rows.slice((page - 1) * pageSize, page * pageSize)
 
   const card = (icon, label, value, sub, color, border) => (
@@ -50,8 +54,8 @@ export default function CongNoTab() {
 
   const stats = (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
-      {card(<IconClockDollar size={13} color="#dc2626" />, 'Tổng còn nợ', fmt(totalDebt) + 'đ', `${congno.length} hợp đồng`, '#dc2626', '#dc2626')}
-      {card(<IconUsers size={13} color="#854d0e" />, 'Số HĐ còn nợ', String(congno.length), 'Khách chưa thu đủ', '#854d0e')}
+      {card(<IconClockDollar size={13} color="#dc2626" />, 'Tổng còn nợ', fmt(totalDebt) + 'đ', `${debts.length} hợp đồng`, '#dc2626', '#dc2626')}
+      {card(<IconUsers size={13} color="#854d0e" />, 'Số HĐ còn nợ', String(debts.length), 'Khách chưa thu đủ', '#854d0e')}
       {card(<IconBuildingBank size={13} color="#1e40af" />, 'Trả góp chờ về két', fmt(choVeKetSum) + 'đ', `${installments.length} khoản`, '#1e40af')}
     </div>
   )
@@ -64,9 +68,13 @@ export default function CongNoTab() {
   )
 
   const toolbar = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid #eef1f6' }}>
-      {tabBtn('no', 'Danh sách công nợ')}
-      {tabBtn('tragop', `Trả góp chờ về két${installments.length ? ` (${installments.length})` : ''}`)}
+    <div style={{ display: 'grid', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid #eef1f6' }}>
+        {tabBtn('no', 'Danh sách công nợ')}
+        {tabBtn('tragop', `Trả góp chờ về két${installments.length ? ` (${installments.length})` : ''}`)}
+      </div>
+      {view === 'no' && <TimeFilter t={t} />}
+      {view === 'no' && <OutsideNote n={congno.length - debts.length} what="đơn còn nợ" onShow={t.showAll} />}
     </div>
   )
 

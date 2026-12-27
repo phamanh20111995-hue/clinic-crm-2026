@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Spinner from '../ui/Spinner'
 import Badge from '../ui/Badge'
@@ -6,6 +6,9 @@ import { getCustomers, updateCustomer, updateCustomerFrom } from '../../api/cust
 import { getServices, getAllUsers } from '../../api/letan'
 import { fmtPhone, fmtDate } from '../../utils/format'
 import { IconSearch, IconFilter, IconX } from '@tabler/icons-react'
+import TimeFilter, { Compare, OutsideNote } from '../common/TimeFilter'
+import useTimeRange from '../common/useTimeRange'
+import { addDays } from '../../utils/timeRange'
 import InlineDateTimeCell from '../common/InlineDateTimeCell'
 import InlineEditCell from '../common/InlineEditCell'
 import InlineTextCell from '../common/InlineTextCell'
@@ -78,61 +81,15 @@ const ALL_COLUMNS = [
   { key: 'created_by_name', label: 'Người tạo' },
 ]
 
-function fmtLocalDate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 function fmtMoney(n) {
   if (n == null) return '—'
   return Number(n).toLocaleString('vi') + ' ₫'
 }
 
-function getDateRange(preset) {
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  switch (preset) {
-    case 'today':
-      return { created_after: fmtLocalDate(today), created_before: fmtLocalDate(today) }
-    case 'yesterday': {
-      const d = new Date(today); d.setDate(d.getDate() - 1)
-      return { created_after: fmtLocalDate(d), created_before: fmtLocalDate(d) }
-    }
-    case 'this_week': {
-      const dow = today.getDay() || 7
-      const mon = new Date(today); mon.setDate(mon.getDate() - (dow - 1))
-      return { created_after: fmtLocalDate(mon), created_before: fmtLocalDate(today) }
-    }
-    case 'this_month': {
-      const first = new Date(today.getFullYear(), today.getMonth(), 1)
-      return { created_after: fmtLocalDate(first), created_before: fmtLocalDate(today) }
-    }
-    case 'this_quarter': {
-      const q = Math.floor(today.getMonth() / 3)
-      const first = new Date(today.getFullYear(), q * 3, 1)
-      return { created_after: fmtLocalDate(first), created_before: fmtLocalDate(today) }
-    }
-    case 'this_year': {
-      const first = new Date(today.getFullYear(), 0, 1)
-      return { created_after: fmtLocalDate(first), created_before: fmtLocalDate(today) }
-    }
-    default:
-      return {}
-  }
-}
-
-const TIME_PRESETS = [
-  { value: '', label: 'Tất cả thời gian' },
-  { value: 'today', label: 'Hôm nay' },
-  { value: 'yesterday', label: 'Hôm qua' },
-  { value: 'this_week', label: 'Tuần này' },
-  { value: 'this_month', label: 'Tháng này' },
-  { value: 'this_quarter', label: 'Quý này' },
-  { value: 'this_year', label: 'Năm nay' },
-  { value: 'custom', label: 'Tùy chọn' },
-]
+// Mốc ngày của từng màn: mốc đầu là mặc định
+const BASES = [['tao', 'Ngày để lại số'], ['hen', 'Ngày hẹn'], ['den', 'Ngày đến']]
+const CARE_BASES = [['hen', 'Ngày hẹn'], ['den', 'Ngày đến'], ['tao', 'Ngày để lại số']]
+const NEW_LEAD = 'chua_goi'
 
 const selectStyle = { padding: '7px 10px', border: '1px solid #dde3ef', borderRadius: 7, fontSize: 12, outline: 'none', fontFamily: 'inherit', background: '#fff' }
 
@@ -146,9 +103,11 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const [statusFilter, setStatusFilter] = useState('')
   const [canLienHeFilter, setCanLienHeFilter] = useState('')
   const [cskhFilter, setCskhFilter] = useState('')
-  const [timePreset, setTimePreset] = useState('')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  const isLead = ['tele', 'truc'].includes(fromContext)
+  // Tele, Trực page mở sẵn tháng này; các màn chăm khách mở tất cả để không sót người cần gọi
+  const t = useTimeRange(`kh-${fromContext || 'all'}`, { def: isLead ? 'mo' : 'all', bases: fromContext === 'cskh' ? CARE_BASES : BASES })
+  const [prevCount, setPrevCount] = useState(null)
+  const [waiting, setWaiting] = useState(0)
   const [loading, setLoading] = useState(true)
   const [showFilterPanel, setShowFilterPanel] = useState(false)
   const sources = useCatalog('source')
@@ -195,7 +154,9 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
     ? columnKeys.map(k => visibleCols.find(c => c.key === k)).filter(Boolean)
     : visibleCols
 
+  const loadSeq = useRef(0)          // đổi bộ lọc nhanh thì chỉ nhận kết quả của lần cuối
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoading(true)
     try {
       const params = { page, page_size: pageSize, ...baseParams }
@@ -204,18 +165,6 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
       if (fromContext === 'cskh' && cskhFilter) {
         if (cskhFilter.startsWith('cs:')) params.care_status = cskhFilter.slice(3)
       }
-      if (timePreset === 'custom') {
-        const af = fromContext === 'cskh' ? 'appt_after' : 'created_after'
-        const bf = fromContext === 'cskh' ? 'appt_before' : 'created_before'
-        if (customFrom) params[af] = customFrom
-        if (customTo) params[bf] = customTo
-      } else if (timePreset) {
-        const range = getDateRange(timePreset)
-        const af = fromContext === 'cskh' ? 'appt_after' : 'created_after'
-        const bf = fromContext === 'cskh' ? 'appt_before' : 'created_before'
-        if (range.created_after) params[af] = range.created_after
-        if (range.created_before) params[bf] = range.created_before
-      }
       if (sourceFilter) params.source = sourceFilter
       if (groupFilter) params.customer_group = groupFilter
       if (provinceFilter) params.province = provinceFilter
@@ -223,21 +172,32 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
       if (serviceFilter) params.services_interest = serviceFilter
       if (assignedTo) params.assigned_to = assignedTo
       if (unassignedRole) params.unassigned_role = unassignedRole
-      const { data } = await getCustomers(params)
+      // Đang tìm theo tên, số thì tìm trong mọi thời gian
+      const { data } = await getCustomers(search ? params : { ...params, basis: t.base, ...t.params })
+      if (seq !== loadSeq.current) return
       setCustomers(data.results ?? data)
+      setPrevCount(null)
+      if (t.prevParams && !search) getCustomers({ ...params, basis: t.base, ...t.prevParams, page: 1, page_size: 1 }).then(r => { if (seq === loadSeq.current) setPrevCount(r.data.count) }).catch(() => {})
+      setWaiting(0)
+      if (isLead && t.base === 'tao' && t.a && !search && !statusFilter) {
+        getCustomers({ ...params, status: NEW_LEAD, created_before: addDays(t.a, -1), page: 1, page_size: 1 }).then(r => { if (seq === loadSeq.current) setWaiting(r.data.count) }).catch(() => {})
+      }
       const c = data.count ?? data.length
       setCount(c)
       if (onCountChange) onCountChange(c)
     } catch {
+      if (seq !== loadSeq.current) return
       setCustomers([])
       setCount(0)
       if (onCountChange) onCountChange(0)
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, pageSize, search, statusFilter, cskhFilter, timePreset, customFrom, customTo, sourceFilter, groupFilter, provinceFilter, genderFilter, serviceFilter, assignedTo, unassignedRole, reloadKey])
+  }, [page, pageSize, search, statusFilter, cskhFilter, t, sourceFilter, groupFilter, provinceFilter, genderFilter, serviceFilter, assignedTo, unassignedRole, reloadKey])
 
   useEffect(() => { load() }, [load])
+  // Đổi khoảng thì về trang 1, không để đứng ở trang không còn tồn tại
+  const setTime = useMemo(() => { const p1 = f => (...x) => { setPage(1); f(...x) }; return { ...t, setPick: p1(t.setPick), setRange: p1(t.setRange), step: p1(t.step), setBase: p1(t.setBase), showAll: p1(t.showAll) } }, [t])
 
   const handleSaveAppt = useCallback(async (c, { date, time }) => {
     await updateCustomerFrom(c.id, { appointment_date: date || null, appointment_time: time || '' }, fromContext === 'cskh' ? 'cskh' : null)
@@ -573,32 +533,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             </optgroup>
           </select>
           )}
-          <select
-            value={timePreset}
-            onChange={e => { setTimePreset(e.target.value); setPage(1) }}
-            style={selectStyle}
-          >
-            {TIME_PRESETS.map(p => (
-              <option key={p.value} value={p.value}>{p.value === '' && fromContext === 'cskh' ? 'Tất cả lịch hẹn' : p.label}</option>
-            ))}
-          </select>
-          {timePreset === 'custom' && (
-            <>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={e => { setCustomFrom(e.target.value); setPage(1) }}
-                style={{ ...selectStyle, width: 130 }}
-              />
-              <span style={{ fontSize: 11, color: '#94a3b8' }}>→</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={e => { setCustomTo(e.target.value); setPage(1) }}
-                style={{ ...selectStyle, width: 130 }}
-              />
-            </>
-          )}
+          <TimeFilter t={setTime} future compare searching={!!search} />
           <button
             onClick={() => setShowFilterPanel(v => !v)}
             style={{
@@ -671,6 +606,8 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
           </div>
         )}
 
+        <OutsideNote n={waiting} what="khách chưa gọi" onShow={() => { setStatusFilter(NEW_LEAD); setTime.showAll() }} />
+
         {/* Table */}
         <div style={{ background: '#fff', border: '1px solid #dde3ef', borderRadius: 10, overflow: 'hidden', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           {loading ? (
@@ -726,6 +663,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
             <span style={{ fontSize: 12, color: '#64748b' }}>
               Trang {page} / {totalPages} ({count} kết quả)
             </span>
+            <Compare t={t} now={count} prev={prevCount} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <select
                 value={pageSize}

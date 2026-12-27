@@ -6,6 +6,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.cauhinh.period import in_period
 from apps.accounts.scoping import get_active_clinic
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
@@ -134,7 +135,8 @@ def deposit_list_create(request):
         qs = qs.filter(verify_status=verify_status)
     if customer_id:
         qs = qs.filter(customer_id=customer_id)
-    return Response([_deposit_row(d, request.user) for d in qs[:500]])
+    qs = in_period(qs, request.query_params, 'received_at', keep=Q(status='giu') | Q(verify_status__in=('cho_xac_nhan', 'lech')))
+    return Response([_deposit_row(d, request.user) for d in qs])
 
 
 @api_view(['GET'])

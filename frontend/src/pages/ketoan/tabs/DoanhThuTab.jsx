@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import OrderNo from '../../../components/orders/OrderNo'
 import { IconTrendingUp, IconReceipt, IconPercentage, IconUpload, IconAlertTriangle } from '@tabler/icons-react'
-import { getContracts, getKpiDashboard } from '../../../api/ketoan'
+import { getAllContracts } from '../../../api/ketoan'
+import TimeFilter, { Compare } from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
 import KetoanListShell from '../components/KetoanListShell'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
@@ -9,24 +11,34 @@ const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 const PM_ICON = { transfer: '🏦 CK', cash: '💵 TM', combined: '🔀 CK+TM' }
 const PM_LABEL = { transfer: 'Chuyển khoản', cash: 'Tiền mặt', combined: 'CK + TM' }
 
+const BASES = [['approved', 'Ngày duyệt đơn'], ['created', 'Ngày tạo đơn']]
+
 export default function DoanhThuTab() {
+  const t = useTimeRange('doanhthu', { def: 'mo', bases: BASES })
   const [contracts, setContracts] = useState([])
-  const [kpi, setKpi] = useState(null)
+  const [before, setBefore] = useState(null)      // đơn của kỳ trước, khi bật so sánh
+  const [loading, setLoading] = useState(true)
   const [filterLoai, setFilterLoai] = useState('')
   const [filterSale, setFilterSale] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
   useEffect(() => {
-    getContracts({ approval_status: 'approved' }).then(r => setContracts(r.data?.results ?? r.data ?? [])).catch(() => {})
-    getKpiDashboard().then(r => setKpi(r.data)).catch(() => {})
-  }, [])
+    let live = true
+    const get = params => getAllContracts({ approval_status: 'approved', basis: t.base, ...params })
+    setLoading(true); setBefore(null)
+    get(t.params).then(xs => { if (live) setContracts(xs) }).catch(() => { if (live) setContracts([]) }).finally(() => { if (live) setLoading(false) })
+    if (t.prevParams) get(t.prevParams).then(xs => { if (live) setBefore(xs) }).catch(() => {})
+    return () => { live = false }
+  }, [t])
 
-  const filtered = contracts.filter(c => {
+  const match = c => {
     if (filterLoai && c.loai_dv !== filterLoai) return false
     if (filterSale && c.created_by_name !== filterSale) return false
     return true
-  })
+  }
+  const filtered = contracts.filter(match)
+  const sumBefore = key => before && before.filter(match).reduce((s, c) => s + Number(c[key] ?? 0), 0)
 
   const totalSaleNhap = filtered.reduce((s, c) => s + Number(c.total_amount ?? 0), 0)
   const totalKTDuyet = filtered.reduce((s, c) => s + Number(c.final_amount ?? 0), 0)
@@ -37,21 +49,16 @@ export default function DoanhThuTab() {
   const totalNet = filtered.reduce((s, c) => s + Number(c.thuc_ve_bank ?? 0), 0)
   const totalDiff = totalKTDuyet - totalSaleNhap
 
-  const pending = [] // derived from pending_kt contracts — just use 0 for now
-  const revenue = kpi?.revenue ?? totalKTDuyet
-  const target = kpi?.target ?? 0
-  const pct = target ? Math.round((revenue / target) * 100) : 0
-
   const nConNo = filtered.filter(c => Number(c.con_no ?? 0) > 0).length
   const salesList = [...new Set(contracts.map(c => c.created_by_name).filter(Boolean))]
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize)
-  useEffect(() => { setPage(1) }, [filterLoai, filterSale, pageSize])
+  useEffect(() => { setPage(1) }, [filterLoai, filterSale, pageSize, t])
 
   const stats = (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
         {[
-          { icon: <IconTrendingUp size={13} color="#15803d" />, label: 'DT đã duyệt (chính thức)', val: fmt(totalKTDuyet) + 'đ', sub: `Sale nhập ${fmt(totalSaleNhap)}đ · Chênh KT ${totalDiff === 0 ? '0đ (khớp)' : (totalDiff > 0 ? '+' : '') + fmt(totalDiff) + 'đ'}`, c: '#15803d', bc: '#15803d' },
-          { icon: <IconReceipt size={13} color="#0f766e" />, label: 'Khách đã trả', val: fmt(totalThucThu) + 'đ', sub: totalPhi > 0 ? `Phí ${fmt(totalPhi)}đ · Net về bank ${fmt(totalNet)}đ` : (totalChoGN > 0 ? `Chờ giải ngân ${fmt(totalChoGN)}đ` : `${filtered.length - nConNo}/${filtered.length} HĐ đã thu đủ`), c: '#0f766e', bc: '#0f766e' },
+          { icon: <IconTrendingUp size={13} color="#15803d" />, label: 'DT đã duyệt (chính thức)', val: fmt(totalKTDuyet) + 'đ', now: totalKTDuyet, prev: sumBefore('final_amount'), sub: `Sale nhập ${fmt(totalSaleNhap)}đ · Chênh KT ${totalDiff === 0 ? '0đ (khớp)' : (totalDiff > 0 ? '+' : '') + fmt(totalDiff) + 'đ'}`, c: '#15803d', bc: '#15803d' },
+          { icon: <IconReceipt size={13} color="#0f766e" />, label: 'Khách đã trả', val: fmt(totalThucThu) + 'đ', now: totalThucThu, prev: sumBefore('thuc_thu'), sub: totalPhi > 0 ? `Phí ${fmt(totalPhi)}đ · Net về bank ${fmt(totalNet)}đ` : (totalChoGN > 0 ? `Chờ giải ngân ${fmt(totalChoGN)}đ` : `${filtered.length - nConNo}/${filtered.length} HĐ đã thu đủ`), c: '#0f766e', bc: '#0f766e' },
           { icon: <IconAlertTriangle size={13} color="#dc2626" />, label: 'Còn nợ', val: fmt(totalConNo) + 'đ', sub: nConNo ? `${nConNo} HĐ còn nợ` : 'Đã thu đủ tất cả', c: '#dc2626', bc: totalConNo > 0 ? '#dc2626' : undefined },
           { icon: <IconPercentage size={13} color="#5b21b6" />, label: 'Thuế VAT (tạm tính)', val: fmt(Math.round(totalKTDuyet * 0.1)) + 'đ', sub: 'Thẩm mỹ 10% · BL miễn VAT', c: '#5b21b6', bc: undefined },
         ].map(s => (
@@ -59,14 +66,15 @@ export default function DoanhThuTab() {
             <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>{s.icon}{s.label}</div>
             <div style={{ fontSize: 19, fontWeight: 700, color: s.c }}>{s.val}</div>
             <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{s.sub}</div>
+            {s.now != null && <Compare t={t} now={s.now} prev={s.prev} />}
           </div>
         ))}
       </div>
   )
 
   const toolbar = (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#0f2044' }}>Chi tiết DT theo HĐ đã duyệt</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <TimeFilter t={t} compare />
           <div style={{ display: 'flex', gap: 6 }}>
             <select value={filterLoai} onChange={e => setFilterLoai(e.target.value)}
               style={{ border: '1px solid #dde3ef', borderRadius: 6, padding: '4px 8px', fontSize: 11, fontFamily: 'inherit', outline: 'none' }}>
@@ -113,7 +121,7 @@ export default function DoanhThuTab() {
             </thead>
             <tbody>
               {paged.length === 0 ? (
-                <tr><td colSpan={12} style={{ padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>Không có dữ liệu</td></tr>
+                <tr><td colSpan={12} style={{ padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>{loading ? 'Đang tải…' : 'Không có đơn nào trong khoảng này'}</td></tr>
               ) : paged.map(c => {
                 const isBL = c.loai_dv === 'benh_ly'
                 const conNo = Number(c.con_no ?? 0)
