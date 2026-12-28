@@ -44,6 +44,9 @@ Object.assign(KINDS, {
   mkt_platform: { title: 'Nền tảng quảng cáo', add: 'Thêm nền tảng', ph: 'Ví dụ: Instagram', used: 'Đang dùng', color: true, fields: [
     { key: 'cols', label: 'Cột phải nhập', kind: { many: [['msg', 'Tin nhắn'], ['view', 'Hiển thị'], ['click', 'Bấm']] }, init: ['msg', 'view', 'click'], help: 'Chi phí luôn có. Thêm xong thì vào Kế hoạch tháng chọn chương trình chạy trên nền tảng này.' },
   ] },
+  mkt_program_info: { title: 'Mục thông tin chương trình', add: 'Thêm mục', ph: 'Ví dụ: Giá đang công bố', used: 'Số chương trình', fields: [
+    { key: 'need', label: 'Bắt buộc điền', help: 'Bật thì thêm hoặc sửa chương trình phải điền mục này mới lưu được.', init: false },
+  ] },
   mkt_other_cost: { title: 'Chi phí ngoài quảng cáo', add: 'Thêm khoản', ph: 'Ví dụ: Thuê studio' },
   mkt_channel: { title: 'Kênh', add: 'Thêm kênh', ph: 'Ví dụ: Threads', used: 'Số việc', color: true, fields: [
     { key: 'owner', label: 'Phụ trách', kind: 'user', init: null },

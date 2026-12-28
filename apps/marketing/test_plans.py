@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.audit.models import ActivityLog
 from apps.cauhinh.models import CatalogItem
-from apps.cauhinh.services import save_settings
+from apps.cauhinh.services import clear_cache, save_settings
 from apps.chat.models import Notification
 
 from . import planning
@@ -210,6 +210,43 @@ class PlanTests(MarketingTests):
         self.assertIn('Tin nhắn', put('fb', {'data': {'cols': ['view']}}).data['detail'])
         self.assertEqual(put('zl', {'is_active': False}).status_code, 200)
         self.assertEqual(c.post('/api/cauhinh/catalog/mkt_platform/', {'name': 'Instagram', 'color': '#be185d', 'data': {'cols': ['msg']}}, format='json').status_code, 201)
+
+    # ---- thông tin chương trình, đặt cho tháng ngay trong form ----
+    def test_program_info_and_month(self):
+        run = {'month': self.key, 'offer': 'Tặng chiếu đèn', 'condition': '', 'lines': [{'platform': 'fb', 'runner': self.u['viet'].pk, 'budget': 5000000, 'leads': 9}]}
+        pid = self.call('lead', 'post', 'programs/', {'name': 'Trẻ hoá', 'info': {'khach': 'Nữ 30 đến 45', 'la': 'bỏ'}, 'start': str(self.m), 'run': run}, 201)['id']
+        d = self.call('lead', 'get', f'programs/{pid}/?month={self.key}')
+        self.assertEqual((d['info'], d['run']['offer'], d['run']['lines'][0]['budget'], d['plan'], d['months']), ({'khach': 'Nữ 30 đến 45'}, 'Tặng chiếu đèn', 5000000, 'draft', []))
+        self.assertEqual({x['name']: x['draft'] for x in self.call('lead', 'get', f'programs/?month={self.key}')['results']}['Trẻ hoá'], 'draft')
+        self.assertIsNone(self.call('viet', 'get', f'programs/{pid}/?month={self.key}')['run'])           # nháp thì nhân viên chưa thấy
+        self.call('viet', 'patch', f'programs/{pid}/', {'name': 'x'}, 403)
+        self.call('lead', 'patch', f'programs/{pid}/', {'info': {'khach': 'Nữ 25 đến 45'}, 'run': {**run, 'offer': 'Quà mới'}})
+        self.assertEqual(Plan.objects.count(), 1)
+        self.assertEqual(self.call('lead', 'get', f'programs/{pid}/?month={self.key}')['run']['offer'], 'Quà mới')
+        self.assertEqual(ActivityLog.objects.get(action='mkt.program.edit').changes, {'Thông tin: Khách phù hợp': ['Nữ 30 đến 45', 'Nữ 25 đến 45']})
+        d = self.call('lead', 'get', f'plans/?month={self.key}')
+        self.act('lead', self.call('lead', 'patch', f'plans/{d["plan"]["id"]}/', self.body(d)), 'submit')
+        self.assertIn('chờ duyệt', self.call('lead', 'patch', f'programs/{pid}/', {'name': 'Đổi tên', 'run': run}, 400)['detail'])
+        self.assertEqual(Program.objects.get(pk=pid).name, 'Trẻ hoá')                                 # hỏng phần tháng thì không lưu nửa vời
+
+    def test_program_change_after_approved(self):
+        self.approve()
+        run = {'month': self.key, 'offer': 'Quà khác', 'condition': '', 'lines': [{'platform': 'fb', 'runner': None, 'budget': 1000000, 'leads': 2}]}
+        self.call('lead', 'patch', f'programs/{self.seo}/', {'run': run})
+        d = self.call('lead', 'get', f'plans/?month={self.key}')
+        self.assertEqual((d['plan']['version'], len(d['plan']['items'])), (2, 2))                      # bản 2 còn đủ chương trình khác
+        self.assertEqual({x['name']: x for x in self.call('viet', 'get', f'programs/?month={self.key}')['results']}['Sẹo BS Kiên']['offer'], 'Tặng chiếu đèn')
+        self.assertEqual([x['offer'] for x in self.call('lead', 'get', f'programs/{self.seo}/?month={self.key}')['months']], ['Tặng chiếu đèn'])
+
+    def test_program_dates_and_required(self):
+        self.call('lead', 'patch', f'programs/{self.tet}/', {'start': '2026-02-10', 'end': '2026-02-01'}, 400)
+        self.call('lead', 'patch', f'programs/{self.tet}/', {'start': '2020-01-01', 'end': '2020-02-01'})
+        self.assertTrue(any('thời gian chạy' in x for x in self.draft()['missing']))
+        CatalogItem.objects.filter(kind='mkt_program_info', code='khach').update(data={'need': True})
+        clear_cache()
+        self.assertIn('Khách phù hợp', self.call('lead', 'patch', f'programs/{self.seo}/', {'info': {}}, 400)['detail'])
+        self.call('lead', 'patch', f'programs/{self.seo}/', {'is_active': True})
+        self.assertIsNone(self.call('lead', 'patch', f'programs/{self.tet}/', {'long_term': True})['end'])
 
 
 for _n in [n for n in dir(MarketingTests) if n.startswith('test_')]:       # chỉ mượn setUp, không chạy lại bài của lớp cha

@@ -1,0 +1,34 @@
+import { useCallback, useEffect, useState } from 'react'
+import { getProgram } from '../../../api/marketing2'
+import { useCatalog } from '../../../store/configStore'
+import { Btn, Card, Drawer, Empty, Failed, Loading, Tag } from '../../../components/khung'
+import { dmt } from '../viec/shared'
+import { Platform, monthName, nf, vnd } from '../ads'
+
+const day = d => d.split('-').reverse().join('/'), cap = s => s[0].toUpperCase() + s.slice(1)
+const FIELD = { name: 'tên', clinic_id: 'cơ sở', service_id: 'dịch vụ', doctor_id: 'bác sĩ', long_term: 'kiểu chạy', start: 'từ ngày', end: 'đến ngày', is_active: 'đang dùng' }
+const PLAN = { draft: ['Đang soạn', ''], returned: ['Bị trả lại, cần sửa', 'rd'], pending: ['Chờ duyệt', 'wa'] }
+const Rows = ({ rows }) => <div style={{ display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', gap: '9px 14px' }}>{rows.map(([l, v]) => [<span key={l} className="kh-mu">{l}</span>, <span key={`${l}v`} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{v || <span className="kh-mu">Chưa có</span>}</span>])}</div>
+
+export default function ProgramDrawer({ id, month, stamp, onEdit, goPlan, onClose }) {
+  const [p, setP] = useState(null), [failed, setFailed] = useState(false), items = useCatalog('mkt_program_info')
+  const load = useCallback(() => getProgram(id, month).then(r => { setP(r.data); setFailed(false) }).catch(() => setFailed(true)), [id, month])
+  useEffect(() => { load() }, [load, stamp])
+  if (!p || p.id !== id) return <Drawer label="Chi tiết chương trình" onClose={onClose} head={<h2 style={{ flex: 1 }}>Chi tiết chương trình</h2>}>{failed ? <Failed onRetry={load} /> : <Loading />}</Drawer>
+  const sum = k => p.run.lines.reduce((s, x) => s + x[k], 0), link = v => (/^https?:\/\/\S+$/.test(v ?? '') ? <a className="kh-lnk" style={{ color: 'var(--c1)' }} href={v} target="_blank" rel="noreferrer">{v}</a> : v)
+  return <Drawer label={`Chi tiết ${p.name}`} onClose={onClose} head={<><h2>{p.name}</h2><Tag plain>{p.long_term ? 'Lâu dài' : 'Theo mùa'}</Tag>{!p.is_active && <Tag plain>Đã ngưng</Tag>}<span className="kh-r kh-fx">{onEdit && <Btn p onClick={() => onEdit(p)}>Sửa</Btn>}</span></>}>
+    <div className="kh-two">
+      <Card title="Thông tin chương trình"><div className="kh-bd"><Rows rows={[['Dịch vụ', p.service_name && `${p.service_name}, giá ${vnd(p.price)}`], ['Bác sĩ', p.doctor_name], ['Cơ sở', p.clinic_name || 'Mọi cơ sở'], ['Thời gian', p.long_term ? (p.start ? `Từ ${day(p.start)}, chạy lâu dài` : 'Chạy lâu dài') : p.start && p.end && `${day(p.start)} đến ${day(p.end)}`], ...items.filter(i => i.is_active || p.info[i.code]).map(i => [i.name, link(p.info[i.code])])]} /></div></Card>
+      <div className="kh-stk">
+        <Card title={cap(monthName(month))} extra={<>{p.run && (p.plan ? <Tag tone={PLAN[p.plan][1]} plain={!PLAN[p.plan][1]}>{PLAN[p.plan][0]}</Tag> : <Tag tone="ok">Đang áp dụng</Tag>)}{goPlan && <button type="button" className="kh-lnk kh-r" onClick={() => goPlan(month)}>Mở kế hoạch tháng</button>}</>}>
+          {!p.run ? <Empty title={`Chưa đặt gì cho ${monthName(month)}`}>{onEdit && p.can_set && <Btn onClick={() => onEdit(p)}>Đặt ưu đãi, ngân sách</Btn>}</Empty> : <>
+            <div className="kh-bd kh-stk"><Rows rows={[['Ưu đãi, quà tặng', p.run.offer || 'Không có'], ['Điều kiện', p.run.condition || 'Không có']]} />
+              {p.borrowed && <div className="kh-note wa">Tháng này chưa có kế hoạch được duyệt, đang chạy tiếp ngân sách cũ, không có quà.</div>}{p.plan && p.live && <div className="kh-note">Đây là bản đang đề xuất. Kế hoạch cũ vẫn chạy tới khi bản này được duyệt.</div>}</div>
+            {p.run.lines.map(l => <div key={l.platform} className="kh-row"><Platform code={l.platform} /><span style={{ flex: '1 1 0', minWidth: 0 }}>{l.runner_name || <span className="kh-bad">Chưa giao người chạy</span>}</span><span>{vnd(l.budget)}, {nf(l.leads)} SĐT</span></div>)}
+            <div className="kh-row"><b className="g">Cộng</b><b>{vnd(sum('budget'))}, {nf(sum('leads'))} SĐT</b></div></>}
+        </Card>
+        <Card title="Các tháng đã chạy">{!p.months.length ? <div className="kh-bd kh-mu">Chưa có tháng nào được duyệt.</div> : p.months.map(x => <div key={x.month} className="kh-row" style={{ alignItems: 'flex-start' }}><b style={{ width: 66 }}>{x.month.slice(5)}/{x.month.slice(0, 4)}</b><span style={{ flex: '1 1 0', minWidth: 0 }}>{x.offer || <span className="kh-mu">Không có ưu đãi</span>}{x.condition && <div className="kh-mu kh-sm">{x.condition}</div>}</span><span style={{ textAlign: 'right' }}>Đã chi {vnd(x.cost)}<div className="kh-mu kh-sm">Ngân sách {vnd(x.budget)}</div><div className="kh-mu kh-sm">Mục tiêu {nf(x.leads)} SĐT</div></span></div>)}</Card>
+        <Card title="Lịch sử sửa">{p.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g"><b>{l.by}</b> {l.fields.length ? `sửa ${l.fields.map(k => FIELD[k] ?? k.replace('Thông tin: ', '').toLowerCase()).join(', ')}` : 'thêm chương trình'}</span></div>)}</Card>
+      </div>
+    </div></Drawer>
+}

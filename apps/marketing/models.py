@@ -138,7 +138,11 @@ class Program(models.Model):
     name = models.CharField(max_length=100, unique=True)
     service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     doctor = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Trống: mọi cơ sở')
     long_term = models.BooleanField(default=True, help_text='Lâu dài: tháng sau tự chép sang kế hoạch. Tắt: theo mùa')
+    start = models.DateField(null=True, blank=True)
+    end = models.DateField(null=True, blank=True, help_text='Chỉ chương trình theo mùa mới có ngày kết thúc')
+    info = models.JSONField(default=dict, blank=True, help_text='{mã mục thông tin (mkt_program_info): nội dung}')
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

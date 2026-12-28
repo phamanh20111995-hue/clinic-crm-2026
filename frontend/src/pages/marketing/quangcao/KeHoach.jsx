@@ -7,7 +7,7 @@ import { Body, Btn, Card, Empty, Failed, Field, Loading, Modal, Tag, dm, errText
 import { PeopleOptions } from '../viec/dialogs'
 import { dmt, today } from '../viec/shared'
 import { Month, NumIn, Platform, addMonth, monthName, nf, thisMonth, usePlatforms, vnd } from '../ads'
-import { ProgramForm } from './ChuongTrinh'
+import { ProgramForm } from './ProgramForm'
 
 const ST = { draft: ['Đang soạn', ''], pending: ['Chờ duyệt', 'wa'], returned: ['Cần sửa', 'rd'], approved: ['Đã duyệt', 'ok'] }
 const pickForm = p => ({ focus: p.focus, goal: p.goal, other: p.other, content: p.content, items: p.items })
@@ -100,7 +100,7 @@ function NoteModal({ ask, value, onClose, onSave }) {
 }
 
 function Items({ v, base, edit, change, Note, Said }) {
-  const pf = usePlatforms(), [programs, setPrograms] = useState([]), [adding, setAdding] = useState(false)
+  const pf = usePlatforms(), [programs, setPrograms] = useState([]), [adding, setAdding] = useState(null)
   useEffect(() => { if (edit) getPrograms(thisMonth()).then(r => setPrograms(r.data.results)).catch(() => {}) }, [edit])
   const was = useMemo(() => Object.fromEntries((base?.items ?? []).filter(i => i.on).map(i => [i.program, i])), [base]), t = totalsOf(v)
   const setItem = (id, x) => change(o => ({ items: o.items.map(i => (i.program === id ? { ...i, ...(typeof x === 'function' ? x(i) : x) } : i)) }))
@@ -109,11 +109,11 @@ function Items({ v, base, edit, change, Note, Said }) {
   const add = p => change(o => ({ items: [...o.items, { program: p.id, name: p.name, long_term: p.long_term, on: true, offer: '', condition: '', lines: pf.active[0] ? [{ platform: pf.active[0].code, runner: null, budget: 0, leads: 0 }] : [] }] }))
   const cpl = (b, l) => (l ? vnd(b / l) : '—'), rows = v.items.filter(i => edit || i.on), s = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0)
   return <div className="kh-lst" style={{ flex: 'none' }}>
-    <div className="kh-hd"><h3>Chương trình, ưu đãi, ngân sách quảng cáo</h3>{edit && <span className="kh-r kh-fx">{left.length > 0 && <select className="kh-in" style={{ width: 230 }} value="" aria-label="Thêm chương trình có sẵn" onChange={e => add(left.find(p => p.id === +e.target.value))}><option value="">Thêm chương trình có sẵn</option>{left.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}<Btn onClick={() => setAdding(true)}><IconPlus size={15} />Chương trình mới</Btn></span>}</div>
+    <div className="kh-hd"><h3>Chương trình, ưu đãi, ngân sách quảng cáo</h3>{edit && <span className="kh-r kh-fx">{left.length > 0 && <select className="kh-in" style={{ width: 230 }} value="" aria-label="Thêm chương trình có sẵn" onChange={e => add(left.find(p => p.id === +e.target.value))}><option value="">Thêm chương trình có sẵn</option>{left.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}<Btn onClick={() => setAdding({})}><IconPlus size={15} />Chương trình mới</Btn></span>}</div>
     {!rows.length ? <Empty title="Chưa có chương trình nào trong kế hoạch" /> : <div className="kh-tw"><table><thead><tr>{edit && <th>Chạy</th>}<th>Chương trình, nền tảng</th><th>Ưu đãi, quà tặng</th><th>Điều kiện, người chạy</th><th className="n">Ngân sách</th><th className="n">SĐT</th><th className="n">Chi phí / SĐT</th><th aria-label="Thao tác" /></tr></thead>
       <tbody>{rows.map(i => { const o = was[i.program], b = s(i.lines, 'budget'), l = s(i.lines, 'leads'); return [
         <tr key={i.program} style={{ background: '#fafbfd', opacity: i.on ? 1 : .55 }}>{edit && <td><input type="checkbox" aria-label={`Chạy ${i.name}`} checked={i.on} onChange={e => setItem(i.program, { on: e.target.checked })} /></td>}
-          <td style={{ minWidth: 170 }}><b>{i.name}</b> {base && !o && <Tag tone="ok" plain>Mới</Tag>}<div className="kh-mu kh-sm">{i.long_term ? 'Lâu dài' : 'Theo mùa'}</div></td>
+          <td style={{ minWidth: 170 }}>{edit && programs.some(p => p.id === i.program) ? <button type="button" className="kh-lnk" title="Sửa thông tin chương trình" onClick={() => setAdding(programs.find(p => p.id === i.program))}>{i.name}</button> : <b>{i.name}</b>} {base && !o && <Tag tone="ok" plain>Mới</Tag>}<div className="kh-mu kh-sm">{i.long_term ? 'Lâu dài' : 'Theo mùa'}</div></td>
           <td style={{ minWidth: 210 }}>{edit ? <input className="kh-in" maxLength={200} aria-label={`Ưu đãi ${i.name}`} value={i.offer} onChange={e => setItem(i.program, { offer: e.target.value })} /> : i.offer || '—'}{o && o.offer !== i.offer && <div className="kh-mu kh-sm">Trước: {o.offer || 'không có'}</div>}<Said k={`p${i.program}`} /></td>
           <td style={{ minWidth: 160 }}>{edit ? <input className="kh-in" maxLength={200} aria-label={`Điều kiện ${i.name}`} value={i.condition} onChange={e => setItem(i.program, { condition: e.target.value })} /> : i.condition || '—'}</td>
           <td className="n"><b>{vnd(b)}</b>{o && s(o.lines, 'budget') !== b && <div className="kh-mu kh-sm">Trước: {vnd(s(o.lines, 'budget'))}</div>}</td><td className="n"><b>{l}</b></td><td className="n">{cpl(b, l)}</td><td className="n"><Note k={`p${i.program}`} label={i.name} />{edit && <button type="button" className="kh-ic" aria-label={`Bỏ ${i.name} khỏi kế hoạch`} onClick={() => change(x => ({ items: x.items.filter(y => y.program !== i.program) }))}><IconTrash size={16} /></button>}</td></tr>,
@@ -124,7 +124,7 @@ function Items({ v, base, edit, change, Note, Said }) {
           <td className="n">{edit && i.lines.length > 1 && <button type="button" className="kh-ic" aria-label={`Bỏ ${pf.name(x.platform)} khỏi ${i.name}`} onClick={() => setItem(i.program, y => ({ lines: y.lines.filter((_, k) => k !== n) }))}><IconTrash size={16} /></button>}</td></tr>) : []),
         edit && i.on && free(i).length > 0 && <tr key={`${i.program}+`}><td /><td colSpan={7} style={{ paddingLeft: 26 }}><button type="button" className="kh-lnk" onClick={() => setItem(i.program, y => ({ lines: [...y.lines, { platform: free(y)[0].code, runner: null, budget: 0, leads: 0 }] }))}>+ Thêm nền tảng cho {i.name}</button></td></tr>] })}</tbody>
       <tfoot><tr>{edit && <td />}<td><b>Cộng</b></td><td /><td /><td className="n"><b>{vnd(t.ads)}</b></td><td className="n"><b>{t.leads}</b></td><td className="n"><b>{t.cpl ? vnd(t.cpl) : '—'}</b></td><td /></tr></tfoot></table></div>}
-    {adding && <ProgramForm onClose={() => setAdding(false)} onDone={p => { setPrograms(l => [...l, p]); add(p) }} />}
+    {adding && <ProgramForm row={adding.id ? adding : undefined} inPlan onClose={() => setAdding(null)} onDone={p => { setPrograms(l => [...l.filter(x => x.id !== p.id), p]); if (adding.id) setItem(p.id, { name: p.name, long_term: p.long_term }); else add(p) }} />}
   </div>
 }
 

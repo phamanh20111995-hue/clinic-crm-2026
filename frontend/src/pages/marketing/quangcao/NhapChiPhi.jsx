@@ -24,7 +24,7 @@ export default function NhapChiPhi({ goPlan }) {
   const runners = [...new Map((d?.lines ?? []).filter(l => l.runner).map(l => [l.runner, l.runner_name])).entries()], used = [...new Set((d?.lines ?? []).map(l => l.platform))]
   const lines = (d?.lines ?? []).filter(l => (!f.nt || l.platform === f.nt) && (!f.ngc || l.runner === +f.ngc))
   const colsOf = l => ['cost', ...['msg', 'view', 'click'].filter(k => pf.cols(l.platform).includes(k) && (k === 'msg' || f.them || f.kieu === 'ngay'))]
-  const yesterday = addDays(now, -1), miss = (l, day) => l.start && day >= l.start && day <= yesterday && val(l, day, 'cost') === null
+  const yesterday = addDays(now, -1), miss = (l, day) => l.start && day >= l.start && (!l.end || day <= l.end) && day <= yesterday && val(l, day, 'cost') === null
   const holes = lines.flatMap(l => days.filter(x => miss(l, x)).map(x => [l, x])), locked = day => !!d?.lock_before && day < d.lock_before
   const bad = Object.values(edits).some(v => Number.isNaN(parseNum(v)))
 

@@ -152,6 +152,12 @@ def _channel_data(d, item):
     return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
 
 
+def _info_data(d, item):
+    if not isinstance(d.get('need', False), bool):
+        raise ValueError('Lựa chọn không hợp lệ.')
+    return {'need': d.get('need', False)}
+
+
 def _platform_data(d, item):
     """cols: các ô phải nhập ngoài chi phí. Đã có số thì không bỏ cột."""
     cols = d.get('cols', [])
@@ -265,6 +271,10 @@ KINDS = {
         _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click']),
         _s('gg', 'Google', '#ea8600', cols=['view', 'click']), _s('zl', 'Zalo', '#0ea5e9', cols=['msg', 'view', 'click']),
     ), used=lambda i: _mkt('AdCost', platform=i.code) + _mkt('PlanLine', platform=i.code), has_color=True, clean_data=_platform_data, busy=_platform_busy),
+    'mkt_program_info': Kind('Mục thông tin chương trình', (
+        _s('khach', 'Khách phù hợp', need=False), _s('manh', 'Điểm mạnh, khác nơi khác', need=False), _s('tu_van', 'Câu tư vấn cho Tele, Sale', need=False),
+        _s('tranh', 'Điều không được nói', need=False), _s('link', 'Trang đích, link bài', need=False), _s('ghi_chu', 'Ghi chú', need=False),
+    ), used=lambda i: sum(bool((b or {}).get(i.code)) for b in django_apps.get_model('marketing', 'Program').objects.values_list('info', flat=True)), clean_data=_info_data),
     'mkt_other_cost': Kind('Chi phí ngoài quảng cáo', (
         _s('quay', 'Quay dựng, chụp ảnh'), _s('ctv', 'Cộng tác viên'), _s('nhom', 'Phí nhóm, seeding'), _s('kol', 'Người nổi tiếng, khách đồng hành'),
         _s('cong_cu', 'Phần mềm, công cụ'),

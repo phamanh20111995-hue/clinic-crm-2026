@@ -4,7 +4,7 @@ import QuyDinhPage from './QuyDinhPage'
 import { QUANG_CAO } from './quyDinh'
 import { Head } from './ui'
 
-const TABS = [['mkt_platform', 'Nền tảng quảng cáo'], ['quy-dinh', 'Hạn, khoá sửa, cảnh báo'], ['mkt_other_cost', 'Chi phí ngoài quảng cáo']]
+const TABS = [['mkt_platform', 'Nền tảng quảng cáo'], ['quy-dinh', 'Hạn, khoá sửa, cảnh báo'], ['mkt_other_cost', 'Chi phí ngoài quảng cáo'], ['mkt_program_info', 'Mục thông tin chương trình']]
 
 export default function QuangCaoPage({ onDirty }) {
   const [tab, setTab] = useState(TABS[0][0]), [dirty, setDirty] = useState(false)

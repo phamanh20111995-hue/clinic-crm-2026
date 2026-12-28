@@ -104,6 +104,8 @@ def missing(plan):
             out.append(f'{name}: chưa chọn nền tảng.')
         if not i.program.is_active:
             out.append(f'{name}: chương trình đã ngưng.')
+        if (i.program.start and i.program.start >= next_month(plan.month)) or (i.program.end and i.program.end < plan.month):
+            out.append(f'{name}: thời gian chạy của chương trình không nằm trong tháng này.')
         for x in lines:
             where = f'{name}, {catalog_name("mkt_platform", x.platform)}'
             if x.platform not in live:
