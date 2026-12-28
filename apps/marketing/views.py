@@ -14,6 +14,7 @@ from apps.cauhinh.codes import next_code
 from apps.cauhinh.period import in_period
 from apps.cauhinh.services import catalog_name
 from apps.chat.notifications import notify_event
+from apps.integrations.sync import kick
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
@@ -71,6 +72,7 @@ def _full(request, pk, team, status=200):
 @permission_classes([IsAuthenticated])
 def team_view(request):
     """Bộ phận, người thuộc bộ phận và số việc đang chờ mình."""
+    kick()                                              # tới giờ thì lấy số quảng cáo ở luồng riêng
     user, team = request.user, Team()
     mine = team.of(user)
     rows = [task_row(t, user, team, mine) for t in _tasks(user, team).filter(OPEN_Q)] if scope(user, 'mkt.read') else []

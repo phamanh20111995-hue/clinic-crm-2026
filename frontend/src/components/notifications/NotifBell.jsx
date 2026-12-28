@@ -63,6 +63,8 @@ export default function NotifBell() {
       path = `/marketing?tab=toi&viec=${n.data?.task_id}`
     } else if (nType === 'mkt_decision') {
       path = '/marketing?tab=toi'
+    } else if (nType === 'mkt_connect') {
+      path = can('connect.manage') ? '/cai-dat?trang=ket-noi' : '/marketing?tab=cd&phan=ads'
     } else if (nType === 'mkt_shoot') {
       path = '/marketing?tab=lichquay'
     } else if (nType === 'mkt_seed') {

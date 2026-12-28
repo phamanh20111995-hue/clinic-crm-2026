@@ -98,3 +98,15 @@ export const saveDecision = (id, data) => (id ? api.patch(`${B}/decisions/${id}/
 export const deleteDecision = (id) => api.delete(`${B}/decisions/${id}/`)
 export const saveLesson = (id, data) => (id ? api.patch(`${B}/lessons/${id}/`, data) : api.post(`${B}/lessons/`, data))
 export const deleteLesson = (id) => api.delete(`${B}/lessons/${id}/`)
+
+/* Chiến dịch trên nền tảng quảng cáo */
+export const getCampaigns = (params) => api.get(`${B}/campaigns/`, { params })
+/** program: id hoặc null (bỏ gom); skip: không tính */
+export const assignCampaigns = (ids, program, skip) => api.post(`${B}/campaigns/assign/`, { ids, program, skip })
+export const getNameRules = () => api.get(`${B}/campaigns/rules/`)
+export const saveNameRule = (id, data) => (id ? api.patch(`${B}/campaigns/rules/${id}/`, data) : api.post(`${B}/campaigns/rules/`, data))
+export const deleteNameRule = (id) => api.delete(`${B}/campaigns/rules/${id}/`)
+/** FormData: file, platform, columns (JSON), save=1 mới ghi */
+export const importAds = (data) => api.post(`${B}/campaigns/import/`, data, form(data))
+export const getImports = () => api.get(`${B}/campaigns/import/`)
+export const undoImport = (id) => api.delete(`${B}/campaigns/import/${id}/`)

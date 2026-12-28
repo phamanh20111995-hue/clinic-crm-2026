@@ -40,6 +40,7 @@ EVENTS = {
     'mkt_reply': Event('Marketing: câu trả lời mẫu chờ duyệt', 'Người duyệt', type='mkt_asset'),
     'mkt_request': Event('Marketing: có yêu cầu mới', roles=('LEAD_MKT',), type='mkt_request'),
     'mkt_answer': Event('Marketing: yêu cầu được trả lời hoặc làm xong', 'Người gửi yêu cầu', type='mkt_request'),
+    'mkt_connect': Event('Kết nối quảng cáo bị mất hoặc sắp hết hạn', roles=('LEAD_MKT', 'CHU_DN'), type='mkt_connect'),
     'mkt_decision': Event('Marketing: được giao việc ở họp tuần', 'Người được giao', type='mkt_decision'),
     'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),

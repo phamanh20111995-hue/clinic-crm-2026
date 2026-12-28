@@ -23,6 +23,7 @@ import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKE
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import BoMauPage from './BoMauPage'
+import KetNoiPage from './KetNoiPage'
 import NhieuDanhMuc from './NhieuDanhMuc'
 import QuangCaoPage from './QuangCaoPage'
 import './caidat.css'
@@ -72,6 +73,7 @@ const VIEWS = {
   'seed-quy-dinh': (p) => <QuyDinhPage key="seed" title="Quy định Seeding" blocks={SEEDING} {...p} />,
   'seed-danh-muc': () => <NhieuDanhMuc key="sdm" title="Nơi đăng, lý do" tabs={[['mkt_seed_place', 'Nơi đăng seeding'], ['mkt_seed_drop', 'Lý do không tiềm năng']]} />,
   'mkt-quy-dinh': (p) => <QuyDinhPage key="mkt" title="Quy định Marketing" blocks={MARKETING} {...p} />,
+  'ket-noi': () => <KetNoiPage />,
   'nhat-ky': () => <NhatKyPage />,
 }
 

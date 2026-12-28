@@ -29,7 +29,7 @@ const TEXT = ['program', 'platform', 'angle', 'media', 'month', 'maker', 'extern
 export function AdForm({ a, only, program, onClose, onDone }) {
   const pf = usePlatforms(), { team } = useMkt(), can = (p, x) => !only || only.includes(`${p}|${x}`)
   const [f, setF] = useState(() => ({ program: program ?? null, platform: pf.active[0]?.code ?? '', angle: '', media: 'video', month: thisMonth(), maker: null, external_id: '', ...Object.fromEntries([...TEXT, ...NUM].filter(k => a && k in a).map(k => [k, a[k]])), leads: a?.typed ?? null, freq: a?.freq ?? '', counted_at: a?.counted_at && a.cost != null ? a.counted_at : today() }))
-  const set = v => setF(o => ({ ...o, ...v })), video = f.media === 'video', num = (k, l, max, help) => <Field label={l} help={help}><NumIn nullable width="100%" label={l} max={max} value={f[k]} onChange={v => set({ [k]: v })} /></Field>
+  const set = v => setF(o => ({ ...o, ...v })), video = f.media === 'video', num = (k, l, max, help, off) => <Field label={l} help={help}><NumIn nullable disabled={off} width="100%" label={l} max={max} value={f[k]} onChange={v => set({ [k]: v })} /></Field>
   const mine = only && f.program && !can(f.program, f.platform), freq = String(f.freq).trim().replace(',', '.'), badFreq = freq !== '' && !(Number(freq) >= 0), has = [...NUM, 'leads'].some(k => f[k] != null) || freq !== ''
   const submit = async () => {
     const r = await saveAdCreative(a?.id, { ...f, freq: freq === '' ? null : Number(freq), hook: video ? f.hook : null, hold: video ? f.hold : null, counted_at: has ? f.counted_at : undefined })
@@ -42,11 +42,11 @@ export function AdForm({ a, only, program, onClose, onDone }) {
     <div className="kh-g2 w"><Field label="Dạng"><select className="kh-in" value={f.media} onChange={e => set({ media: e.target.value })}><option value="video">Video</option><option value="anh">Ảnh</option></select></Field>
       <div className="kh-f"><span>Bắt đầu chạy từ</span><Month value={f.month} onChange={month => set({ month })} /></div>
       <Field label={video ? 'Người dựng' : 'Người thiết kế'}><select className="kh-in" value={f.maker ?? ''} onChange={e => set({ maker: e.target.value ? +e.target.value : null })}><PeopleOptions dept={video ? 'video' : 'design'} /></select></Field>
-      <Field label="Mã quảng cáo" help="Mã trên trình quản lý quảng cáo, để sau này tự kéo số. Chưa có thì để trống."><input className="kh-in" maxLength={60} value={f.external_id} onChange={e => set({ external_id: e.target.value })} /></Field></div>
-    <div style={{ borderTop: '1px solid var(--ln)', paddingTop: 14 }}><h3 style={{ fontWeight: 600, fontSize: 15 }}>Số từ lúc chạy tới nay</h3><div className="kh-mu kh-sm">Chép từ trình quản lý quảng cáo, mỗi lần nhập là số cộng dồn mới nhất. Chưa chạy thì để trống.</div></div>
-    <div className="kh-g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>{num('cost', 'Đã chi (đ)')}{num('view', 'Hiển thị')}{num('click', 'Bấm')}{video && num('hook', 'Dừng xem 3 giây (%)', 100)}{video && num('hold', 'Xem tiếp (%)', 100)}
+      <Field label="Mã quảng cáo" help="Mã trên trình quản lý quảng cáo. Có mã thì số tự vào đúng mẫu khi nhập từ file hoặc nối Facebook."><input className="kh-in" maxLength={60} value={f.external_id} onChange={e => set({ external_id: e.target.value })} /></Field></div>
+    <div style={{ borderTop: '1px solid var(--ln)', paddingTop: 14 }}><h3 style={{ fontWeight: 600, fontSize: 15 }}>Số từ lúc chạy tới nay</h3><div className="kh-mu kh-sm">{a?.auto ? 'Chi phí, hiển thị, bấm tự cộng từ file hoặc kết nối. Các ô còn lại nhập tay.' : 'Chép từ trình quản lý quảng cáo, mỗi lần nhập là số cộng dồn mới nhất. Chưa chạy thì để trống.'}</div></div>
+    <div className="kh-g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>{num('cost', 'Đã chi (đ)', undefined, undefined, a?.auto)}{num('view', 'Hiển thị', undefined, undefined, a?.auto)}{num('click', 'Bấm', undefined, undefined, a?.auto)}{video && num('hook', 'Dừng xem 3 giây (%)', 100)}{video && num('hold', 'Xem tiếp (%)', 100)}
       <Field label="Một người gặp lại (lần)" help={badFreq ? 'Nhập số, ví dụ 2,1' : undefined}><input className="kh-in" style={{ height: 30, textAlign: 'right' }} inputMode="decimal" value={String(f.freq ?? '').replace('.', ',')} onChange={e => set({ freq: e.target.value })} /></Field>
-      <Field label="Số tính tới ngày"><input type="date" className="kh-in" style={{ height: 30 }} max={today()} value={f.counted_at ?? ''} onChange={e => set({ counted_at: e.target.value })} /></Field></div>
+      <Field label="Số tính tới ngày"><input type="date" className="kh-in" style={{ height: 30 }} max={today()} disabled={a?.auto} value={f.counted_at ?? ''} onChange={e => set({ counted_at: e.target.value })} /></Field></div>
     {num('leads', 'SĐT ra từ mẫu này', undefined, `Để trống thì phần mềm đếm khách đã chọn mẫu này khi tạo khách${a ? `, đang có ${nf(a.linked)}` : ''}.`)}
   </Modal>
 }

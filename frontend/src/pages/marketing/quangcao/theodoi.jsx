@@ -10,4 +10,4 @@ export function useMonth(month) {
 }
 
 /** Bảng trong thẻ. cols: [[tên cột, là số]]. */
-export const Table = ({ cols, children, foot }) => <div className="kh-lst td-t"><div className="kh-tw"><table><thead><tr>{cols.filter(Boolean).map(([l, n]) => <th key={l} className={n ? 'n' : ''}>{l}</th>)}</tr></thead><tbody>{children}</tbody>{foot && <tfoot>{foot}</tfoot>}</table></div></div>
+export const Table = ({ cols, children, foot }) => <div className="kh-lst td-t"><div className="kh-tw"><table><thead><tr>{cols.filter(Boolean).map(([l, n], i) => <th key={i} className={n ? 'n' : ''}>{l}</th>)}</tr></thead><tbody>{children}</tbody>{foot && <tfoot>{foot}</tfoot>}</table></div></div>

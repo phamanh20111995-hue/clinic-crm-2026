@@ -39,7 +39,7 @@ class AssetTests(C2Base):
         today = timezone.localdate()
         a = self.asset(has_customer=True, consent_until=(today - timedelta(days=1)).isoformat())
         self.assertEqual((a['consent'], a['preview'], a['no']), ('dead', 'image', 1))
-        self.assertNotIn('a.jpg', a['url'])                               # đường dẫn ngẫu nhiên
+        self.assertNotIn('/a.jpg', a['url'])                               # đường dẫn ngẫu nhiên
         d = self.call('viet', 'patch', f"assets/{a['id']}/", {'consent_until': (today + timedelta(days=5)).isoformat()})
         self.assertEqual(d['consent'], 'soon')
         d = self.call('viet', 'patch', f"assets/{a['id']}/", {'consent_until': None})

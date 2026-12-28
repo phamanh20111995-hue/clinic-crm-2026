@@ -17,6 +17,7 @@ from apps.contracts.models import ExpenseRequest
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
+from . import campaigns
 from . import planning as P
 from . import results as R
 from .flow import Team, fail
@@ -166,6 +167,9 @@ def todos(month, user, book, lines):
     n = R.unassigned(month).count()
     if n:
         add('wa', 'Chưa rõ chương trình', f'{n} khách từ quảng cáo chưa gắn chương trình', tab='cd', thang=key, gan='1')
+    n, cost = campaigns.loose()
+    if n:
+        add('wa', 'Chưa gom', f'{n} chiến dịch chưa biết thuộc chương trình nào, đã tiêu {dots(cost)}đ', tab='cd', phan='ads', gom='0')
     late = TaskStep.objects.filter(task__status__in=ContentTask.OPEN, order=F('task__current'), due__lt=today).count()
     if late:
         add('rd', 'Trễ hạn', f'{late} việc nội dung đang trễ', tab='viec', tre='1')

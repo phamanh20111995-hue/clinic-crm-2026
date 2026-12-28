@@ -139,7 +139,7 @@ def ad_rows(qs, user=None):
         out.append({'id': a.pk, 'name': ad_name(a), 'program': a.program_id, 'program_name': a.program.name, 'platform': a.platform, 'month': f'{a.month:%Y-%m}', 'angle': a.angle,
                     'media': a.media, 'version': a.version, 'external_id': a.external_id, 'task': a.task_id, 'link': next(iter(a.task.links.values()), '') if a.task else '', 'maker': a.maker_id,
                     'maker_name': _name(a.maker), **{k: getattr(a, k) for k in ('cost', 'view', 'click', 'hook', 'hold')}, 'freq': freq, 'typed': a.leads, 'linked': got.get(a.pk, 0), 'leads': n,
-                    'cap': top, 'counted_at': a.counted_at, 'is_off': a.is_off, 'verdict': verdict(a.cost, n, a.media, a.hook, freq, top), 'can_edit': right(a.program_id, a.platform)})
+                    'cap': top, 'counted_at': a.counted_at, 'auto': a.auto, 'is_off': a.is_off, 'verdict': verdict(a.cost, n, a.media, a.hook, freq, top), 'can_edit': right(a.program_id, a.platform)})
     return sorted(out, key=lambda x: (x['is_off'], -(x['cost'] or 0), -x['id']))
 
 
@@ -178,6 +178,8 @@ def _save_ad(a, d, user):
         raise PermissionDenied('Bạn không chạy chương trình này trên nền tảng này.')
     if a.external_id and AdCreative.objects.filter(platform=a.platform, external_id=a.external_id).exclude(pk=a.pk).exists():
         fail('Mã quảng cáo này đã gắn cho mẫu khác.')
+    if a.auto and any(k in d and d[k] != getattr(a, k) for k in ('cost', 'view', 'click')):
+        fail('Chi phí, hiển thị, bấm của mẫu này cộng từ file hoặc kết nối, không sửa tay.')
     touched = False
     for k, (label, top) in NUMS.items():
         if k in d:
@@ -194,11 +196,11 @@ def _save_ad(a, d, user):
         a.freq = v
     if a.view is not None and a.click is not None and a.click > a.view:
         fail('Số bấm nhiều hơn số hiển thị, kiểm tra lại.')
-    if 'counted_at' in d and d['counted_at']:
+    if 'counted_at' in d and d['counted_at'] and not a.auto:
         a.counted_at = _date(d['counted_at'], 'Ngày của số')
         if a.counted_at > timezone.localdate():
             fail('Số tính tới ngày chưa tới.')
-    elif touched:
+    elif touched and not a.auto:
         a.counted_at = timezone.localdate()
     if a.media == a.IMAGE:
         a.hook = a.hold = None

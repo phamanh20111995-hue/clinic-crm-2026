@@ -23,8 +23,9 @@ from apps.services.models import Service
 from . import planning as P
 from . import results as R
 from .bulk import create_many
+from .campaigns import loose
 from .flow import Team, fail, need_manage
-from .models import AdCost, AdCreative, ContentTask, Lesson, MonthClose, Plan, PlanItem, PlanLine, Program
+from .models import AdCost, AdCreative, CampaignDay, ContentTask, Lesson, MonthClose, Plan, PlanItem, PlanLine, Program
 from .quality import ad_rows, lesson_row
 
 COLS = {'cost': 'Chi phí', 'msg': 'Tin nhắn', 'view': 'Hiển thị', 'click': 'Bấm'}
@@ -200,7 +201,9 @@ def programs_view(request):
               for i in draft.items.all() if i.on} if draft else {}
     used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True)) | set(ContentTask.objects.filter(program__isnull=False).values_list('program', flat=True)) \
         | set(Customer.objects.filter(program__isnull=False).values_list('program', flat=True)) | set(AdCreative.objects.values_list('program', flat=True)) | set(Lesson.objects.filter(program__isnull=False).values_list('program', flat=True))
+    n, cost = loose()
     return Response({
+        'loose': {'n': n, 'cost': cost},
         'common': _common(month, draft) if can(request.user, 'mkt.manage') else None, 'direct': not duyet.build_chain(P.FLOW, request.user.role),
         'plan_draft': {'id': draft.pk, 'budget': sum(x['budget'] for v in inside.values() for x in v['draft_lines']), 'leads': sum(x['leads'] for v in inside.values() for x in v['draft_lines']), 'status': draft.status, 'version': draft.version, 'gaps': [{'at': k, 'text': t} for k, t in P.gaps(draft)] if draft.status != Plan.PENDING else []} if draft else None,
         'closed': MonthClose.objects.filter(month=month).exists(),
@@ -242,6 +245,8 @@ def _program_detail(p, month, user):
             'months': [{'month': f'{k:%Y-%m}', **v} for k, v in sorted(rows.items(), reverse=True)][:24],
             'tasks': [{'id': t.pk, 'title': t.title, 'type': t.type, 'status': t.status, 'due': t.due, 'step': next((s.name for s in t.steps.all() if s.order == t.current), '') if t.status == t.DOING else t.get_status_display()}
                       for t in p.tasks.exclude(status=ContentTask.CANCELLED).filter(Q(status__in=ContentTask.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps')[:100]],
+            'campaigns': [{'id': r['campaign'], 'name': r['campaign__name'], 'platform': r['campaign__platform'], 'cost': r['cost']} for r in CampaignDay.objects.filter(
+                campaign__program=p, campaign__is_skip=False, date__gte=month, date__lt=P.next_month(month)).values('campaign', 'campaign__name', 'campaign__platform').annotate(cost=Sum('cost')).order_by('-cost')],
             'ads': ad_rows(p.ads.all(), user), 'lessons': [lesson_row(x) for x in p.lessons.select_related('program', 'created_by')], 'stages': dict(p.tasks.exclude(status=ContentTask.CANCELLED).order_by().values('stage').annotate(n=Count('pk')).values_list('stage', 'n')),
             'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'fields': list(x.changes), 'reason': x.reason, 'action': x.action, 'at': x.created_at}
                     for x in ActivityLog.objects.filter(target_type='marketing.program', target_id=p.pk).exclude(action='mkt.cost')[:30]]}
@@ -488,7 +493,7 @@ def costs_view(request):
     return Response({
         'month': f'{month:%Y-%m}', 'closed': MonthClose.objects.filter(month=month).exists(), 'lock_before': floor, 'today': today,
         'lines': sorted(lines.values(), key=lambda x: (order.get(x['platform'], 99), x['name'])),
-        'cells': [{'program': c.program_id, 'platform': c.platform, 'date': c.date, **{k: getattr(c, k) for k in COLS}} for c in cells
+        'cells': [{'program': c.program_id, 'platform': c.platform, 'date': c.date, 'auto': c.auto, **{k: getattr(c, k) for k in COLS}} for c in cells
                   if (c.program_id, c.platform) in lines],
         'got': [{'program': p, 'platform': pf, 'date': d, 'leads': v['leads'], 'arrived': v['arrived']} for (p, pf, d), v in days.items() if (p, pf) in lines]})
 
@@ -515,6 +520,8 @@ def _save_cells(cells, lines, month, floor, user):
         if floor and day < floor:
             fail(f'{where}: quá hạn tự sửa, nhờ Lead Marketing sửa.')
         row = AdCost.objects.select_for_update().filter(program_id=key[0], platform=key[1], date=day).first() or AdCost(program_id=key[0], platform=key[1], date=day)
+        if row.auto and any(k in x and x[k] != getattr(row, k) for k in COLS):
+            fail(f'{where}: số lấy từ các chiến dịch, không sửa tay. Sửa ở Chương trình, Chiến dịch quảng cáo.')
         for k in COLS:
             if k not in x:
                 continue

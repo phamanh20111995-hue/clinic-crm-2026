@@ -1,11 +1,17 @@
 from django.urls import path
 
-from . import assets, bulk, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
+from . import assets, bulk, campaigns, importer, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
 
 urlpatterns = [
     path('team/', views.team_view),
     path('tasks/', views.tasks_view),
     path('tasks/batch/', bulk.batch_view),
+    path('campaigns/', campaigns.campaigns_view),
+    path('campaigns/assign/', campaigns.assign_view),
+    path('campaigns/rules/', campaigns.rules_view),
+    path('campaigns/rules/<int:pk>/', campaigns.rule_view),
+    path('campaigns/import/', importer.import_view),
+    path('campaigns/import/<int:pk>/', importer.import_item),
     path('ads/', quality.ads_view),
     path('ads/<int:pk>/', quality.ad_view),
     path('posts/', quality.posts_view),

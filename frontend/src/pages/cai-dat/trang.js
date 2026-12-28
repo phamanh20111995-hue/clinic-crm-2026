@@ -1,5 +1,5 @@
 import {
-  IconArrowBackUp,
+  IconArrowBackUp, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
@@ -53,6 +53,9 @@ export const GROUPS = [
     { key: 'di-muon', label: 'Đi muộn', Icon: IconClockExclamation, find: 'phạt trừ lương phút trễ' },
     { key: 'thue-bao-hiem', label: 'Thuế, bảo hiểm', Icon: IconPercentage, find: 'tncn bhxh bhyt bhtn giảm trừ người phụ thuộc trần' },
     { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },
+  ] },
+  { label: 'Kết nối', Icon: IconPlugConnected, pages: [
+    { key: 'ket-noi', perm: ['connect.manage'], label: 'Quảng cáo, fanpage', Icon: IconPlugConnected, find: 'facebook ads tiktok zalo pancake mã truy cập api token tự lấy số' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
     { key: 'nhan-vien', perm: ['users.manage'], label: 'Nhân viên, tài khoản', Icon: IconUserCog, find: 'thêm người dùng tạo tài khoản mật khẩu link mời khoá nghỉ việc quên email cơ sở được phép nhân sự' },

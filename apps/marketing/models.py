@@ -271,6 +271,8 @@ class AdCost(models.Model):
     msg = models.PositiveIntegerField(null=True, blank=True)
     view = models.PositiveBigIntegerField(null=True, blank=True)
     click = models.PositiveIntegerField(null=True, blank=True)
+    auto = models.BooleanField(default=False, help_text='Cộng từ các chiến dịch, không sửa tay')
+    kept = models.JSONField(null=True, blank=True, help_text='Số nhập tay trước khi số tự động thay vào, để trả lại khi bỏ số tự động')
     updated_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -278,6 +280,74 @@ class AdCost(models.Model):
         verbose_name = 'Chi phí quảng cáo ngày'
         ordering = ['date']
         constraints = [models.UniqueConstraint(fields=['program', 'platform', 'date'], name='mkt_cost_day_uniq')]
+
+
+class ImportBatch(models.Model):
+    """Một lần nhập số từ file. columns: cột nào ứng với ô nào, lần sau tự nhớ."""
+    platform = models.CharField(max_length=60)
+    file_name = models.CharField(max_length=200)
+    columns = models.JSONField(default=dict)
+    stats = models.JSONField(default=dict)
+    user = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Lần nhập số quảng cáo'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.file_name
+
+
+class Campaign(models.Model):
+    """Chiến dịch trên trình quản lý quảng cáo: rất nhiều, lấy tự động hoặc từ file, không nhập tay. Gom vào chương trình thì chi phí mới tính."""
+    platform = models.CharField(max_length=60, help_text='Mã nền tảng (mkt_platform)')
+    external_id = models.CharField(max_length=60, blank=True, help_text='Trống khi file không có cột mã')
+    account = models.CharField(max_length=60, blank=True)
+    name = models.CharField(max_length=300)
+    program = models.ForeignKey(Program, null=True, blank=True, on_delete=models.SET_NULL, related_name='campaigns')
+    how = models.CharField(max_length=60, blank=True, help_text='Chữ của quy tắc đã gom; trống khi gom tay')
+    is_skip = models.BooleanField(default=False, help_text='Không tính, ví dụ chiến dịch chạy thử')
+    is_on = models.BooleanField(null=True, help_text='Trống: không rõ, file không ghi')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Chiến dịch quảng cáo'
+        ordering = ['name']
+        constraints = [models.UniqueConstraint(fields=['platform', 'external_id'], condition=~models.Q(external_id=''), name='mkt_campaign_ext_uniq')]
+        indexes = [models.Index(fields=['platform', 'name'], name='mkt_campaign_name_idx')]
+
+    def __str__(self):
+        return self.name
+
+
+class CampaignDay(models.Model):
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name='days')
+    date = models.DateField()
+    cost = models.PositiveBigIntegerField(default=0)
+    msg = models.PositiveIntegerField(default=0)
+    view = models.PositiveBigIntegerField(default=0)
+    click = models.PositiveIntegerField(default=0)
+    batch = models.ForeignKey(ImportBatch, null=True, blank=True, on_delete=models.SET_NULL, related_name='days', help_text='Trống: tự lấy qua kết nối')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['campaign', 'date'], name='mkt_campaign_day_uniq')]
+        indexes = [models.Index(fields=['date'], name='mkt_campaign_day_idx')]
+
+
+class NameRule(models.Model):
+    """Tên chiến dịch có chữ này thì thuộc chương trình nào."""
+    text = models.CharField(max_length=60, unique=True)
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name='name_rules')
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Quy tắc gom chiến dịch'
+        ordering = ['text']
+
+    def __str__(self):
+        return self.text
 
 
 class AdCreative(models.Model):
@@ -302,6 +372,9 @@ class AdCreative(models.Model):
     freq = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, help_text='Một người gặp lại mấy lần')
     leads = models.PositiveIntegerField(null=True, blank=True, help_text='Trống thì đếm khách đã gắn mẫu này')
     counted_at = models.DateField(null=True, blank=True, help_text='Số tính tới ngày')
+    campaign = models.ForeignKey(Campaign, null=True, blank=True, on_delete=models.SET_NULL, related_name='ads')
+    auto = models.BooleanField(default=False, help_text='Số cộng từ AdDay, không nhập tay')
+    kept = models.JSONField(null=True, blank=True, help_text='Số nhập tay trước khi có số tự động')
     is_off = models.BooleanField(default=False)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -313,6 +386,20 @@ class AdCreative(models.Model):
 
     def __str__(self):
         return f'{self.angle}, bản {self.version}'
+
+
+class AdDay(models.Model):
+    """Số từng ngày của một mẫu, lấy từ file hoặc kết nối."""
+    ad = models.ForeignKey(AdCreative, on_delete=models.CASCADE, related_name='days')
+    date = models.DateField()
+    cost = models.PositiveBigIntegerField(default=0)
+    view = models.PositiveBigIntegerField(default=0)
+    click = models.PositiveIntegerField(default=0)
+    plays = models.PositiveBigIntegerField(null=True, blank=True, help_text='Số lượt dừng xem từ 3 giây')
+    batch = models.ForeignKey(ImportBatch, null=True, blank=True, on_delete=models.SET_NULL, related_name='ad_days')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['ad', 'date'], name='mkt_ad_day_uniq')]
 
 
 class Decision(models.Model):

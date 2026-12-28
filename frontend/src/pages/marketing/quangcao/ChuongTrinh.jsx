@@ -3,22 +3,32 @@ import toast from 'react-hot-toast'
 import { IconPlus } from '@tabler/icons-react'
 import { actPlan, deleteProgram, getPrograms, updateProgram } from '../../../api/marketing2'
 import { useCan, useSetting } from '../../../store/configStore'
-import { Bar, Body, Btn, HeadActions, Check, Empty, Failed, Field, Loading, Menu, Modal, Tag, showErr, useUrlState } from '../../../components/khung'
+import { Bar, Body, Btn, HeadActions, Check, Empty, Failed, Field, Loading, Menu, Modal, Seg, Tag, showErr, useUrlState } from '../../../components/khung'
 import { Month, Per, Platform, monthName, nf, short, thisMonth, vnd } from '../ads'
 import { useMkt } from '../viec/shared'
 import { ProgramForm, SendPlan } from './ProgramForm'
 import ProgramDrawer from './ProgramDrawer'
 import GanKhach from './GanKhach'
+import ChienDich, { QuyTacGom } from './ChienDich'
 import BoMau from '../doluong/BoMau'
 import './theodoi.css'
 
 const HEALTH = { ok: 'Tốt', wa: 'Cần để ý', rd: 'Có vấn đề' }
 
-export default function ChuongTrinh({ adding, setAdding, goPlan }) {
+/** Ba phần: chương trình, chiến dịch trên nền tảng, quy tắc gom. */
+export default function ChuongTrinhPage(props) {
+  const [f, set] = useUrlState({ phan: '' }), [n, setN] = useState(0)
+  const tabs = <Seg label="Phần của màn Chương trình" value={f.phan} onChange={phan => set({ phan, gom: null, q: null, nt: null })} options={[['', 'Chương trình'], ['ads', n ? `Chiến dịch quảng cáo, ${n} chưa gom` : 'Chiến dịch quảng cáo'], ['quytac', 'Quy tắc gom']]} />, count = useCallback(l => setN(l.n), [])
+  if (f.phan === 'ads') return <ChienDich tabs={tabs} onCount={count} />
+  if (f.phan === 'quytac') return <QuyTacGom tabs={tabs} />
+  return <ChuongTrinh {...props} tabs={tabs} onCount={count} />
+}
+
+function ChuongTrinh({ adding, setAdding, goPlan, tabs, onCount }) {
   const can = useCan(), { refresh } = useMkt(), manage = can('mkt.manage'), over = useSetting('mkt.over_pct', 100), dear = useSetting('mkt.cpl_over_pct', 10)
-  const [f, set] = useUrlState({ thang: thisMonth(), het: '', ct: '', gan: '' })
+  const [f, set] = useUrlState({ thang: thisMonth(), het: '', ct: '', gan: '', phan: '', gom: '' })
   const [d, setD] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null), [del, setDel] = useState(null), [stop, setStop] = useState(null), [mau, setMau] = useState(null), [stamp, setStamp] = useState(0)
-  const load = useCallback(() => getPrograms(f.thang).then(r => { setD(r.data); setFailed(false) }).catch(() => setFailed(true)), [f.thang])
+  const load = useCallback(() => getPrograms(f.thang).then(r => { setD(r.data); setFailed(false); onCount(r.data.loose) }).catch(() => setFailed(true)), [f.thang, onCount])
   useEffect(() => { load() }, [load])
   const done = () => { setStamp(n => n + 1); refresh(); return load() }
   const [sending, setSending] = useState(false), act2 = fn => fn().catch(showErr)
@@ -37,11 +47,12 @@ export default function ChuongTrinh({ adding, setAdding, goPlan }) {
   const Money = ({ cost, budget }) => { const bad = budget > 0 && cost > budget * over / 100; return <div style={{ minWidth: 150, whiteSpace: 'nowrap' }} title={`${vnd(cost)} trên ${vnd(budget)}`}><span className={bad ? 'kh-bad' : ''}>{vnd(cost)}</span> {budget > 0 && <span className="kh-mu">/ {short(budget)}</span>}{budget > 0 && <Bar done={cost} total={budget} />}</div> }
   return <Body>
     <HeadActions>{manage && <Btn p={!can('mkt.plan')} onClick={() => setAdding(true)}><IconPlus size={16} />Thêm chương trình</Btn>}{can('mkt.plan') && <Btn p onClick={() => goPlan(f.thang)}>Kế hoạch {monthName(f.thang)}</Btn>}</HeadActions>
-    <div className="kh-fx"><Month value={f.thang} onChange={thang => set({ thang })} /><Check checked={f.het} onChange={v => set({ het: v ? '1' : '' })}>Hiện chương trình đã ngưng</Check></div>
+    <div className="kh-fx">{tabs}<Month value={f.thang} onChange={thang => set({ thang })} /><Check checked={f.het} onChange={v => set({ het: v ? '1' : '' })}>Hiện chương trình đã ngưng</Check></div>
     <div className="kh-note"><b>Chương trình</b> là đang chạy ra sao: đã chi bao nhiêu, ra bao nhiêu khách. Định làm gì trong tháng thì đặt ở <b>Kế hoạch tháng</b> rồi gửi duyệt, hoặc điền luôn trong form Thêm, Sửa chương trình. Bấm tên để xem chi tiết.</div>
     {plan && plan.status === 'pending' && <div className="kh-note kh-fx"><span><b>Kế hoạch {monthName(f.thang)} đang chờ duyệt.</b> Chữ mờ là số trong bản chờ duyệt, duyệt xong mới chạy.</span>{can('mkt.plan') && <span className="kh-r"><Btn s onClick={() => goPlan(f.thang)}>Xem kế hoạch</Btn></span>}</div>}
     {plan && plan.status !== 'pending' && <div className="kh-note wa kh-fx"><span style={{ flex: '1 1 300px' }}><b>Kế hoạch {monthName(f.thang)} {plan.status === 'returned' ? 'bị trả lại, cần sửa' : 'còn là bản nháp'}.</b> Chữ mờ là số trong bản này, duyệt xong mới chạy.{plan.gaps.length > 0 && <> Còn thiếu: {plan.gaps.slice(0, 4).map((x, i) => <Fragment key={x.text}>{i > 0 && ' '}<button type="button" className="kh-lnk" onClick={() => goPlan(f.thang, x.at)}>{x.text}</button></Fragment>)}{plan.gaps.length > 4 && ` và ${plan.gaps.length - 4} mục khác.`}</>}</span>{can('mkt.plan') && <span className="kh-r"><Btn s p disabled={plan.gaps.length > 0} title={plan.gaps[0]?.text} onClick={() => (d.direct ? setSending(true) : act2(send))}>Gửi duyệt</Btn></span>}</div>}
     {d?.borrowed && <div className="kh-note wa">{monthName(f.thang)[0].toUpperCase() + monthName(f.thang).slice(1)} chưa có kế hoạch được duyệt. Chương trình lâu dài đang chạy tiếp ngân sách {monthName(d.from)}, không có quà. {can('mkt.plan') && <button type="button" className="kh-lnk" onClick={() => goPlan(f.thang)}>Mở kế hoạch</button>}</div>}
+    {d?.loose.n > 0 && <div className="kh-note wa kh-fx"><span><b>{d.loose.n} chiến dịch chưa biết thuộc chương trình nào</b>, đã tiêu {vnd(d.loose.cost)} chưa tính vào đâu.</span><span className="kh-r"><Btn s onClick={() => set({ phan: 'ads', gom: '0' })}>Gom ngay</Btn></span></div>}
     {d?.unassigned > 0 && <div className="kh-note wa kh-fx"><span><b>{d.unassigned} khách từ quảng cáo chưa rõ chương trình.</b> Gắn vào thì số SĐT mới đủ.</span><span className="kh-r"><Btn s onClick={() => set({ gan: '1' })}>Gắn chương trình</Btn></span></div>}
     {failed && !d ? <Failed onRetry={load} /> : !d ? <Loading /> : !rows.length ? <Empty title="Chưa có chương trình nào">{manage && <Btn p onClick={() => setAdding(true)}>Thêm chương trình đầu tiên</Btn>}</Empty> :
       <div className="kh-lst" style={{ flex: 'none' }}><div className="kh-tw"><table><thead><tr><th>Chương trình</th><th>Ưu đãi {monthName(f.thang)}</th><th className="n">SĐT so với mục tiêu</th><th className="n">Chi phí / SĐT</th><th className="n">Khách đến</th><th className="n">Chi phí / khách đến</th><th>Đã chi trên ngân sách</th><th>Nội dung</th><th>Trạng thái</th>{manage && <th className="act" aria-label="Thao tác" />}</tr></thead>
