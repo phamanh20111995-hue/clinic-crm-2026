@@ -17,6 +17,7 @@ class ContentTask(models.Model):
     title = models.CharField(max_length=200)
     type = models.CharField(max_length=60, help_text='Mã loại việc (mkt_type)')
     channels = models.JSONField(default=list, help_text='Mã kênh (mkt_channel)')
+    program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='tasks')
     pillar = models.CharField(max_length=60, blank=True)
     stage = models.CharField(max_length=60, blank=True)
     brief = models.JSONField(default=dict, blank=True, help_text='{mã mục đề bài: nội dung}')

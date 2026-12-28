@@ -6,7 +6,7 @@ from apps.cauhinh.services import catalog_items, check_catalog_code
 from apps.quyen.services import can
 
 from .flow import brief_count, brief_missing, can_act, step_of
-from .models import ContentTask, FixNote, MktRequest, TaskComment, TaskVersion
+from .models import ContentTask, FixNote, MktRequest, Program, TaskComment, TaskVersion
 
 
 def name_of(u):
@@ -18,6 +18,7 @@ class TaskInput(serializers.Serializer):
     title = serializers.CharField(max_length=200, error_messages={'blank': 'Nhập tên việc.', 'required': 'Nhập tên việc.'})
     type = serializers.CharField(max_length=60)
     channels = serializers.ListField(child=serializers.CharField(), allow_empty=False, error_messages={'empty': 'Chọn ít nhất một kênh.', 'required': 'Chọn ít nhất một kênh.'})
+    program = serializers.PrimaryKeyRelatedField(queryset=Program.objects.all(), allow_null=True, required=False, error_messages={'does_not_exist': 'Chương trình này không còn.'})
     pillar = serializers.CharField(max_length=60, allow_blank=True, required=False)
     stage = serializers.CharField(max_length=60, allow_blank=True, required=False)
     brief = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=1000), required=False)
@@ -37,6 +38,11 @@ class TaskInput(serializers.Serializer):
 
     def validate_stage(self, v):
         return self._code('mkt_stage', v, 'stage')
+
+    def validate_program(self, v):
+        if v and not v.is_active and not (self.instance and self.instance.program_id == v.pk):
+            raise serializers.ValidationError('Chương trình này đã ngưng.')
+        return v
 
     def validate_channels(self, v):
         have = set(self.instance.channels) if self.instance else set()
@@ -67,8 +73,13 @@ def task_row(t, user, team, my_depts):
         mine = 'now'
     elif cur and any(s.order > cur.order and is_mine(s) for s in steps):
         mine = 'next'
-    today = timezone.localdate()
+    today, own = timezone.localdate(), can(user, 'mkt.manage') or t.created_by_id == user.pk
+    ahead = next((s for s in steps if s.order > cur.order and is_mine(s)), None) if mine == 'next' else None
+    last = next(iter(t.versions.all()), None)
     return {
+        'program': t.program_id, 'program_name': t.program.name if t.program else '', 'my_step': {'name': ahead.name, 'due': ahead.due} if ahead else None,
+        'file': (last.file_name or last.link) if last else '', 'file_no': last.no if last else 0,
+        'can_info': bool(cur) and own, 'can_rebuild': bool(cur) and t.current == 0 and own,
         'id': t.pk, 'code': t.code, 'title': t.title, 'type': t.type, 'channels': t.channels, 'pillar': t.pillar, 'stage': t.stage,
         'due': t.due, 'time': t.time.strftime('%H:%M') if t.time else '', 'status': t.status, 'current': t.current,
         'steps': [step_row(s) for s in steps], 'step_since': t.step_since, 'back_count': t.back_count,
@@ -88,7 +99,6 @@ def task_full(t, user, team, my_depts, request=None):
     return {
         **row, 'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'checks': t.checks,
         'can_edit': is_open and (manage or t.created_by_id == user.pk or row['can_act']),
-        'can_rebuild': is_open and t.current == 0 and (manage or t.created_by_id == user.pk),
         'request': {'id': ask.pk, 'code': ask.code, 'title': ask.title, 'why': ask.why, 'by': name_of(ask.created_by)} if ask else None,
         'versions': [{'id': v.pk, 'no': v.no, 'name': v.file_name or v.link, 'note': v.note, 'by': name_of(v.created_by), 'at': v.created_at,
                       'url': (request.build_absolute_uri(v.file.url) if request else v.file.url) if v.file else v.link}

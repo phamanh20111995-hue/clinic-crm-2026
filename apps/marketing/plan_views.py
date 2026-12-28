@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -161,13 +161,15 @@ def programs_view(request):
     for (pid, pf), r in spent.items():
         if (pid, pf) not in seen:
             lines[pid].append({'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'leads': 0, 'cost': r['cost'] or 0, 'msg': r['msg'], 'on': False})
+    made = {r['program']: r for r in ContentTask.objects.filter(program__isnull=False, due__gte=month, due__lt=P.next_month(month)).exclude(status=ContentTask.CANCELLED)
+            .order_by().values('program').annotate(n=Count('pk'), done=Count('pk', filter=Q(status=ContentTask.DONE)))}
     draft = Plan.objects.filter(month=month, status__in=Plan.OPEN).first() if can(request.user, 'mkt.manage') else None
     inside = set(draft.items.filter(on=True).values_list('program', flat=True)) if draft else set()
-    used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True))
+    used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True)) | set(ContentTask.objects.filter(program__isnull=False).values_list('program', flat=True))
     return Response({
         'month': f'{month:%Y-%m}', 'borrowed': bool(plan and borrowed and lines), 'from': f'{plan.month:%Y-%m}' if plan else None,
         'results': [{**_program(p, int(p.pk in used)), **offers.get(p.pk, {'offer': '', 'condition': ''}), 'lines': lines.get(p.pk, []),
-                     'draft': draft.status if p.pk in inside else None}
+                     'tasks': {k: made.get(p.pk, {}).get(k, 0) for k in ('n', 'done')}, 'draft': draft.status if p.pk in inside else None}
                     for p in Program.objects.select_related('service', 'doctor', 'clinic')]})
 
 
@@ -190,9 +192,11 @@ def _program_detail(p, month, user):
         rows[i.plan.month] = {'offer': i.offer, 'condition': i.condition, 'budget': sum(x.budget for x in i.lines.all()), 'leads': sum(x.leads for x in i.lines.all()), 'cost': 0}
     for day, cost in AdCost.objects.filter(program=p, cost__isnull=False).values_list('date', 'cost'):
         rows.setdefault(P.first_of(day), {'offer': '', 'condition': '', 'budget': 0, 'leads': 0, 'cost': 0})['cost'] += cost
-    return {**_program(p, int(p.plan_items.exists() or p.costs.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
+    return {**_program(p, int(p.plan_items.exists() or p.costs.exists() or p.tasks.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
             'borrowed': bool(item and hide), 'live': bool(live and not borrowed), 'can_set': manage and p.is_active and month >= P.first_of(timezone.localdate()),
             'months': [{'month': f'{k:%Y-%m}', **v} for k, v in sorted(rows.items(), reverse=True)][:24],
+            'tasks': [{'id': t.pk, 'title': t.title, 'type': t.type, 'status': t.status, 'due': t.due, 'step': next((s.name for s in t.steps.all() if s.order == t.current), '') if t.status == t.DOING else t.get_status_display()}
+                      for t in p.tasks.exclude(status=ContentTask.CANCELLED).filter(Q(status__in=ContentTask.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps')[:100]],
             'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'fields': list(x.changes), 'at': x.created_at}
                     for x in ActivityLog.objects.filter(target_type='marketing.program', target_id=p.pk).exclude(action='mkt.cost')[:30]]}
 
@@ -214,8 +218,8 @@ def program_view(request, pk):
         if p is None:
             raise NotFound('Chương trình này không còn.')
         if request.method == 'DELETE':
-            if p.plan_items.exists() or p.costs.exists():
-                fail('Chương trình đã có trong kế hoạch hoặc đã có chi phí, chỉ ngưng được.')
+            if p.plan_items.exists() or p.costs.exists() or p.tasks.exists():
+                fail('Chương trình đã có trong kế hoạch, đã có chi phí hoặc việc nội dung, chỉ ngưng được.')
             log(request.user, 'mkt.program.delete', p, summary=f'Chương trình {p.name}')
             p.delete()
             return Response(status=204)
@@ -405,13 +409,13 @@ def _cost_lines(month, user):
     sc, out = scope(user, 'mkt.cost'), {}
     for item, x, _ in P.running(month):
         out[item.program_id, x.platform] = {'program': item.program_id, 'name': item.program.name, 'platform': x.platform, 'runner': x.runner_id,
-                                            'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget,
+                                            'clinic': item.program.clinic_id, 'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget,
                                             'start': max(d for d in (month, x.start, item.program.start) if d), 'end': item.program.end}
     if sc == 'mine':
         return {k: v for k, v in out.items() if v['runner'] == user.pk}
-    rows = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month)).values_list('program', 'program__name', 'platform').distinct().order_by()
-    for pid, name, pf in rows:
-        out.setdefault((pid, pf), {'program': pid, 'name': name, 'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'start': None, 'end': None})
+    rows = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month)).values_list('program', 'program__name', 'platform', 'program__clinic').distinct().order_by()
+    for pid, name, pf, clinic in rows:
+        out.setdefault((pid, pf), {'program': pid, 'name': name, 'platform': pf, 'clinic': clinic, 'runner': None, 'runner_name': '', 'budget': 0, 'start': None, 'end': None})
     return out
 
 

@@ -1,5 +1,6 @@
 /* Bộ giao diện dùng chung cho mọi màn (khung V2). Màn chỉ khai cột, trạng thái, nút; không tự viết bảng hay kanban riêng. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconBookmark, IconCheck, IconClock, IconColumns3, IconPlayerPlay, IconSearch, IconTrash, IconX } from '@tabler/icons-react'
 import toast from 'react-hot-toast'
@@ -24,13 +25,19 @@ export function Page({ title, groups, tab, onTab, actions, note, children }) {
     <AppLayout title={title} meta={leaf?.label} bare full>
       <div className="kh kh-page">
         {groups?.length > 1 && <nav className="kh-nav" aria-label={title}>{groups.map(g => <button key={g.key} className={g === cur ? 'on' : ''} aria-current={g === cur ? 'page' : undefined} onClick={() => onTab(g.tabs[0].key)}>{g.label}{badge(sum(g))}</button>)}</nav>}
-        <div className="kh-ttl"><h1>{leaf?.title ?? leaf?.label ?? title}</h1><div className="kh-r kh-fx">{actions}</div></div>
+        <div className="kh-ttl"><h1>{leaf?.title ?? leaf?.label ?? title}</h1><div className="kh-r kh-fx">{actions}<span id="kh-act" style={{ display: 'contents' }} /></div></div>
         {cur?.tabs.length > 1 && <div className="kh-pills">{cur.tabs.map(t => <button key={t.key} className={t.key === tab ? 'on' : ''} aria-current={t.key === tab ? 'page' : undefined} onClick={() => onTab(t.key)}>{t.label}{badge(t.badge)}</button>)}</div>}
         {note}
         {children}
       </div>
     </AppLayout>
   )
+}
+/** Nút của màn con, hiện ở hàng tiêu đề như mọi nút chính khác. */
+export function HeadActions({ children }) {
+  const [box, setBox] = useState(null)
+  useEffect(() => setBox(document.getElementById('kh-act')), [])
+  return box && createPortal(children, box)
 }
 export const Body = ({ children }) => <div className="kh-body">{children}</div>
 
@@ -67,12 +74,12 @@ export function Popup({ button, children, width = 220 }) {
     if (!at) return
     const el = pop.current, over = el && at.top + el.offsetHeight > window.innerHeight - 8
     if (over && !at.up) setAt(a => ({ ...a, up: true, top: Math.max(8, Math.min(a.y - 4 - el.offsetHeight, window.innerHeight - 8 - el.offsetHeight)) }))
-    const out = e => { if (!box.current?.contains(e.target)) setAt(null) }
+    const out = e => { if (!box.current?.contains(e.target) && !pop.current?.contains(e.target)) setAt(null) }
     const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); setAt(null) } }
     document.addEventListener('mousedown', out); document.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc, true) }
   }, [at])
-  return <span ref={box} style={{ display: 'contents' }} onClick={e => e.stopPropagation()}>{button(open, !!at)}{at && <div ref={pop} className="kh-pop" role="menu" style={{ left: at.left, top: at.top, width }}>{children(() => setAt(null))}</div>}</span>
+  return <span ref={box} style={{ display: 'contents' }} onClick={e => e.stopPropagation()}>{button(open, !!at)}{/* gắn thẳng vào trang để cột đứng yên của dòng dưới không đè lên */}{at && createPortal(<div className="kh" style={{ display: 'contents' }}><div ref={pop} className="kh-pop" role="menu" style={{ left: at.left, top: at.top, width }}>{children(() => setAt(null))}</div></div>, document.body)}</span>
 }
 /** items: [[nhãn, hàm]] — bỏ mục falsy. */
 export const Menu = ({ items, label }) => <Popup button={open => <button type="button" className="kh-ic" aria-label={label} onClick={open}>⋯</button>}>{close => items.filter(Boolean).map(([l, fn]) => <button type="button" role="menuitem" key={l} onClick={() => { close(); fn() }}>{l}</button>)}</Popup>

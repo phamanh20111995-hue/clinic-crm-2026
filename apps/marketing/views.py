@@ -19,20 +19,26 @@ from apps.quyen.views import needs
 from . import flow
 from .flow import Team, fail
 from .planning import plans_waiting
-from .models import ContentTask, FixNote, MktRequest, TaskComment, TaskStep, TaskVersion
+from .models import ContentTask, FixNote, MktRequest, Program, TaskComment, TaskStep, TaskVersion
 from .serializers import RequestInput, TaskInput, request_row, task_full, task_row
 
 LIMIT = 1000
 FILE_MAX = 50 * 1024 * 1024
 FILE_TYPES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.mp4', '.mov', '.webm', '.mp3', '.wav', '.pdf', '.doc', '.docx',
               '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.srt', '.psd', '.ai', '.zip'}
-EDIT = ('title', 'channels', 'pillar', 'stage', 'time', 'brief')
+EDIT = ('title', 'program', 'channels', 'pillar', 'stage', 'time', 'brief')
+
+
+def _snap(t):
+    return {**snapshot(t, tuple(k for k in EDIT if k != 'program')), 'program': t.program.name if t.program else None}
+
+
 OPEN_Q = Q(status__in=ContentTask.OPEN)
 
 
 def _tasks(user, team):
-    return (ContentTask.objects.filter(flow.visible_q(user, team)).select_related('created_by')
-            .prefetch_related('steps__assignee', 'fixes'))
+    return (ContentTask.objects.filter(flow.visible_q(user, team)).select_related('created_by', 'program')
+            .prefetch_related('steps__assignee', 'fixes', 'versions'))
 
 
 def _checked(serializer):
@@ -70,6 +76,7 @@ def team_view(request):
         'depts': [{'code': c, 'name': i.name, 'color': i.color, 'is_active': i.is_active, 'default': getattr(team.default(c), 'pk', None),
                    'people': [{'id': u.pk, 'name': u.display_name} for u in team.people[c]]} for c, i in team.depts.items()],
         'mine': mine,
+        'programs': [{'id': p.pk, 'name': p.name, 'is_active': p.is_active} for p in Program.objects.all()] if scope(user, 'mkt.read') in ('all', 'team') else [],
         'counts': {'my': sum(r['mine'] == 'now' for r in rows), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
                    'plan': plans_waiting(user),
                    'requests': MktRequest.objects.filter(status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
@@ -162,7 +169,7 @@ def _edit(t, request, team):
         v.pop(k, None)
     if not own and set(v) - {'brief'}:
         raise PermissionDenied('Người làm chỉ sửa được đề bài.')
-    before = snapshot(t, EDIT)
+    before = _snap(t)
     if 'brief' in v:
         v['brief'] = {**t.brief, **v['brief']}
     for k, x in v.items():
@@ -182,7 +189,7 @@ def _edit(t, request, team):
         flow.build_steps(t, team, {k: x for k, x in same.items() if k in live and (x is None or team.anywhere(x))})
         log(user, 'mkt.edit', t, summary='Đổi loại việc, điều kiện duyệt', changes=diff(old, snapshot(t, tuple(rebuild))))
     t.save()
-    changes = diff(before, snapshot(t, EDIT))
+    changes = diff(before, _snap(t))
     if changes:
         log(user, 'mkt.edit', t, summary='Sửa đề bài' if set(changes) == {'brief'} else 'Sửa thông tin', changes=changes)
 

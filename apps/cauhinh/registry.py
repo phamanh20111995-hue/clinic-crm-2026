@@ -136,6 +136,7 @@ SETTINGS = {
     'mkt.plan_approve_day': Def(30, _int(1, 31), 'Hạn duyệt kế hoạch tháng sau', per_clinic=False),
     'mkt.plan_carry': Def(True, _bool, 'Chưa duyệt kịp thì chương trình lâu dài chạy tiếp ngân sách cũ', per_clinic=False),
     'mkt.cost_lock_days': Def(3, _int(0, 60), 'Nhân viên tự sửa được chi phí trong mấy ngày', per_clinic=False),
+    'mkt.warn_times': Def(3, _int(0, 20), 'Hỏi lại khi chi phí ngày lệch mức thường mấy lần', per_clinic=False),
     'mkt.over_pct': Def(100, _int(50, 200), 'Báo vượt ngân sách khi chi đến (%)', per_clinic=False),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { IconPaperclip } from '@tabler/icons-react'
 import { getTask, updateTask } from '../../../api/marketing2'
-import { catalogOptions, useCatalog, useSetting } from '../../../store/configStore'
-import { Btn, Card, Check, Drawer, Field, Loading, Modal, Tag, dm, errText, showErr } from '../../../components/khung'
+import { useCatalog, useSetting } from '../../../store/configStore'
+import { Btn, Card, Check, Drawer, Field, Loading, Tag, dm, errText, showErr } from '../../../components/khung'
 import toast from 'react-hot-toast'
-import { AssignModal, ReasonModal } from './dialogs'
+import { AssignModal, EditInfo, ReasonModal } from './dialogs'
 import { Channels, Clock, NextBtn, Person, StepTag, dmt, isOpen, useMkt } from './shared'
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.mp3,.wav,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.srt,.psd,.ai,.zip'
@@ -31,7 +31,7 @@ export default function TaskDrawer({ id, onClose }) {
       </div>
       {ask?.type === 'assign' && <AssignModal task={ask.task} onClose={() => setAsk(null)} />}
       {ask?.type === 'reopen' && <ReasonModal ask={ask} onClose={() => setAsk(null)} />}
-      {ask?.type === 'edit' && <EditInfo t={ask.task} onSaved={d => { setT(d); m.refresh() }} onClose={() => setAsk(null)} />}
+      {ask?.type === 'edit' && <EditInfo t={ask.task} onClose={() => setAsk(null)} />}
     </Drawer>
   )
 }
@@ -42,8 +42,8 @@ function Brief({ t, act, onSaved, onEdit }) {
   const [d, setD] = useState({}), [busy, setBusy] = useState(false)
   const dirty = Object.keys(d).some(k => d[k] !== (t.brief[k] ?? '')), name = (l, c) => l.find(i => i.code === c)?.name ?? '—'
   const save = async () => { setBusy(true); try { const r = await updateTask(t.id, { brief: d }); setD({}); onSaved(r.data); toast.success('Đã lưu đề bài') } catch (e) { showErr(e) } finally { setBusy(false) } }
-  const info = [['Loại việc', typeOf[t.type]?.name ?? t.type], ['Kênh', <span key="k" className="kh-fx" style={{ gap: 4 }}><Channels codes={t.channels} /></span>], ['Ngày đăng', `${dm(t.due)}${t.time && `, ${t.time}`}`], ['Trụ cột', name(pillars, t.pillar)], ['Giai đoạn khách', name(stages, t.stage)], ['Người tạo', t.created_by_name || '—'], t.request && ['Yêu cầu', `${t.request.code}, ${t.request.by}`]].filter(Boolean)
-  return <Card title="Đề bài" extra={<><Tag tone={t.brief_have >= Math.min(min, total) ? 'ok' : 'wa'}>{t.brief_have}/{total} mục</Tag>{(t.can_edit && isOpen(t)) && <Btn s className="kh-r" onClick={onEdit}>Sửa thông tin</Btn>}</>}>
+  const info = [['Loại việc', typeOf[t.type]?.name ?? t.type], ['Chương trình', t.program_name || 'Không thuộc chương trình'], ['Kênh', <span key="k" className="kh-fx" style={{ gap: 4 }}><Channels codes={t.channels} /></span>], ['Ngày đăng', `${dm(t.due)}${t.time && `, ${t.time}`}`], ['Trụ cột', name(pillars, t.pillar)], ['Giai đoạn khách', name(stages, t.stage)], ['Người tạo', t.created_by_name || '—'], t.request && ['Yêu cầu', `${t.request.code}, ${t.request.by}`]].filter(Boolean)
+  return <Card title="Đề bài" extra={<><Tag tone={t.brief_have >= Math.min(min, total) ? 'ok' : 'wa'}>{t.brief_have}/{total} mục</Tag>{t.can_info && <Btn s className="kh-r" onClick={onEdit}>Sửa thông tin</Btn>}</>}>
     <div className="kh-bd kh-stk">
       {live.map(b => t.can_edit ? <Field key={b.code} label={b.name}><textarea rows={2} maxLength={1000} className="kh-in" value={d[b.code] ?? t.brief[b.code] ?? ''} onChange={e => setD({ ...d, [b.code]: e.target.value })} /></Field>
         : <div key={b.code}><b>{b.name}</b><div style={{ whiteSpace: 'pre-wrap' }}>{t.brief[b.code] || <span className="kh-mu">Chưa có</span>}</div></div>)}
@@ -51,21 +51,6 @@ function Brief({ t, act, onSaved, onEdit }) {
       <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '7px 12px', borderTop: '1px solid var(--ln2)', paddingTop: 10 }}>{info.map(([l, v]) => [<span key={l} className="kh-mu">{l}</span>, <span key={l + 1}>{v}</span>])}</div>
       {t.has_customer && <Check checked={t.consent} disabled={!t.can_edit} onChange={ok => act('consent', { ok }, ok ? 'Đã xác nhận' : 'Đã bỏ xác nhận')}>Khách đã ký đồng ý cho dùng ảnh</Check>}
     </div></Card>
-}
-
-function EditInfo({ t, onSaved, onClose }) {
-  const { types, channels } = useMkt(), pillars = useCatalog('mkt_pillar'), stages = useCatalog('mkt_stage')
-  const [f, setF] = useState({ title: t.title, type: t.type, channels: t.channels, time: t.time, pillar: t.pillar, stage: t.stage, medical: t.medical, has_customer: t.has_customer }), set = v => setF({ ...f, ...v })
-  const sel = (k, list) => <select className="kh-in" value={f[k]} onChange={e => set({ [k]: e.target.value })}><option value="">Chưa chọn</option>{catalogOptions(list, t[k]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-  return <Modal title="Sửa thông tin" ready={!!(f.title.trim() && f.channels.length)} onClose={onClose} onSubmit={async () => { const body = Object.fromEntries(Object.entries({ ...f, title: f.title.trim() }).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(t[k]))); if ('time' in body) body.time = body.time || null; if (Object.keys(body).length) { onSaved((await updateTask(t.id, body)).data); toast.success('Đã lưu') } }}>
-    <Field label="Tên việc" need><input autoFocus className="kh-in" maxLength={200} value={f.title} onChange={e => set({ title: e.target.value })} /></Field>
-    <div className="kh-f"><span>Kênh đăng<em> *</em></span><div className="kh-fx">{channels.filter(c => c.is_active || t.channels.includes(c.code)).map(c => { const on = f.channels.includes(c.code); return <button type="button" key={c.code} aria-pressed={on} className={`kh-btn s${on ? ' p' : ''}`} onClick={() => set({ channels: on ? f.channels.filter(x => x !== c.code) : [...f.channels, c.code] })}>{c.name}</button> })}</div></div>
-    <div className="kh-g2"><Field label="Giờ đăng"><input type="time" className="kh-in" value={f.time} onChange={e => set({ time: e.target.value })} /></Field><Field label="Trụ cột nội dung">{sel('pillar', pillars)}</Field><Field label="Giai đoạn khách">{sel('stage', stages)}</Field>
-      <Field label="Loại việc"><select className="kh-in" disabled={!t.can_rebuild} value={f.type} onChange={e => set({ type: e.target.value })}>{catalogOptions(types, t.type).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field></div>
-    <Check disabled={!t.can_rebuild} checked={f.medical} onChange={v => set({ medical: v })}>Có nội dung chuyên môn, cần bác sĩ duyệt</Check>
-    <Check disabled={!t.can_rebuild} checked={f.has_customer} onChange={v => set({ has_customer: v })}>Có ảnh hoặc video của khách</Check>
-    <div className="kh-mu kh-sm">{t.can_rebuild ? 'Đổi loại việc hoặc hai mục trên thì các bước được xếp lại.' : 'Loại việc và hai mục trên chỉ đổi được khi việc còn ở bước đầu.'}</div>
-  </Modal>
 }
 
 function Steps({ t }) {

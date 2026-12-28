@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { getTasks } from '../../../api/marketing2'
+import { getTasks, updateTask } from '../../../api/marketing2'
 import { Avatar, Bar, Body, Check, DataTable, Empty, Btn, Failed, Kanban, Loading, Menu, Pick, SavedViews, Search, Seg, Tag, dm, useUrlState } from '../../../components/khung'
 import TimeFilter from '../../../components/common/TimeFilter'
 import useTimeRange from '../../../components/common/useTimeRange'
-import { AssignModal, ReasonModal } from './dialogs'
+import { AssignModal, EditInfo, ReasonModal } from './dialogs'
 import { Channels, Clock, GROUPS, NextBtn, Person, StepTag, curStep, groupOf, isOpen, taskMenu, useMkt } from './shared'
 
 const TONES = ['bl', 'wa', '', 'bl', '', 'wa', 'wa', 'ok']
-const BASE = { xem: 'kb', q: '', loai: '', kenh: '', nguoi: '', tre: '', huy: '', day: '', an: 'creator,created', xep: '' }
+const BASE = { xem: 'kb', q: '', loai: '', ct: '', kenh: '', nguoi: '', tre: '', huy: '', day: '', an: 'creator,created', xep: '' }
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 
 export function TaskCard({ t, drag, full, menu }) {
@@ -17,6 +17,7 @@ export function TaskCard({ t, drag, full, menu }) {
     <Menu label={`Thao tác ${t.title}`} items={taskMenu(t, m, menu)} />
     <h4>{t.title}</h4>
     <div className="kh-fx" style={{ gap: 4 }}><Tag plain>{m.typeOf[t.type]?.name ?? t.type}</Tag><Channels codes={t.channels} /></div>
+    <div className="kh-mu kh-sm">{t.program_name || 'Không thuộc chương trình'}</div>
     {t.has_customer && !t.consent && isOpen(t) && <div><Tag tone="rd">Thiếu đồng ý dùng ảnh</Tag></div>}
     {s && <div><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b>{t.status === 'cho' && t.brief_missing > 0 && <span className="kh-bad">, thiếu {t.brief_missing} mục</span>}{t.back_count > 0 && <span className="kh-bad">, bị trả {t.back_count} lần</span>}{t.open_fixes > 0 && <span className="kh-bad">, còn {t.open_fixes} ghi chú sửa</span>}</div>}
     <Bar done={t.status === 'xong' ? 1 : t.current} total={t.status === 'xong' ? 1 : t.steps.length} />
@@ -39,8 +40,8 @@ export default function CongViec({ onNew }) {
 
   const rows = useMemo(() => {
     const w = plain(f.q).split(/\s+/).filter(Boolean)
-    return (data?.results ?? []).filter(x => (!f.loai || x.type === f.loai) && (!f.kenh || x.channels.includes(f.kenh)) && (!f.nguoi || x.steps.some(s => s.assignee === +f.nguoi)) && (!f.tre || x.late > 0) && w.every(k => plain(`${x.code} ${x.title}`).includes(k)))
-  }, [data, f.q, f.loai, f.kenh, f.nguoi, f.tre])
+    return (data?.results ?? []).filter(x => (!f.loai || x.type === f.loai) && (!f.ct || String(x.program ?? 0) === f.ct) && (!f.kenh || x.channels.includes(f.kenh)) && (!f.nguoi || x.steps.some(s => s.assignee === +f.nguoi)) && (!f.tre || x.late > 0) && w.every(k => plain(`${x.code} ${x.title}`).includes(k)))
+  }, [data, f.q, f.loai, f.ct, f.kenh, f.nguoi, f.tre])
 
   const type = m.typeOf[f.loai], flow = type?.data.steps
   // Chọn một loại việc: mỗi bước là một cột. Việc cũ có bước không còn trong quy trình thì thêm cột riêng để không bị mất.
@@ -76,6 +77,7 @@ export default function CongViec({ onNew }) {
     { key: 'title', label: 'Việc', lock: true, min: 210, render: x => <button type="button" className="kh-lnk" onClick={() => m.show(x.id)}>{x.title}</button>, sort: x => x.title },
     { key: 'type', label: 'Loại', render: x => <span style={{ whiteSpace: 'nowrap' }}>{m.typeOf[x.type]?.name ?? x.type}</span>, sort: x => m.typeOf[x.type]?.name },
     { key: 'channels', label: 'Kênh', min: 150, render: x => <span className="kh-fx" style={{ gap: 4 }}><Channels codes={x.channels} /></span> },
+    { key: 'program', label: 'Chương trình', min: 130, render: x => x.program_name || <span className="kh-mu">—</span>, sort: x => x.program_name || null, edit: { can: x => x.can_info, value: x => x.program ?? '', type: x => [['', 'Không thuộc chương trình'], ...m.team.programs.filter(p => p.is_active || p.id === x.program).map(p => [p.id, p.name])], save: async (x, v) => { await updateTask(x.id, { program: v ? +v : null }); m.refresh(); toast.success('Đã lưu') } } },
     { key: 'step', label: 'Bước hiện tại', render: x => <StepTag t={x} />, sort: x => x.current },
     { key: 'who', label: 'Người làm', min: 150, render: x => <Person name={(curStep(x) ?? x.steps.at(-1)).assignee_name} />, sort: x => (curStep(x) ?? x.steps.at(-1)).assignee_name,
       edit: { ...editable, value: x => curStep(x).assignee ?? '', type: x => [['', 'Chưa giao'], ...options(m, curStep(x).dept)], save: (x, v) => run(x, 'assign', { step: curStep(x).id, person: v || null }, 'Đã giao') } },
@@ -87,13 +89,14 @@ export default function CongViec({ onNew }) {
     { key: 'creator', label: 'Người tạo', render: x => x.created_by_name || '—', sort: x => x.created_by_name },
     { key: 'created', label: 'Ngày tạo', render: x => dm(x.created_at), sort: x => x.created_at },
   ]
-  const filtered = f.q || f.loai || f.kenh || f.nguoi || f.tre
+  const filtered = f.q || f.loai || f.ct || f.kenh || f.nguoi || f.tre
 
   return <Body>
     <div className="kh-fx">
       <Seg label="Cách xem" value={f.xem} onChange={xem => set({ xem })} options={[['kb', 'Kanban'], ['bang', 'Bảng chi tiết']]} />
       <Search value={f.q} onChange={q => set({ q })} placeholder="Tìm việc" />
       <Pick all="Mọi loại việc" value={f.loai} onChange={loai => set({ loai })} options={m.types.map(i => [i.code, i.name])} />
+      <Pick all="Mọi chương trình" value={f.ct} onChange={ct => set({ ct })} options={[['0', 'Không thuộc chương trình'], ...m.team.programs.map(p => [String(p.id), p.name])]} />
       <Pick all="Mọi kênh" value={f.kenh} onChange={kenh => set({ kenh })} options={m.channels.map(i => [i.code, i.name])} />
       <Pick all="Mọi người" value={f.nguoi} onChange={nguoi => set({ nguoi })} options={m.people.map(p => [p.id, p.name])} />
       <TimeFilter t={t} />
@@ -107,10 +110,10 @@ export default function CongViec({ onNew }) {
     {failed && !data ? <Failed onRetry={() => setRetry(n => n + 1)} /> : !data ? <Loading />
       : !data.results.length ? <Empty title="Chưa có việc nào trong khoảng này">{onNew && <Btn p onClick={onNew}>Tạo việc đầu tiên</Btn>}</Empty>
         : f.xem === 'bang' ? <DataTable columns={columns} rows={rows} hidden={f.an.split(',').filter(Boolean)} onHidden={h => set({ an: h.join(',') || '-' })} sort={f.xep} onSort={xep => set({ xep })} actions={x => <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><NextBtn t={x} /><Menu label={`Thao tác ${x.title}`} items={taskMenu(x, m, setAsk)} /></span>} />
-          : !rows.length && filtered ? <Empty title="Không có việc khớp bộ lọc"><Btn onClick={() => set({ q: '', loai: '', kenh: '', nguoi: '', tre: '' })}>Bỏ lọc</Btn></Empty>
+          : !rows.length && filtered ? <Empty title="Không có việc khớp bộ lọc"><Btn onClick={() => set({ q: '', loai: '', ct: '', kenh: '', nguoi: '', tre: '' })}>Bỏ lọc</Btn></Empty>
             : <Kanban columns={cols} items={rows} colOf={colOf} canDrag={x => isOpen(x)} onDrop={drop} card={(x, drag) => <TaskCard key={x.id} t={x} drag={drag} full={!!f.day} menu={setAsk} />} />}
     <Asks ask={ask} onClose={() => setAsk(null)} />
   </Body>
 }
 const options = (m, dept) => { const own = m.depts[dept]?.people ?? []; return [...own, ...m.people.filter(p => !own.some(o => o.id === p.id))].map(p => [p.id, p.name]) }
-export const Asks = ({ ask, onClose }) => (!ask ? null : ask.type === 'assign' ? <AssignModal task={ask.task} onClose={onClose} /> : <ReasonModal ask={ask} onClose={onClose} />)
+export const Asks = ({ ask, onClose }) => (!ask ? null : ask.type === 'assign' ? <AssignModal task={ask.task} onClose={onClose} /> : ask.type === 'edit' ? <EditInfo t={ask.task} onClose={onClose} /> : <ReasonModal ask={ask} onClose={onClose} />)

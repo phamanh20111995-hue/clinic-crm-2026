@@ -15,7 +15,7 @@ const list = r => r.data.results ?? r.data
 
 /** Thêm, sửa chương trình. inPlan: mở từ Kế hoạch tháng, phần theo tháng đã nằm ở bảng bên dưới nên bỏ. */
 export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
-  const { depts, people } = useMkt(), items = useCatalog('mkt_program_info').filter(i => i.is_active || row?.info?.[i.code]), pf = usePlatforms()
+  const { depts, people, refresh } = useMkt(), items = useCatalog('mkt_program_info').filter(i => i.is_active || row?.info?.[i.code]), pf = usePlatforms()
   const [services, setServices] = useState([]), [clinics, setClinics] = useState([])
   const [f, setF] = useState(() => (row ? Object.fromEntries(['name', 'clinic', 'service', 'doctor', 'long_term', 'start', 'end', 'info'].map(k => [k, row[k]])) : { name: '', clinic: null, service: null, doctor: null, long_term: true, start: null, end: null, info: {} })), set = v => setF({ ...f, ...v })
   const now = thisMonth(), months = [0, 1, 2].map(n => addMonth(now, n)), [m, setM] = useState(month && months.includes(month) ? month : now)
@@ -32,6 +32,7 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
     const body = { ...f, end: f.long_term ? null : f.end, ...(run && !locked && { run: { month: m, ...run } }) }
     const r = await (row ? updateProgram(row.id, body) : createProgram(body))
     toast.success(`${row ? 'Đã lưu' : `Đã thêm "${r.data.name}"`}${body.run ? `, phần theo tháng nằm trong bản nháp kế hoạch ${monthName(m)}` : ''}`)
+    refresh()                                            // ô chọn chương trình ở form việc có ngay
     await onDone(r.data)
   }
   return <Modal width={820} title={row ? 'Sửa chương trình' : 'Thêm chương trình'} submitText={row ? 'Lưu' : 'Thêm'} ready={!lack.length} extra={lack.length > 0 && <span className="kh-mu kh-sm" style={{ marginRight: 'auto' }}>Còn thiếu: {lack.join(', ')}</span>} onClose={onClose} onSubmit={submit}>

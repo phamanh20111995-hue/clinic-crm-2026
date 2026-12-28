@@ -43,7 +43,6 @@ function Screen() {
   const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   const actions = <>
     {SETTING[tab] && can('settings.update', 'mkt.settings') && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => navigate(`/cai-dat?trang=${SETTING[tab]}`)}><IconSettings size={16} />Cài đặt</Btn>}
-    {tab === 'cd' && m.manage && <Btn p onClick={() => setProg(true)}><IconPlus size={16} />Thêm chương trình</Btn>}
     {tab === 'yeucau' && <Btn p onClick={() => setForm('yeucau')}><IconPlus size={16} />Gửi yêu cầu</Btn>}
     {(tab === 'viec' || (tab === 'toi' && all)) && can('mkt.create') && <Btn p onClick={() => setForm('viec')}><IconPlus size={16} />Tạo việc</Btn>}
   </>

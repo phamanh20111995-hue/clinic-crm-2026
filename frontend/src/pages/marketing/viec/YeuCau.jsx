@@ -21,8 +21,8 @@ function Form({ row, onClose, onDone }) {
   </Modal>
 }
 
-function Review({ row, onClose, onDone, onAccept }) {
-  const [f, setF] = useState({ impact: row.impact, urgent: row.urgent, effort: row.effort }), [no, setNo] = useState(null), [why, setWhy] = useState('')
+function Review({ row, ask0, onClose, onDone, onAccept }) {
+  const [f, setF] = useState({ impact: row.impact, urgent: row.urgent, effort: row.effort }), [no, setNo] = useState(ask0 ?? null), [why, setWhy] = useState('')
   const wi = useSetting('mkt.w_impact', 2), wu = useSetting('mkt.w_urgent', 1), set = v => setF({ ...f, ...v }), send = async (body, msg) => { await updateRequest(row.id, body); toast.success(msg); onDone() }
   const score = f.effort ? Math.round((f.impact * wi + f.urgent * wu) / (f.effort + 1) * 10) / 10 : null, same = ['impact', 'urgent', 'effort'].every(k => f[k] === row[k])
   if (no) return <Modal title={no === 'reject' ? `Từ chối ${row.code}` : `Để sau ${row.code}`} submitText={no === 'reject' ? 'Từ chối' : 'Để sau'} danger={no === 'reject'} ready={no === 'later' || !!why.trim()} onClose={onClose} onSubmit={() => send({ action: no, answer: why }, 'Đã trả lời, báo người gửi')}>
@@ -79,10 +79,11 @@ export default function YeuCau({ own, stamp, onOpenTask, onAccept, onChanged, cr
       : !list.length ? <Empty title={f.yq ? 'Không có yêu cầu nào khớp' : own ? 'Bạn chưa gửi yêu cầu nào' : 'Chưa có yêu cầu nào'}>{!f.yq && <span>Mọi bộ phận gửi vào một chỗ, Lead chấm điểm rồi mới giao.</span>}</Empty>
         : !own && f.yc === 'kb' ? <Kanban columns={[...COLS, ...(f.rut ? [['rut', 'Đã rút', '']] : [])].map(([key, label, tone]) => ({ key, label, tone }))} items={list} colOf={r => r.status} canDrag={r => manage && !['nhan', 'xong', 'rut'].includes(r.status)} onDrop={drop}
           card={(r, drag) => <article key={r.id} className={`kh-kc${drag['data-drag'] ? ' drag' : ''}`} tabIndex={0} onClick={main(r)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) main(r)?.() }} {...drag}>{more(r)}<h4>{r.title}</h4><div className="kh-mu kh-sm">{r.why}</div>{r.answer && <div className="kh-sm"><b>Trả lời:</b> {r.answer}</div>}{r.task && <div className="kh-sm"><b>{r.task.code}</b>: {r.task.step}</div>}
-            <div className="kh-kf"><span className="kh-sm">{r.by}, {r.by_role}<br /><span className="kh-mu">cần trước {dm(r.need_by)}</span></span><Tag plain tone={r.score == null ? '' : 'vi'}>{r.score == null ? 'Chưa chấm' : `${num(r.score)} điểm`}</Tag></div></article>} />
+            <div className="kh-kf"><span className="kh-sm">{r.by}, {r.by_role}<br /><span className="kh-mu">cần trước {dm(r.need_by)}</span></span><Tag plain tone={r.score == null ? '' : 'vi'}>{r.score == null ? 'Chưa chấm' : `Điểm ưu tiên ${num(r.score)}`}</Tag></div>
+            {manage && waiting(r) && <div className="kh-fx yc-b" style={{ gap: 4, marginTop: 7 }} onClick={e => e.stopPropagation()}><Btn s p onClick={() => onAccept(r)}>Nhận làm</Btn>{r.status === 'moi' && <Btn s onClick={() => setAsk({ type: 'review', row: r, no: 'later' })}>Để sau</Btn>}<Btn s onClick={() => setAsk({ type: 'review', row: r, no: 'reject' })}>Từ chối</Btn></div>}</article>} />
           : <DataTable columns={cols} rows={list} sort={f.ycx} onSort={ycx => set({ ycx })} actions={more} />}
     {creating && <Form onClose={() => setCreating(false)} onDone={done} />}
     {ask?.type === 'edit' && <Form row={ask.row} onClose={() => setAsk(null)} onDone={done} />}
-    {ask?.type === 'review' && <Review row={ask.row} onClose={() => setAsk(null)} onDone={done} onAccept={onAccept} />}
+    {ask?.type === 'review' && <Review row={ask.row} ask0={ask.no} onClose={() => setAsk(null)} onDone={done} onAccept={onAccept} />}
   </Body>
 }

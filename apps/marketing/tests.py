@@ -73,6 +73,23 @@ class MarketingTests(APITestCase):
         self.go('lead', t, 'next', 400)
         self.assertGreaterEqual(ActivityLog.objects.filter(target_type='marketing.contenttask', target_id=t['id']).count(), 7)
 
+    def test_program_link(self):
+        pid = self.call('lead', 'post', 'programs/', {'name': 'Sẹo'}, 201)['id']
+        self.call('lead', 'post', 'tasks/', {'title': 'x', 'type': 'anh', 'channels': ['fb'], 'due': str(self.day), 'program': 9999}, 400)
+        t = self.new(program=pid)
+        self.assertEqual((t['program_name'], t['can_info']), ('Sẹo', True))
+        row = next(x for x in self.call('lead', 'get', f'programs/?month={self.day:%Y-%m}')['results'] if x['id'] == pid)
+        self.assertEqual((row['tasks'], row['used']), ({'n': 1, 'done': 0}, 1))
+        self.assertEqual([x['step'] for x in self.call('lead', 'get', f'programs/{pid}/?month={self.day:%Y-%m}')['tasks']], ['Viết bài'])
+        self.call('lead', 'delete', f'programs/{pid}/', code=400)
+        self.call('lead', 'patch', f'programs/{pid}/', {'is_active': False})
+        self.new(program=pid, code=400)                                                 # đã ngưng thì không gắn mới
+        self.call('lead', 'patch', f'tasks/{t["id"]}/', {'title': 'Đổi', 'program': pid})      # việc cũ vẫn giữ
+        self.assertEqual(self.call('lead', 'patch', f'tasks/{t["id"]}/', {'program': None})['program_name'], '')
+        self.assertEqual(ActivityLog.objects.filter(action='mkt.edit').first().changes['program'], ['Sẹo', None])
+        nxt = [x for x in self.call('anh', 'get', 'tasks/')['results'] if x['mine'] == 'next'][0]
+        self.assertEqual(nxt['my_step']['name'], 'Thiết kế')
+
     def test_double_click_moves_once(self):
         t = self.new()
         self.go('viet', t)

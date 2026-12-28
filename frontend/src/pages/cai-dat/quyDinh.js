@@ -77,6 +77,7 @@ export const QUANG_CAO = [
   ] },
   { title: 'Chi phí quảng cáo', Icon: IconCoins, rows: [
     ['mkt.cost_lock_days', 'Nhân viên tự sửa được số trong', 'Quá hạn thì Lead Marketing sửa. Mọi lần sửa đều có trong Nhật ký.', { min: 0, max: 60, unit: 'ngày' }],
+    ['mkt.warn_times', 'Hỏi lại khi chi phí một ngày lệch mức thường', 'So với trung bình 7 ngày nhập gần nhất của dòng đó, để bắt lỗi gõ thừa hoặc thiếu số 0. Để 0 thì không hỏi.', { min: 0, max: 20, unit: 'lần' }],
     ['mkt.over_pct', 'Báo vượt ngân sách khi chi đến', 'Tính trên ngân sách tháng của từng chương trình.', { min: 50, max: 200, unit: '%' }],
   ] },
 ]

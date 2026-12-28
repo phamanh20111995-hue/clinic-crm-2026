@@ -22,7 +22,7 @@ export const useMkt = () => useContext(Ctx)
 
 /** Dữ liệu và thao tác dùng chung cho mọi màn việc của Marketing. */
 export function MktProvider({ children }) {
-  const [team, setTeam] = useState({ depts: [], mine: [], counts: {} })
+  const [team, setTeam] = useState({ depts: [], mine: [], programs: [], counts: {} })
   const [stamp, setStamp] = useState(0)              // tăng mỗi khi có thay đổi, các danh sách tự tải lại
   const [params, setParams] = useSearchParams(), open = Number(params.get('viec')) || null      // việc đang mở nằm trên địa chỉ trang
   const [ask, setAsk] = useState(null)               // {type: 'back' | 'pub', task}
@@ -74,6 +74,8 @@ export function Clock({ t }) {
   return <Tag plain tone={t.in_step >= curStep(t).days ? 'wa' : ''}>{t.in_step ? `Ở bước này ${t.in_step} ngày` : 'Mới vào bước'}</Tag>
 }
 export const StepTag = ({ t }) => { const { depts } = useMkt(), s = curStep(t); return t.status === 'xong' ? <Tag tone="ok">Đã đăng</Tag> : t.status === 'huy' ? <Tag tone="rd">Đã huỷ</Tag> : t.status === 'cho' ? <Tag plain>Chờ đề bài</Tag> : <Tag color={depts[s.dept]?.color ?? '#475569'}>{s.name}</Tag> }
+/** Ô chọn chương trình: chỉ chương trình đang dùng, cộng cái đang gắn. */
+export const ProgramOptions = ({ value }) => { const { team } = useMkt(); return <><option value="">Không thuộc chương trình</option>{team.programs.filter(p => p.is_active || p.id === value).map(p => <option key={p.id} value={p.id}>{p.name}{!p.is_active && ' (đã ngưng)'}</option>)}</> }
 export const Person = ({ name }) => (name ? <span style={{ display: 'inline-flex', gap: 7, alignItems: 'center', whiteSpace: 'nowrap' }}><Avatar name={name} />{name}</span> : <span className="kh-bad">Chưa giao</span>)
 export function NextBtn({ t, s = true, p }) {
   const { next } = useMkt(), [busy, setBusy] = useState(false)
@@ -82,6 +84,7 @@ export function NextBtn({ t, s = true, p }) {
 }
 export const taskMenu = (t, m, open) => [
   ['Xem chi tiết', () => m.show(t.id)],
+  t.can_info && ['Sửa', () => open({ type: 'edit', task: t })],
   t.can_act && [t.status === 'cho' ? 'Bắt đầu làm' : 'Chuyển bước tiếp theo', () => m.next(t)],
   t.can_act && t.status === 'lam' && t.steps.some((s, i) => i < t.current && s.kind === 'lam') && ['Trả lại bước trước', () => m.back(t)],
   m.manage && isOpen(t) && ['Giao người, đổi hạn', () => open({ type: 'assign', task: t })],

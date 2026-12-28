@@ -17,7 +17,7 @@ const FIELD = {
   so_sach: 'Sổ sách', lech: 'Lệch két', total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
   title: 'Tên', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
-  brief: 'Đề bài', due: 'Ngày đăng', channels: 'Kênh', pillar: 'Trụ cột', stage: 'Giai đoạn khách', time: 'Giờ đăng', medical: 'Có chuyên môn', has_customer: 'Có ảnh khách', type: 'Loại việc', need_by: 'Cần trước', why: 'Vì sao cần', impact: 'Tác động', urgent: 'Độ gấp',
+  program: 'Chương trình', brief: 'Đề bài', due: 'Ngày đăng', channels: 'Kênh', pillar: 'Trụ cột', stage: 'Giai đoạn khách', time: 'Giờ đăng', medical: 'Có chuyên môn', has_customer: 'Có ảnh khách', type: 'Loại việc', need_by: 'Cần trước', why: 'Vì sao cần', impact: 'Tác động', urgent: 'Độ gấp',
   name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
 const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',

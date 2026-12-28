@@ -9,3 +9,4 @@
 .kh .nh-in:focus { outline: 2px solid var(--c1); outline-offset: -2px; background: #fff } .kh .nh-in:disabled { color: var(--mu); background: #f6f8fb; cursor: not-allowed }
 .kh .nh-in.ed { background: var(--c1s) } .kh .nh-in.ms { background: #fef9c3; box-shadow: inset 0 0 0 1px #facc15 } .kh .nh-in.bad { background: var(--rdb); color: var(--rd) }
 .kh .nh-day .nh-in { border: 1px solid var(--ln); border-radius: 7px }
+.nh-k { display: inline-flex; gap: 6px; align-items: center } .nh-k i { width: 13px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px #0f204433 }

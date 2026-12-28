@@ -39,7 +39,10 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh-in.w0 { width: auto; max-width: 190px }
 .kh-se { position: relative; width: 220px; display: block } .kh-se svg { position: absolute; left: 11px; top: 9px; color: #8b96aa } .kh-se .kh-in { padding-left: 34px }
 .kh-f { display: grid; gap: 5px; align-content: start; min-width: 0 } .kh-f > span { font-weight: 500 } .kh-f em { font-style: normal; color: var(--rd) } .kh-f small { color: var(--mu); font-size: 12.5px }
+.kh-chip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap } .kh-chip > span { width: 76px; color: var(--mu); font-size: 12.5px } .kh .kh-chip .kh-btn.on { background: var(--c1s); border-color: var(--c1); color: var(--c1); font-weight: 600 }
 .kh-g2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px }
+.kh .yc-b .kh-btn { padding: 0 7px; font-size: 12.5px }
+.kh-g2.w { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) }
 .kh-ck { display: inline-flex; gap: 8px; align-items: flex-start; cursor: pointer } .kh-ck input { accent-color: var(--c1); width: 15px; height: 15px; margin-top: 3px; flex: none }
 .kh-seg { display: inline-flex; background: #fff; border: 1px solid var(--ln); border-radius: 7px; padding: 2px; gap: 2px }
 .kh-seg button { border: 0; background: none; height: 28px; padding: 0 11px; border-radius: 5px; color: #4a566e; white-space: nowrap } .kh .kh-seg .on { background: var(--c1s); color: var(--c1h); font-weight: 500 }
@@ -64,13 +67,14 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 
 /* bảng */
 .kh-lst { background: #fff; border-radius: 10px; box-shadow: var(--sh); display: flex; flex-direction: column; overflow: hidden }
-.kh-tw { flex: 1; min-height: 0; overflow-x: scroll; overflow-y: auto }
+.kh-tw { flex: 1; min-height: 0; overflow: auto }
 .kh-lst table { border-collapse: collapse; width: 100% }
 .kh-lst th { position: sticky; top: 0; z-index: 2; background: #f6f8fb; text-align: left; font-weight: 500; color: #4a566e; padding: 9px 12px; white-space: nowrap; box-shadow: inset 0 -1px 0 var(--ln) }
 .kh-lst th button { border: 0; background: none; padding: 0; font-weight: 500; display: inline-flex; align-items: center; gap: 3px }
 .kh-lst td { padding: 8px 12px; border-bottom: 1px solid var(--ln2); height: 48px; vertical-align: middle } .kh-lst tbody tr:hover > td { background: #faf9fe }
 .kh-lst .n { text-align: right; font-variant-numeric: tabular-nums }
-.kh-lst td.act, .kh-lst th.act { position: sticky; right: 0; background: #fff; text-align: right; box-shadow: -7px 0 7px -7px #0f204433; white-space: nowrap } .kh-lst th.act { background: #f6f8fb; z-index: 3 }
+.kh-lst tbody tr, .kh-lst tfoot tr { background: #fff }
+.kh-lst td.act, .kh-lst th.act { position: sticky; right: 0; background: inherit; text-align: right; box-shadow: -7px 0 7px -7px #0f204433; white-space: nowrap } .kh-lst th.act { background: #f6f8fb; z-index: 3; box-shadow: inset 0 -1px 0 var(--ln) }
 .kh-lst td.ed { cursor: cell } .kh-lst td.ed:hover { box-shadow: inset 0 0 0 1px #c9b6f0 }
 .kh-pag { padding: 8px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; box-shadow: inset 0 1px 0 var(--ln); flex: none }
 
