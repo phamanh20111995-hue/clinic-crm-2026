@@ -8,7 +8,7 @@ import unicodedata
 from collections import defaultdict
 from datetime import date, timedelta
 
-from django.db.models import CharField, DateTimeField, Exists, OuterRef, Subquery
+from django.db.models import CharField, DateTimeField, Exists, F, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -20,6 +20,7 @@ from apps.customers.models import Customer, CustomerTouch
 
 from . import planning as P
 
+SEED = '~seed'          # nguồn của khách do seeding xin được số, không thuộc chương trình, nền tảng nào
 KEYS = ('leads', 'booked', 'arrived', 'closed')
 ALL = (*KEYS, 'pay', 'far')
 VISIT = {'arrived': {'exclude': ('pending', 'cancelled')}, 'consult': {'only': ('consulting', 'waiting_treat', 'in_progress', 'done', 'chua_chot')},
@@ -31,10 +32,15 @@ def source_map():
     return {s: i.code for i in catalog_items('mkt_platform') for s in i.data.get('sources', [])}
 
 
-def customers():
-    """Khách được tính là SĐT, kèm lead_at (lúc để lại số) và mốc đặt lịch, đến, chốt đầu tiên kể từ hôm đó."""
+def customers(seed=False):
+    """Khách được tính là SĐT, kèm lead_at (lúc để lại số) và mốc đặt lịch, đến, chốt đầu tiên kể từ hôm đó.
+    seed=True: khách của seeding, tính từ lúc nhắn nick. Khách seeding sau đó chuyển hẳn sang chương trình quảng cáo thì về lại quảng cáo."""
     qs = Customer.objects.filter(is_deleted=False).exclude(status__in=get_setting('mkt.lead_skip')).order_by()
-    qs = qs.annotate(lead_at=Coalesce('program_at', 'created_at', output_field=DateTimeField()))
+    moved = Q(program_at__gt=F('seed_lead__at'))
+    if seed:
+        qs = qs.filter(seed_lead__isnull=False).exclude(moved & Q(program_at__isnull=False)).annotate(lead_at=F('seed_lead__at'))
+    else:
+        qs = qs.filter(Q(seed_lead__isnull=True) | Q(seed_lead__is_new=False) | moved).annotate(lead_at=Coalesce('program_at', 'created_at', output_field=DateTimeField()))
     # khách cũ nhắn lại: nền tảng tính theo nguồn của lần nhắn đó, không theo nguồn lúc tạo hồ sơ
     again = CustomerTouch.objects.filter(customer=OuterRef('pk'), created_at=OuterRef('program_at')).exclude(source='').values('source')[:1]
     qs = qs.annotate(lead_source=Coalesce(Subquery(again), 'source', output_field=CharField()))
@@ -103,16 +109,19 @@ class Book:
         if self._live is None:
             pf, pays, out = source_map(), _payments(), defaultdict(lambda: dict.fromkeys(ALL, 0))
             near = {_place(p) for p in Clinic.objects.filter(is_active=True).values_list('province', flat=True)} - {''}
-            rows = customers().values_list('pk', 'program', 'lead_source', 'lead_at', 'province', 'booked_at', 'arrived_at', 'closed_at')
-            for pk, pid, source, lead_at, province, *marks in rows:
-                lead, key = _day(lead_at), (pid or 0, pf.get(source, '') if pid else '', source)
+            fields = ('pk', 'program', 'lead_source', 'lead_at', 'province', 'seed_lead__at', 'program_at', 'booked_at', 'arrived_at', 'closed_at')
+            rows = [(r, False) for r in customers().values_list(*fields)] + [(r, True) for r in customers(seed=True).values_list(*fields)]
+            for (pk, pid, source, lead_at, province, seed_at, program_at, *marks), seed in rows:
+                lead, key = _day(lead_at), (0, '', SEED) if seed else (pid or 0, pf.get(source, '') if pid else '', source)
+                # số cũ nay nhắn nick và tính cho seeding: từ hôm đó trở đi không cộng cho nơi cũ nữa
+                stop = seed_at if seed_at and not seed and not (program_at and program_at > seed_at) else None
                 out[(*key, lead)]['leads'] += 1
                 out[(*key, lead)]['far'] += int(bool(near and _place(province) and _place(province) not in near))
                 for k, at in zip(KEYS[1:], marks):
-                    if at:
+                    if at and not (stop and at >= stop):
                         out[(*key, counted_day(lead, _day(at)))][k] += 1
                 for day, n in pays.get(pk, ()):
-                    if day >= lead:
+                    if day >= lead and not (stop and day >= _day(stop)):
                         out[(*key, counted_day(lead, day))]['pay'] += n
             self._live = dict(out)
         return self._live

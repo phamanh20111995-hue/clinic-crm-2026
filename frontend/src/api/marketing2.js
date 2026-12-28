@@ -43,3 +43,44 @@ export const getShoots = (past) => api.get(`${B}/shoots/`, { params: past ? { pa
 export const saveShoot = (id, data) => (id ? api.patch(`${B}/shoots/${id}/`, data) : api.post(`${B}/shoots/`, data))
 export const checkShoot = (data) => api.post(`${B}/shoots/check/`, data)
 export const cancelShoot = (id, reason) => api.delete(`${B}/shoots/${id}/`, { data: { reason } })
+
+/* Kho tư liệu */
+const form = (d) => (d instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)
+export const getAssets = (off) => api.get(`${B}/assets/`, { params: off ? { off: 1 } : {} })
+export const getAsset = (id) => api.get(`${B}/assets/${id}/`)
+export const createAsset = (data) => api.post(`${B}/assets/`, data, form(data))
+export const updateAsset = (id, data) => api.patch(`${B}/assets/${id}/`, data)
+export const deleteAsset = (id) => api.delete(`${B}/assets/${id}/`)
+/** version (FormData), approve {no}, off, on */
+export const actAsset = (id, action, data = {}) => api.post(`${B}/assets/${id}/${action}/`, data, form(data))
+export const getReplies = () => api.get(`${B}/replies/`)
+
+/* Seeding */
+export const getSeeding = (params) => api.get(`${B}/seeding/`, { params })
+export const saveSeed = (id, data) => (id ? api.patch(`${B}/seeding/posts/${id}/`, data) : api.post(`${B}/seeding/posts/`, data))
+export const deleteSeed = (id) => api.delete(`${B}/seeding/posts/${id}/`)
+/** send, approve, back {note}, live {link, date}, result, end, gone {note}, reopen, expense {amount} */
+export const actSeed = (id, action, data = {}) => api.post(`${B}/seeding/posts/${id}/${action}/`, data)
+/** kind: groups | accounts */
+export const saveSeedItem = (kind, id, data) => (id ? api.patch(`${B}/seeding/${kind}/${id}/`, data) : api.post(`${B}/seeding/${kind}/`, data))
+export const deleteSeedItem = (kind, id) => api.delete(`${B}/seeding/${kind}/${id}/`)
+export const getSeedBase = () => api.get(`${B}/seeding/base/`)
+export const getSeedChats = (params) => api.get(`${B}/seeding/chats/`, { params })
+export const saveSeedChat = (id, data) => (id ? api.patch(`${B}/seeding/chats/${id}/`, data) : api.post(`${B}/seeding/chats/`, data))
+export const deleteSeedChat = (id) => api.delete(`${B}/seeding/chats/${id}/`)
+/** reply, asked {at}, remind {at}, drop {reason}, reopen, assign {user}, ask {doctor, text} */
+export const actSeedChat = (id, action, data = {}) => api.post(`${B}/seeding/chats/${id}/${action}/`, data)
+export const checkSeedPhone = (phone) => api.get(`${B}/seeding/phone/`, { params: { phone } })
+export const getSeedLeads = (params) => api.get(`${B}/seeding/leads/`, { params })
+export const createSeedLead = (data) => api.post(`${B}/seeding/leads/`, data, form(data))
+export const getSeedReport = (month, by) => api.get(`${B}/seeding/report/`, { params: { month, by } })
+export const getSeedAsks = () => api.get(`${B}/seeding/asks/`)
+export const answerSeedAsk = (id, answer) => api.post(`${B}/seeding/asks/${id}/`, { answer })
+
+/* Cộng tác viên */
+export const getFreelancers = () => api.get(`${B}/freelancers/`)
+export const saveFreelancer = (id, data) => (id ? api.patch(`${B}/freelancers/${id}/`, data) : api.post(`${B}/freelancers/`, data))
+export const deleteFreelancer = (id) => api.delete(`${B}/freelancers/${id}/`)
+export const saveHire = (id, data) => (id ? api.patch(`${B}/hires/${id}/`, data) : api.post(`${B}/hires/`, data))
+/** sent {link}, redo {note}, accept {amount, note}, expense, cancel {note} */
+export const actHire = (id, action, data = {}) => api.post(`${B}/hires/${id}/${action}/`, data)

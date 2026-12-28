@@ -13,7 +13,7 @@ class Event:
 
 
 EVENTS = {
-    'lead_new': Event('Trực page thêm khách mới', roles=('LEAD_TELE',), type='new_lead_from_page'),
+    'lead_new': Event('Trực page, Seeding thêm khách mới', roles=('LEAD_TELE',), type='new_lead_from_page'),
     'customer_assigned': Event('Khách được giao', 'Tele, Sale được giao', type='customer_assigned'),
     'cskh_assigned': Event('Khách được giao chăm sóc', 'CSKH được giao', type='cskh_assigned'),
     'checkin': Event('Khách có hẹn đã đến', roles=('QUAN_LY', 'CHU_DN', 'LEAD_CSKH'), type='kh_checkin'),
@@ -34,6 +34,10 @@ EVENTS = {
     'mkt_back': Event('Marketing: bài bị trả lại', 'Người phải sửa', type='mkt_task'),
     'mkt_comment': Event('Marketing: có trao đổi mới trong việc', 'Người đang làm, người tạo', type='mkt_task'),
     'mkt_shoot': Event('Marketing: có lịch quay, lịch quay đổi hoặc huỷ', 'Bác sĩ, người quay', type='mkt_shoot'),
+    'mkt_seed': Event('Seeding: bài chờ duyệt, được duyệt hoặc trả lại', 'Người duyệt, người soạn', type='mkt_seed'),
+    'seed_ask': Event('Seeding: khách hỏi chuyên môn, cần bác sĩ trả lời', 'Bác sĩ được hỏi', type='seed_ask'),
+    'seed_chat': Event('Seeding: bác sĩ đã trả lời, khách được giao cho mình', 'Người lo khách đó', type='seed_chat'),
+    'mkt_reply': Event('Marketing: câu trả lời mẫu chờ duyệt', 'Người duyệt', type='mkt_asset'),
     'mkt_request': Event('Marketing: có yêu cầu mới', roles=('LEAD_MKT',), type='mkt_request'),
     'mkt_answer': Event('Marketing: yêu cầu được trả lời hoặc làm xong', 'Người gửi yêu cầu', type='mkt_request'),
     'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),

@@ -54,6 +54,12 @@ Object.assign(KINDS, {
     { key: 'target', label: 'Chỉ tiêu bài mỗi tháng', kind: { min: 0, max: 999 }, init: 0 },
   ] },
   mkt_brief: { title: 'Mục đề bài', add: 'Thêm mục', ph: 'Ví dụ: Từ khoá chính', used: 'Số việc' },
+  mkt_asset: { title: 'Loại tư liệu', add: 'Thêm loại', ph: 'Ví dụ: Âm thanh', used: 'Số tư liệu', fields: [
+    { key: 'text', label: 'Là câu chữ để chép', help: 'Bật thì tư liệu là chữ, phải duyệt rồi Tele, Sale, Trực page mới chép được. Tắt thì là file hoặc link.', init: false },
+    { key: 'customer', label: 'Thường có hình khách', help: 'Thêm mới thì tích sẵn ô có hình khách và hỏi hạn khách cho dùng.', init: false, when: d => !d.text },
+  ] },
+  mkt_seed_place: { title: 'Nơi đăng seeding', add: 'Thêm nơi đăng', ph: 'Ví dụ: Nhóm Threads', used: 'Số nhóm' },
+  mkt_seed_drop: { title: 'Lý do không tiềm năng', add: 'Thêm lý do', ph: 'Ví dụ: Đã làm nơi khác', used: 'Số khách' },
   mkt_error: { title: 'Loại lỗi khi trả lại', add: 'Thêm loại lỗi', ph: 'Ví dụ: Âm thanh nhỏ', used: 'Số lần' },
   mkt_check: { title: 'Kiểm tra trước khi đăng', add: 'Thêm mục', ph: 'Ví dụ: Đã tắt bình luận xấu' },
   mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc', fields: [

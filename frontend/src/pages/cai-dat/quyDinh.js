@@ -61,13 +61,19 @@ export const MARKETING = [
     ['mkt.brief_min', 'Đề bài cần ít nhất', 'Đủ số mục này mới bắt đầu làm được. Danh sách mục đặt ở trang Đề bài, lỗi, kiểm tra.', { min: 0, max: 20, unit: 'mục' }],
     ['mkt.need_version', 'Phải nộp bản làm mới được gửi duyệt', 'Bật thì việc chưa có file hoặc link nào sẽ không sang bước duyệt được.'],
     ['mkt.fix_block', 'Còn ghi chú sửa chưa xong thì không chuyển bước', 'Người làm đánh dấu xong từng ghi chú trước khi gửi lại.'],
-    ['mkt.need_consent', 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', 'Nên để bật. Dùng ảnh khách khi chưa có đồng ý là vi phạm quyền hình ảnh.'],
+    ['mkt.need_consent', 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', 'Nên để bật. Dùng ảnh khách khi chưa có đồng ý là vi phạm quyền hình ảnh. Ảnh trong kho hết hạn cũng bị chặn theo.'],
+    ['mkt.post_by_writer', 'Ai viết bài thì người đó đăng bài đó', 'Chỉ tự giao khi người viết cũng thuộc bộ phận đăng. Giao tay cho người khác vẫn được.'],
   ] },
   { title: 'Lịch đăng, lịch quay, công suất', Icon: IconCalendarStats, rows: [
     ['mkt.post_hours', 'Khung giờ trên Lịch đăng', 'Bài đăng giờ khác thì nằm ở khung gần nhất phía trước.', { many: Array.from({ length: 18 }, (_, i) => [i + 6, `${String(i + 6).padStart(2, '0')}:00`]) }],
     ['mkt.shoot_minutes', 'Một buổi quay dài sẵn', 'Sửa được khi xếp từng buổi.', { min: 15, max: 720, unit: 'phút' }],
     ['mkt.capacity', 'Mỗi người làm được', 'Việc 7 ngày tới nhiều hơn thì báo quá tải ở Công suất và Điều hành.', { min: 1, max: 14, unit: 'ngày công một tuần' }],
     ['mkt.slow_pct', 'Khâu hay chậm tô đỏ khi trễ quá', 'Tính trên số lần làm bước đó trong 90 ngày qua.', { min: 1, max: 100, unit: '%' }],
+  ] },
+  { title: 'Kho tư liệu', Icon: IconListCheck, rows: [
+    ['mkt.asset_auto', 'Bài đăng xong tự vào kho', 'Lấy bản nộp cuối. Bài chưa nộp file hoặc link nào thì bỏ qua.'],
+    ['mkt.consent_soon', 'Báo sắp hết hạn dùng ảnh khách trước', 'Hiện ở Điều hành và trong kho. Hết hạn thì không đăng được bài gắn ảnh đó.', { min: 0, max: 90, unit: 'ngày' }],
+    ['mkt.reply_doctor', 'Câu trả lời mẫu phải bác sĩ duyệt', 'Tắt thì Lead Marketing duyệt được. Chưa duyệt thì Tele, Sale, Trực page chưa thấy.'],
   ] },
   { title: 'Điểm ưu tiên của yêu cầu', Icon: IconListCheck, rows: [
     ['mkt.w_impact', 'Hệ số tác động', 'Điểm = (tác động × hệ số + độ gấp × hệ số) chia (công sức + 1).', { min: 0, max: 10 }],
@@ -117,5 +123,21 @@ export const KHACH_CT = (statuses) => [
   { title: 'Tiền thu của quảng cáo', Icon: IconCoins, rows: [
     ['mkt.money_orders', 'Tính những đơn nào', 'Chỉ đơn kế toán đã duyệt, tính tiền đã thu thật, gồm cọc đã trừ vào đơn.', [['all', 'Mọi đơn của khách'], ['first', 'Không tính đơn bán thêm']]],
     ['mkt.money_refund', 'Trừ tiền đã hoàn cho khách', 'Tắt thì tiền thu giữ nguyên dù khách đã được hoàn.'],
+  ] },
+]
+
+export const SEEDING = [
+  { title: 'Khách nhắn nick', Icon: IconClock, rows: [
+    ['mkt.seed_wait', 'Báo đỏ khi chưa trả lời quá', 'Đếm từ lúc nhập khách nhắn.', { min: 1, max: 1440, unit: 'phút' }],
+    ['mkt.seed_follow', 'Hẹn nhắn lại sau', 'Điền sẵn khi hẹn nhắn lại, sửa được từng khách.', { min: 1, max: 30, unit: 'ngày' }],
+    ['mkt.seed_photo', 'Nhắc xin ảnh trước khi xin số', 'Form tạo khách nhắc khi chưa có ảnh, không chặn.'],
+  ] },
+  { title: 'Khách tính cho ai', Icon: IconListCheck, rows: [
+    ['mkt.seed_repeat', 'Số đã có trong hệ thống, nay nhắn nick', 'Tính cho ai thì hoa hồng về người đó. Lần nhắn nào cũng ghi vào hồ sơ.', [['first', 'Vẫn của nơi có số đầu tiên'], ['old', 'Của seeding nếu số cũ đã lâu']]],
+    ['mkt.seed_repeat_days', 'Số cũ đã lâu là quá', 'Chỉ dùng khi chọn cách thứ hai ở trên.', { min: 1, max: 365, unit: 'ngày' }],
+  ] },
+  { title: 'Bài seeding', Icon: IconSpeakerphone, rows: [
+    ['mkt.seed_gap', 'Hai bài trong cùng một nhóm cách nhau ít nhất', 'Nhóm nào khác thì đặt riêng ở màn Nhóm, nick. Để 0 thì không giới hạn.', { min: 0, max: 60, unit: 'ngày' }],
+    ['mkt.seed_approve', 'Lead duyệt trước khi gửi bài vào nhóm', 'Tắt thì người soạn gửi thẳng.'],
   ] },
 ]

@@ -20,7 +20,8 @@ from apps.quyen.views import needs
 from . import flow
 from .flow import Team, fail
 from .planning import plans_waiting
-from .models import ContentTask, FixNote, MktRequest, Program, TaskComment, TaskStep, TaskVersion
+from .assets import replies_waiting
+from .models import ContentTask, FixNote, Hire, MktRequest, Program, SeedAsk, TaskComment, TaskStep, TaskVersion
 from .serializers import RequestInput, TaskInput, request_row, task_full, task_row
 
 LIMIT = 1000
@@ -80,6 +81,9 @@ def team_view(request):
         'programs': [{'id': p.pk, 'name': p.name, 'is_active': p.is_active} for p in Program.objects.all()] if scope(user, 'mkt.read') in ('all', 'team') else [],
         'counts': {'my': sum(r['mine'] == 'now' for r in rows), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
                    'plan': plans_waiting(user),
+                   'ask': SeedAsk.objects.filter(doctor=user, answered_at__isnull=True).count(),
+                   'reply': replies_waiting(user, team),
+                   'hire': Hire.objects.filter(status=Hire.SENT).count() if can(user, 'mkt.hire') else 0,
                    'requests': MktRequest.objects.filter(status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
     })
 
@@ -321,7 +325,22 @@ def _act_channel(t, request, team, d):
         log(user, 'mkt.edit', t, summary=f'Sửa chữ, giờ đăng riêng của {name}')
 
 
-ACTIONS = {'channel': _act_channel, 'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
+def _act_asset(t, request, team, d):
+    """{asset, on}: gắn, bỏ tư liệu trong kho"""
+    from .models import Asset
+    user = request.user
+    if t.status not in t.OPEN:
+        fail('Việc này đã đóng.')
+    if not (can(user, 'mkt.manage') or t.created_by_id == user.pk or flow.can_act(user, t, team)):
+        raise PermissionDenied('Bạn không sửa được việc này.')
+    a, on = Asset.objects.filter(pk=_int(d.get('asset'), 'Tư liệu')).first(), BooleanField().run_validation(d.get('on'))
+    if a is None or (on and not a.is_active):
+        fail('Tư liệu này không còn dùng.')
+    (t.assets.add if on else t.assets.remove)(a)
+    log(user, 'mkt.edit', t, summary=f'{"Thêm" if on else "Bỏ"} tư liệu: {a.name}')
+
+
+ACTIONS = {'asset': _act_asset, 'channel': _act_channel, 'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
            'consent': _act_consent, 'fix': _act_fix, 'comment': _act_comment, 'version': _act_version}
 
 

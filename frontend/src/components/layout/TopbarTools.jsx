@@ -3,6 +3,7 @@ import { IconSearch, IconLock } from '@tabler/icons-react'
 import NotifBell from '../notifications/NotifBell'
 import HelpMenu from './HelpMenu'
 import SearchModal from './SearchModal'
+import CauTraLoi from './CauTraLoi'
 import { useLock } from './LockProvider'
 import ClinicSwitcher from './ClinicSwitcher'
 
@@ -73,6 +74,8 @@ export default function TopbarTools() {
           <IconLock size={16} stroke={1.9} color="#64748b" />
         </button>
       )}
+
+      <CauTraLoi />
 
       {/* Trợ giúp */}
       <HelpMenu />

@@ -456,7 +456,7 @@ def holdings(user):
     from apps.appointments.models import Appointment
     from apps.cauhinh.models import CatalogItem
     from apps.customers.models import Customer
-    from apps.marketing.models import Plan, PlanLine, Shoot, TaskStep
+    from apps.marketing.models import Plan, PlanLine, SeedAccount, SeedChat, Shoot, TaskStep
     out, now, today = [], timezone.now(), timezone.localdate()
 
     def add(key, label, unit, qs, field, roles, later='Để trống, giao sau'):
@@ -475,6 +475,9 @@ def holdings(user):
     add('viec', 'Việc Marketing chưa xong', 'bước', TaskStep.objects.filter(assignee=user, done_at__isnull=True, task__status__in=('cho', 'lam')), 'assignee', mkt_roles)
     add('quay_bs', 'Buổi quay sắp tới (bác sĩ)', 'buổi', Shoot.objects.filter(doctor=user, cancelled=False, start__gte=now), 'doctor', ('BS',))
     add('quay', 'Buổi quay sắp tới (người quay)', 'buổi', Shoot.objects.filter(crew=user, cancelled=False, start__gte=now), 'crew', mkt_roles)
+    seeders = ('SEEDING', 'LEAD_SEEDING')
+    add('seed_nick', 'Nick seeding phụ trách', 'nick', SeedAccount.objects.filter(owner=user), 'owner', seeders)
+    add('seed_chat', 'Khách đang nhắn nick', 'khách', SeedChat.objects.filter(user=user, step__in=SeedChat.OPEN), 'user', seeders)
     add('kenh', 'Kênh phụ trách', 'kênh', CatalogItem.objects.filter(kind='mkt_channel', data__owner=user.pk), 'owner', team['ads'])
     return out
 

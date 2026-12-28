@@ -28,7 +28,7 @@ function getRoleKpiKey(role) {
     TELE: 'tele', LEAD_TELE: 'lead_tele',
     TRUC_PAGE: 'truc',
     BS: 'bs', KTV: 'ktv',
-    MKT: 'mkt', LEAD_MKT: 'mkt',
+    MKT: 'mkt', LEAD_MKT: 'mkt', SEEDING: 'mkt', LEAD_SEEDING: 'mkt',
     CSKH: 'cskh', LEAD_CSKH: 'cskh',
     QUAN_LY: 'ql', CHU_DN: 'ql',
     LE_TAN: 'letanktv', KE_TOAN: 'letanktv',

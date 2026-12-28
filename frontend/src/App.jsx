@@ -25,6 +25,7 @@ import CustomerDetailPage from './pages/customer-detail/CustomerDetailPage'
 import SalePage          from './pages/sale/SalePage'
 import KetoanPage        from './pages/ketoan/KetoanPage'
 import MarketingPage     from './pages/marketing/MarketingPage'
+import SeedingPage       from './pages/seeding/SeedingPage'
 import CskhPage          from './pages/cskh/CskhPage'
 import SchedulePage      from './pages/schedule/SchedulePage'
 import HcnsPage          from './pages/hcns/HcnsPage'
@@ -92,6 +93,7 @@ export default function App() {
         <Route path="/letan"        element={<PrivateRoute perm="screen.letan"><LetanPage /></PrivateRoute>} />
         <Route path="/sale"         element={<PrivateRoute perm="screen.sale"><SalePage /></PrivateRoute>} />
         <Route path="/ketoan"       element={<PrivateRoute perm="screen.ketoan"><KetoanPage /></PrivateRoute>} />
+        <Route path="/seeding"      element={<PrivateRoute perm="screen.seeding"><SeedingPage /></PrivateRoute>} />
         <Route path="/marketing"    element={<PrivateRoute perm="screen.marketing"><MarketingPage /></PrivateRoute>} />
         <Route path="/cskh"         element={<PrivateRoute perm="screen.cskh"><CskhPage /></PrivateRoute>} />
         <Route path="/kpi"          element={<PrivateRoute perm="reports.read"><KpiPage /></PrivateRoute>} />

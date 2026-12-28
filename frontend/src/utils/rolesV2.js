@@ -15,6 +15,7 @@ import {
   IconUsers,
   IconHeadset,
   IconMessages,
+  IconMessageCircle2,
   IconCalendarEvent,
   IconGift,
   IconFlask,
@@ -42,6 +43,8 @@ export const ROLES = {
   BS:        { label: 'Bác sĩ',     short: 'BS',  accent: '#991b1b' },
   KTV:       { label: 'KTV',        short: 'KTV', accent: '#0369a1' },
   HCNS:      { label: 'HCNS',       short: 'HC',  accent: '#0891b2' },
+  SEEDING:   { label: 'Seeding',    short: 'SD',  accent: '#be185d' },
+  LEAD_SEEDING: { label: 'Lead Seeding', short: 'LSD', accent: '#be185d' },
   LEAD_TRUC_PAGE: { label: 'Lead Trực page', short: 'LTP', accent: '#6d28d9' },
   KHAC:      { label: 'Nhân viên khác', short: 'NV', accent: '#475569' },
 }
@@ -67,6 +70,8 @@ const ROLE_BADGE = {
   MKT:       'bg-emerald-100 text-emerald-800',
   BS:        'bg-red-100 text-red-800',
   KTV:       'bg-sky-100 text-sky-800',
+  SEEDING:   'bg-pink-100 text-pink-800',
+  LEAD_SEEDING: 'bg-pink-100 text-pink-800',
   HCNS:      'bg-cyan-100 text-cyan-800',
 }
 export const getRoleColor = (role) => ROLE_BADGE[role] ?? 'bg-gray-100 text-gray-800'
@@ -85,6 +90,8 @@ export const getHomeRoute = (role) => {
     LEAD_MKT:  '/marketing',
     CSKH:      '/cskh',
     LEAD_CSKH: '/cskh',
+    SEEDING:   '/seeding',
+    LEAD_SEEDING: '/seeding',
     HCNS:      '/hcns',
     KHAC:      '/me',
     BS:        '/kpi',
@@ -98,7 +105,7 @@ export const getHomeRoute = (role) => {
 // ── Sidebar nav — CẤU TRÚC NHÓM (Phase A) ────────────────────
 // perm: null = mọi người; mã quyền (hoặc mảng, có một là đủ) khai ở apps/quyen/registry.py.
 // st: 'ok' = route thật đang chạy; 'new' = shell mới.
-export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read', 'mkt.settings']
+export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read', 'mkt.settings', 'seed.settings']
 
 export const NAV_GROUPS = [
   {
@@ -115,6 +122,7 @@ export const NAV_GROUPS = [
         { key: 'data',    path: '/data',       label: 'Data',         Icon: IconDatabase,       perm: 'screen.data', st: 'new' },
         { key: 'tele',    path: '/tele',       label: 'Tele',         Icon: IconPhone,          perm: ['screen.tele', 'screen.truc'], st: 'ok' },
         { key: 'marketing', path: '/marketing', label: 'Marketing',   Icon: IconSpeakerphone,   perm: 'screen.marketing', st: 'ok' },
+        { key: 'seeding', path: '/seeding',    label: 'Seeding',      Icon: IconMessageCircle2, perm: 'screen.seeding', st: 'ok' },
         { key: 'cskh',    path: '/cskh',       label: 'CSKH',         Icon: IconHeart,          perm: 'screen.cskh', st: 'ok' },
         { key: 'sale',    path: '/sale',       label: 'Sale',         Icon: IconShoppingCart,   perm: 'screen.sale', st: 'ok' },
         { key: 'letan',   path: '/letan',      label: 'Lễ tân',       Icon: IconClipboardList,  perm: 'screen.letan', st: 'ok' },

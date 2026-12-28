@@ -20,11 +20,12 @@ from .serializers import (
 )
 
 # Vai tro an hoa hong qua ContractCredit (acquisition) thay vi nguoi_ban
-ACQUISITION_ROLES = frozenset(['TELE', 'LEAD_TELE', 'MKT', 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE'])
+ACQUISITION_ROLES = frozenset(['TELE', 'LEAD_TELE', 'MKT', 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING'])
 ROLE_TO_CREDIT = {
     'TELE': 'TELE', 'LEAD_TELE': 'TELE',
     'MKT': 'ADS', 'LEAD_MKT': 'ADS',
     'TRUC_PAGE': 'TRUC_PAGE', 'LEAD_TRUC_PAGE': 'TRUC_PAGE',
+    'SEEDING': 'SEEDING', 'LEAD_SEEDING': 'SEEDING',
 }
 
 

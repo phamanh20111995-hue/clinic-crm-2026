@@ -92,7 +92,7 @@ class ExpenseTests(Flow):
         self.assertEqual(self.act('KE_TOAN', old['id']).status_code, 403)
         self.assertEqual(self.act('KE_TOAN', new['id']).data['status'], 'da_duyet')
         self.assertEqual(ActivityLog.objects.get(action='flow.update').changes, {
-            'Đề xuất chi: Marketing, Tele, CSKH, Trực page': [
+            'Đề xuất chi: Marketing, Tele, CSKH, Trực page, Seeding': [
                 'Trưởng bộ phận → Kế toán → Chủ doanh nghiệp (từ 1.000.000đ)', 'Kế toán (từ 200.000đ)']})
 
     def test_reject_then_edit_restarts(self):

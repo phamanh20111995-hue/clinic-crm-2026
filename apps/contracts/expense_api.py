@@ -83,6 +83,18 @@ def _chain(requester, amount):
             for i, s in enumerate(build_chain('expense', requester.role if requester else 'CHU_DN', amount), 1)]
 
 
+def create_expense(user, amount, title, category=None, **fields):
+    """Đề xuất chi do phần khác sinh ra (nghiệm thu cộng tác viên, phí nhóm). Đi đúng luồng duyệt như tạo tay. Gọi trong transaction."""
+    chain = _chain(user, amount)
+    e = ExpenseRequest.objects.create(code=next_code('expense', fields.get('clinic_id')), category=_category(category), title=title[:200], amount=amount,
+                                      status='cho_duyet' if chain else 'da_duyet', requested_by=user, **fields)
+    for step in chain:
+        ExpenseApproval.objects.create(request=e, **step)
+    if chain:
+        transaction.on_commit(lambda: _notify_step(e))
+    return e
+
+
 def _notify_user(user, title, body='', data=None):
     from apps.chat.notifications import send_notification
     if user:

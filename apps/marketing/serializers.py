@@ -96,8 +96,12 @@ def task_full(t, user, team, my_depts, request=None):
     manage = can(user, 'mkt.manage')
     row = task_row(t, user, team, my_depts)
     is_open = t.status in t.OPEN
+    from .assets import asset_brief
+    from .hire_views import hire_row
     return {
-        **row, 'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'captions': t.captions, 'results': t.results, 'can_result': can(user, 'mkt.create'), 'shoots': [{'id': s.pk, 'start': s.start, 'place': s.room.name if s.room else s.place} for s in t.shoots.filter(cancelled=False).select_related('room')], 'checks': t.checks,
+        **row, 'assets': [asset_brief(a) for a in t.assets.all()],
+        'hires': [hire_row(h, user) for h in t.hires.exclude(status='huy').select_related('freelancer', 'expense', 'task')],
+        'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'captions': t.captions, 'results': t.results, 'can_result': can(user, 'mkt.create'), 'shoots': [{'id': s.pk, 'start': s.start, 'place': s.room.name if s.room else s.place} for s in t.shoots.filter(cancelled=False).select_related('room')], 'checks': t.checks,
         'can_edit': is_open and (manage or t.created_by_id == user.pk or row['can_act']),
         'request': {'id': ask.pk, 'code': ask.code, 'title': ask.title, 'why': ask.why, 'by': name_of(ask.created_by)} if ask else None,
         'versions': [{'id': v.pk, 'no': v.no, 'name': v.file_name or v.link, 'note': v.note, 'by': name_of(v.created_by), 'at': v.created_at,

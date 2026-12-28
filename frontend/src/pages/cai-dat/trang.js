@@ -2,10 +2,10 @@ import {
   IconArrowBackUp,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
-  IconRoute, IconUsersGroup, IconListCheck, IconAdjustments, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
+  IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
 
-const MKT = ['settings.update', 'mkt.settings']
+const MKT = ['settings.update', 'mkt.settings'], SEED = [...MKT, 'seed.settings']
 
 // Chỉ khai trang ĐÃ chạy thật. Trang làm sau thì thêm vào đây khi tính năng xong.
 // perm: có một trong các quyền là vào được; không khai thì cần quyền sửa Cài đặt.
@@ -32,7 +32,12 @@ export const GROUPS = [
     { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt' },
     { key: 'mkt-bo-phan', perm: MKT, label: 'Bộ phận, kênh', Icon: IconUsersGroup, find: 'content thiết kế quay dựng facebook tiktok người chỉ tiêu bài' },
     { key: 'mkt-noi-dung', perm: MKT, label: 'Đề bài, lỗi, kiểm tra', Icon: IconListCheck, find: 'mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },
-    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải' },
+    { key: 'mkt-kho', perm: MKT, label: 'Loại tư liệu', Icon: IconPhoto, find: 'kho ảnh video câu trả lời mẫu bộ nhận diện' },
+    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải kho tư liệu người viết đăng bài hạn ảnh khách' },
+  ] },
+  { label: 'Seeding', Icon: IconMessageCircle2, pages: [
+    { key: 'seed-quy-dinh', perm: SEED, label: 'Quy định Seeding', Icon: IconAdjustments, find: 'nick khách nhắn trả lời phút nhắn lại ảnh số trùng tính cho ai quảng cáo nhóm cách nhau ngày duyệt bài' },
+    { key: 'seed-danh-muc', perm: SEED, label: 'Nơi đăng, lý do', Icon: IconListCheck, find: 'nhóm facebook zalo diễn đàn không tiềm năng' },
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },

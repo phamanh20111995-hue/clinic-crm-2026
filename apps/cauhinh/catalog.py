@@ -152,6 +152,14 @@ def _channel_data(d, item):
     return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
 
 
+def _asset_data(d, item):
+    """text: nội dung là chữ để chép, phải duyệt · customer: thường có hình khách, thêm mới thì hỏi hạn dùng."""
+    text = _flag(d, 'text')
+    if item and text != item.data.get('text', False) and _mkt('Asset', kind=item.code):
+        raise ValueError('Loại này đã có tư liệu nên không đổi giữa chữ và file được.')
+    return {'text': text, 'customer': not text and _flag(d, 'customer')}
+
+
 def _mix_data(d, item):
     mix = d.get('mix', 0)
     if isinstance(mix, bool) or not isinstance(mix, int) or not 0 <= mix <= 100:
@@ -322,6 +330,16 @@ KINDS = {
     'mkt_pillar': Kind('Trụ cột nội dung', (
         _s('kt', 'Kiến thức', mix=35), _s('ca', 'Ca thực tế', mix=25), _s('bs', 'Bác sĩ, máy móc', mix=20), _s('ud', 'Ưu đãi', mix=10), _s('ht', 'Hậu trường', mix=10),
     ), used=lambda i: _mkt('ContentTask', pillar=i.code), clean_data=_mix_data),
+    'mkt_asset': Kind('Loại tư liệu', (
+        _s('anh', 'Ảnh', '', True, text=False, customer=True), _s('video', 'Video', '', True, text=False, customer=False), _s('tl', 'Câu trả lời mẫu', text=True, customer=False),
+        _s('th', 'Bộ nhận diện', text=False, customer=False),
+    ), used=lambda i: _mkt('Asset', kind=i.code), clean_data=_asset_data),
+    'mkt_seed_place': Kind('Nơi đăng seeding', (
+        _s('fb', 'Nhóm Facebook'), _s('zl', 'Nhóm Zalo'), _s('tt', 'Bình luận TikTok'), _s('fr', 'Diễn đàn'), _s('tg', 'Nhóm Telegram'),
+    ), used=lambda i: _mkt('SeedGroup', platform=i.code)),
+    'mkt_seed_drop': Kind('Lý do không tiềm năng', (
+        _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('spam', 'Quấy rối, quảng cáo'),
+    ), used=lambda i: _mkt('SeedChat', reason=i.code)),
     'mkt_stage': Kind('Giai đoạn khách', (
         _s('biet', 'Biết đến'), _s('qt', 'Quan tâm'), _s('qd', 'Quyết định'), _s('ql', 'Quay lại'),
     ), used=lambda i: _mkt('ContentTask', stage=i.code)),

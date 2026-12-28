@@ -123,10 +123,30 @@ def _plan(type_code, medical, due):
     return out
 
 
+def _defaults(plan, team, who=None):
+    """Người nhận sẵn của từng bước. Bước đăng về đúng người viết bài đó nếu Cài đặt bật và người đó thuộc bộ phận đăng."""
+    out = [team.default(x['dept']) for x in plan]
+    if get_setting('mkt.post_by_writer') and plan[0]['kind'] == S.WORK:
+        first = (who or {}).get(plan[0]['key'], out[0].pk if out[0] else None)
+        for n, x in enumerate(plan):
+            if x['kind'] == S.PUBLISH and first:
+                out[n] = next((u for u in team.people.get(x['dept'], []) if u.pk == first), out[n])
+    return out
+
+
+def _writer_posts(task, team, step, before):
+    """Đổi người viết (hoặc biết ai viết) thì bước đăng đổi theo. Đã giao tay cho người khác thì giữ nguyên."""
+    if step.order or step.kind != S.WORK or not step.assignee_id or not get_setting('mkt.post_by_writer'):
+        return
+    for s in task.steps.all():
+        if s.kind == S.PUBLISH and s.done_at is None and s.assignee_id in (None, before) and s.assignee_id != step.assignee_id and team.has(s.dept, step.assignee_id):
+            s.assignee_id = step.assignee_id
+            s.save(update_fields=['assignee'])
+
+
 def preview(type_code, medical, due, team):
-    out = []
-    for x in _plan(type_code, medical, due):
-        who = team.default(x['dept'])
+    out, plan = [], _plan(type_code, medical, due)
+    for x, who in zip(plan, _defaults(plan, team)):
         out.append({'key': x['key'], 'name': x['name'], 'dept': x['dept'], 'kind': x['kind'], 'due': x['due'],
                     'assignee': who.pk if who else None, 'assignee_name': who.display_name if who else ''})
     return out
@@ -135,15 +155,15 @@ def preview(type_code, medical, due, team):
 def build_steps(task, team, who=None):
     """who: {key bước: id người} chọn tay lúc tạo; không chọn thì theo mặc định của bộ phận."""
     who = who or {}
-    rows = []
-    for n, x in enumerate(_plan(task.type, task.medical or task.has_customer, task.due)):
+    rows, plan = [], _plan(task.type, task.medical or task.has_customer, task.due)
+    auto = _defaults(plan, team, who)
+    for n, x in enumerate(plan):
         if x['key'] in who:
             person = who[x['key']]
             if person is not None and not team.anywhere(person):
                 fail(f'Người làm bước "{x["name"]}" không thuộc Marketing.')
         else:
-            chosen = team.default(x['dept'])
-            person = chosen.pk if chosen else None
+            person = auto[n].pk if auto[n] else None
         rows.append(S(task=task, order=n, key=x['key'], name=x['name'], dept=x['dept'], kind=x['kind'], days=x['days'],
                       strict=x['strict'], shoot=x.get('shoot', False), due=x['due'], assignee_id=person))
     S.objects.bulk_create(rows)
@@ -196,6 +216,7 @@ def advance(task, user, team, step_id, links=None, checks=None):
         return start(task, user, team, step)
     if step.assignee_id is None:
         step.assignee = user            # chưa giao ai thì người bấm (đã qua kiểm tra quyền) nhận luôn bước này
+        _writer_posts(task, team, step, None)
     if step.kind == S.WORK and get_setting('mkt.fix_block'):
         left = task.fixes.filter(is_done=False).count()
         if left:
@@ -216,6 +237,9 @@ def advance(task, user, team, step_id, links=None, checks=None):
     if after is None:
         task.status, task.finished_at = T.DONE, now
     task.save()
+    if after is None:
+        from .assets import store_task
+        store_task(task, user)
     log(user, 'mkt.step', task, summary=f'{"Duyệt" if step.kind == S.REVIEW else "Xong"}: {step.name}')
     if after:
         _tell_turn(task, after, team, user)
@@ -243,6 +267,10 @@ def _publish(task, links, checks):
     need = [i for i in catalog_items('mkt_check') if i.is_active]
     if any(i.code not in checks for i in need):
         fail('Chưa xác nhận đủ các mục kiểm tra trước khi đăng.')
+    from .assets import expired
+    old = expired(task.assets.filter(is_active=True))
+    if old and get_setting('mkt.need_consent'):
+        fail(f'Tư liệu đã hết hạn khách đồng ý dùng: {", ".join(a.name for a in old)}. Gia hạn trong Kho tư liệu hoặc bỏ khỏi bài.')
     task.links, task.checks = clean, [i.name for i in need]      # giữ câu chữ lúc xác nhận
 
 
@@ -284,6 +312,7 @@ def assign(task, user, team, step_id, person_id):
     old, step.assignee_id = step.assignee, person_id
     step.save(update_fields=['assignee'])
     step.refresh_from_db()
+    _writer_posts(task, team, step, old.pk if old else None)
     name = step.assignee.display_name if step.assignee else 'chưa ai'
     log(user, 'mkt.assign', task, summary=f'Giao "{step.name}" cho {name}', changes={step.name: [old.display_name if old else None, name]})
     if task.status == T.DOING and step.order == task.current and step.assignee_id:

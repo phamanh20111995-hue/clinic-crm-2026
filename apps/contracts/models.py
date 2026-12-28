@@ -463,7 +463,7 @@ class ContractCredit(models.Model):
     KHONG chua % chia (them sau o man Luong). BS/KTV khong vao day (da co o TreatmentSession)."""
     ROLE_CHOICES = [
         ('SALE', 'Sale'), ('TELE', 'Tele'), ('CSKH', 'CSKH'),
-        ('ADS', 'Marketing/Ads'), ('TRUC_PAGE', 'Truc page'),
+        ('ADS', 'Marketing/Ads'), ('TRUC_PAGE', 'Truc page'), ('SEEDING', 'Seeding'),
         ('BS', 'Bac si'), ('KTV', 'KTV'),
     ]
     contract = models.ForeignKey('Contract', on_delete=models.CASCADE, related_name='credits')

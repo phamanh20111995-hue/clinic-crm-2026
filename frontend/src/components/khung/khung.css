@@ -7,7 +7,7 @@
 .kh button { font: inherit; color: inherit; cursor: pointer }
 .kh input, .kh select, .kh textarea { font: inherit; color: inherit }
 .kh :focus-visible { outline: 2px solid var(--c1); outline-offset: 1px }
-.kh-mu { color: var(--mu) } .kh-sm { font-size: 12.5px } .kh-bad { color: var(--rd) } .kh-good { color: var(--ok) }
+.kh-mu { color: var(--mu) } .kh-sm { font-size: 12.5px } .kh-bad { color: var(--rd) } .kh-good { color: var(--ok) } .kh-warn { color: var(--wa) }
 .kh-r { margin-left: auto } .kh-fx { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 
 /* khung trang */

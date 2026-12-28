@@ -2,6 +2,9 @@
 
 Loại việc, bộ phận, kênh, loại lỗi... là danh mục (cauhinh.CatalogItem). Quy trình của việc được chép vào
 TaskStep lúc tạo, nên sửa quy trình trong Cài đặt chỉ áp cho việc tạo sau. Lịch sử nằm ở audit.ActivityLog."""
+import uuid
+from pathlib import Path
+
 from django.conf import settings
 from django.db import models
 
@@ -274,3 +277,225 @@ class AdCost(models.Model):
         verbose_name = 'Chi phí quảng cáo ngày'
         ordering = ['date']
         constraints = [models.UniqueConstraint(fields=['program', 'platform', 'date'], name='mkt_cost_day_uniq')]
+
+
+# ---- kho tư liệu ----
+def _asset_path(obj, name):
+    """Tên ngẫu nhiên: có ảnh khách nên đường dẫn không được đoán ra."""
+    return f'marketing/kho/{uuid.uuid4().hex}{Path(name).suffix.lower()}'
+
+
+class Asset(models.Model):
+    """Ảnh, video, câu trả lời mẫu, bộ nhận diện dùng lại nhiều lần. Nội dung nằm ở AssetVersion."""
+    kind = models.CharField(max_length=60, help_text='Mã loại tư liệu (mkt_asset)')
+    name = models.CharField(max_length=150)
+    service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Trống: dùng chung')
+    has_customer = models.BooleanField(default=False, help_text='Có hình khách: phải theo hạn khách đồng ý')
+    consent_until = models.DateField(null=True, blank=True, help_text='Khách cho dùng đến ngày này')
+    tasks = models.ManyToManyField(ContentTask, blank=True, related_name='assets')
+    source = models.OneToOneField(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='stored', help_text='Tự vào kho khi việc này đăng xong')
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Tư liệu'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.name
+
+
+class AssetVersion(models.Model):
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name='versions')
+    no = models.PositiveSmallIntegerField()
+    file = models.FileField(upload_to=_asset_path, blank=True)
+    file_name = models.CharField(max_length=200, blank=True)
+    link = models.URLField(max_length=500, blank=True)
+    text = models.TextField(max_length=2000, blank=True)
+    approved_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Chỉ câu trả lời mẫu mới cần duyệt')
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-no']
+        constraints = [models.UniqueConstraint(fields=['asset', 'no'], name='mkt_asset_version_uniq')]
+
+
+# ---- seeding ----
+class SeedGroup(models.Model):
+    name = models.CharField(max_length=150, unique=True)
+    platform = models.CharField(max_length=60, help_text='Mã nơi đăng (mkt_seed_place)')
+    link = models.URLField(max_length=500, blank=True)
+    members = models.PositiveIntegerField(null=True, blank=True)
+    rule = models.CharField(max_length=300, blank=True, help_text='Quy định của nhóm')
+    allow_ads = models.BooleanField(default=True, help_text='Tắt: chỉ trả lời khi có người hỏi')
+    fee = models.PositiveBigIntegerField(default=0, help_text='Phí mỗi bài')
+    gap_days = models.PositiveSmallIntegerField(null=True, blank=True, help_text='Trống: theo Cài đặt')
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = 'Nhóm seeding'
+        ordering = ['-is_active', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class SeedAccount(models.Model):
+    """Chỉ có tài khoản thật. Không thêm loại đóng vai khách hàng: lời khen giả là quảng cáo sai sự thật."""
+    KIND = [('page', 'Trang chính thức'), ('doctor', 'Bác sĩ, tên thật'), ('staff', 'Nhân viên, ghi rõ nơi làm'), ('partner', 'Người ảnh hưởng, có hợp đồng, gắn nhãn hợp tác')]
+    name = models.CharField(max_length=100)
+    platform = models.CharField(max_length=60, default='facebook', help_text='Mã nguồn khách (source): khách nhắn vào nick này mang nguồn đó')
+    owner = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='seed_accounts', help_text='Người phụ trách: trả lời khách nhắn vào nick')
+    kind = models.CharField(max_length=10, choices=KIND)
+    link = models.URLField(max_length=500, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = 'Tài khoản đăng seeding'
+        ordering = ['-is_active', 'name', 'platform']
+        constraints = [models.UniqueConstraint(fields=['name', 'platform'], name='mkt_seed_account_uniq')]
+
+    def __str__(self):
+        return self.name
+
+
+class SeedPost(models.Model):
+    DRAFT, REVIEW, WAIT, LIVE, DONE, GONE = 'viet', 'duyet', 'cho', 'hien', 'xong', 'go'
+    STATUS = [(DRAFT, 'Soạn bài'), (REVIEW, 'Chờ Lead duyệt'), (WAIT, 'Chờ nhóm duyệt'), (LIVE, 'Đang hiện'), (DONE, 'Kết thúc'), (GONE, 'Bị gỡ, từ chối')]
+    OPEN = (DRAFT, REVIEW, WAIT, LIVE)
+
+    code = models.CharField(max_length=20, unique=True)
+    title = models.CharField(max_length=200)
+    text = models.TextField(max_length=5000, blank=True)
+    group = models.ForeignKey(SeedGroup, on_delete=models.PROTECT, related_name='posts')
+    account = models.ForeignKey(SeedAccount, on_delete=models.PROTECT, related_name='posts')
+    program = models.ForeignKey(Program, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    task = models.ForeignKey(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='seeds', help_text='Lấy lại từ bài đã duyệt')
+    is_reply = models.BooleanField(default=False, help_text='Trả lời khi có người hỏi: không tính là bài đăng mới')
+    date = models.DateField()
+    status = models.CharField(max_length=6, choices=STATUS, default=DRAFT)
+    note = models.CharField(max_length=300, blank=True, help_text='Lý do trả lại hoặc bị gỡ')
+    link = models.URLField(max_length=500, blank=True)
+    comments = models.PositiveIntegerField(default=0)
+    fee = models.PositiveBigIntegerField(default=0)
+    expense = models.ForeignKey('contracts.ExpenseRequest', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    approved_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Bài seeding'
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f'{self.code} {self.title}'
+
+
+# ---- cộng tác viên ----
+class Freelancer(models.Model):
+    """Người ngoài làm theo việc, không cần tài khoản phần mềm."""
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20, blank=True)
+    skills = models.CharField(max_length=200, blank=True, help_text='Chuyên môn')
+    rate = models.PositiveBigIntegerField(default=0, help_text='Đơn giá')
+    unit = models.CharField(max_length=40, blank=True, help_text='mỗi video, mỗi bài')
+    payee_name = models.CharField(max_length=200, blank=True)
+    payee_account = models.CharField(max_length=50, blank=True)
+    payee_bank = models.CharField(max_length=120, blank=True)
+    contract = models.URLField(max_length=500, blank=True, help_text='Link hợp đồng')
+    note = models.CharField(max_length=300, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Cộng tác viên'
+        ordering = ['-is_active', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class Hire(models.Model):
+    """Một việc thuê ngoài. Nghiệm thu xong thì sinh đề xuất chi, từ đó trạng thái đi theo đề xuất."""
+    DOING, SENT, OK, CANCELLED = 'lam', 'nop', 'dat', 'huy'
+    STATUS = [(DOING, 'Đang làm'), (SENT, 'Chờ nghiệm thu'), (OK, 'Đã nghiệm thu'), (CANCELLED, 'Đã huỷ')]
+
+    freelancer = models.ForeignKey(Freelancer, on_delete=models.PROTECT, related_name='hires')
+    task = models.ForeignKey(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='hires')
+    title = models.CharField(max_length=200)
+    amount = models.PositiveBigIntegerField()
+    due = models.DateField()
+    status = models.CharField(max_length=5, choices=STATUS, default=DOING)
+    link = models.URLField(max_length=500, blank=True, help_text='Sản phẩm bàn giao')
+    note = models.CharField(max_length=300, blank=True)
+    expense = models.ForeignKey('contracts.ExpenseRequest', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    accepted_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Việc thuê ngoài'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.title
+
+
+class SeedChat(models.Model):
+    """Một khách đang nhắn vào nick. Có số thì sinh khách và SeedLead."""
+    NEW, TALK, ASKED, GOT, DROP = 'moi', 'noi', 'xin', 'co', 'bo'
+    STEP = [(NEW, 'Mới nhắn'), (TALK, 'Đang nói chuyện'), (ASKED, 'Đã xin số, chờ khách'), (GOT, 'Đã có số'), (DROP, 'Không tiềm năng')]
+    OPEN = (NEW, TALK, ASKED)
+
+    name = models.CharField(max_length=100)
+    account = models.ForeignKey(SeedAccount, on_delete=models.PROTECT, related_name='chats')
+    post = models.ForeignKey(SeedPost, null=True, blank=True, on_delete=models.SET_NULL, related_name='chats')
+    text = models.CharField(max_length=500, blank=True, help_text='Khách hỏi gì')
+    link = models.URLField(max_length=500, blank=True)
+    step = models.CharField(max_length=5, choices=STEP, default=NEW)
+    step_at = models.DateTimeField()
+    user = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='seed_chats', help_text='Người lo')
+    remind_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=60, blank=True, help_text='Mã lý do không tiềm năng (mkt_seed_drop)')
+    customer = models.ForeignKey('customers.Customer', null=True, blank=True, on_delete=models.SET_NULL, related_name='seed_chats')
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Khách nhắn nick'
+        ordering = ['step_at', 'id']
+
+    def __str__(self):
+        return self.name
+
+
+class SeedAsk(models.Model):
+    """Câu hỏi chuyên môn: bác sĩ trả lời, nhân viên chép lại gửi khách."""
+    chat = models.ForeignKey(SeedChat, on_delete=models.CASCADE, related_name='asks')
+    doctor = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='seed_asks')
+    text = models.CharField(max_length=500)
+    answer = models.TextField(max_length=2000, blank=True)
+    asked_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-id']
+
+
+class SeedLead(models.Model):
+    """Khách này do seeding xin được số. Có dòng này thì khách tính cho seeding, không tính cho quảng cáo; hoa hồng cũng đọc ở đây."""
+    customer = models.OneToOneField('customers.Customer', on_delete=models.CASCADE, related_name='seed_lead')
+    user = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='seed_leads', help_text='Người xin được số; đổi người phụ trách nick thì vẫn giữ')
+    account = models.ForeignKey(SeedAccount, on_delete=models.PROTECT, related_name='leads')
+    post = models.ForeignKey(SeedPost, null=True, blank=True, on_delete=models.SET_NULL, related_name='seed_leads')
+    is_new = models.BooleanField(default=True, help_text='False: số cũ của nơi khác, tính cho seeding từ lúc nhắn nick')
+    at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = 'Khách từ seeding'
+        ordering = ['-at']

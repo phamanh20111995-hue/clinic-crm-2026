@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
 import { IconPaperclip } from '@tabler/icons-react'
-import { getTasks } from '../../../api/marketing2'
-import { Avatar, Body, Btn, Card, Failed, Kpis, Loading, Tag, dm } from '../../../components/khung'
-import { Channels, Clock, NextBtn, StepTag, curStep, today, useMkt } from './shared'
+import { actAsset, answerSeedAsk, getAssets, getSeedAsks, getTasks } from '../../../api/marketing2'
+import { Avatar, Body, Btn, Card, Failed, Kpis, Loading, Tag, dm, showErr } from '../../../components/khung'
+import { Channels, Clock, NextBtn, StepTag, curStep, dmt, today, useMkt } from './shared'
 
 const useTasks = params => {
   const { stamp } = useMkt(), [rows, setRows] = useState(null), [failed, setFailed] = useState(false), [n, setN] = useState(0), key = JSON.stringify(params)
@@ -34,5 +35,20 @@ export function VongDuyet() {
     {list.map(t => <div key={t.id} className="kh-row"><Title t={t}><div className="kh-sm" style={{ marginTop: 3 }}>{t.file ? <><IconPaperclip size={13} style={{ display: 'inline', verticalAlign: -2 }} /> Bản {t.file_no}: {t.file}</> : <span className="kh-mu">Chưa nộp bản nào</span>}</div></Title><span className="kh-sm"><StepTag t={t} /><div className="kh-mu">Nộp bởi {t.steps[t.current - 1]?.assignee_name || '—'}, đăng {dm(t.due)}</div></span>
       {t.has_customer && <Tag tone={t.consent ? 'ok' : 'rd'}>{t.consent ? 'Khách đã đồng ý dùng ảnh' : 'Thiếu đồng ý dùng ảnh'}</Tag>}<Clock t={t} />
       <span className="kh-fx" style={{ gap: 6 }}><Btn s onClick={() => show(t.id)}>Xem</Btn><Btn s d onClick={() => back(t)}>Trả lại</Btn><NextBtn t={t} p /></span></div>)}
-    {!list.length && <div className="kh-bd kh-mu">Không còn gì chờ duyệt.</div>}</Card></Body>
+    {!list.length && <div className="kh-bd kh-mu">Không còn nội dung nào chờ duyệt.</div>}</Card><MoreReview /></Body>
+}
+
+/** Câu trả lời mẫu chờ duyệt, câu hỏi chuyên môn Seeding gửi bác sĩ. Chỉ hiện khi có. */
+function MoreReview() {
+  const { stamp, refresh, team } = useMkt(), { reply, ask } = team.counts, [asks, setAsks] = useState([]), [replies, setReplies] = useState([]), [text, setText] = useState({}), [busy, setBusy] = useState(false)
+  const load = useCallback(() => Promise.all([ask ? getSeedAsks().then(r => setAsks(r.data)) : setAsks([]), reply ? getAssets().then(r => setReplies(r.data.results.filter(a => a.can_approve))) : setReplies([])]).catch(showErr), [ask, reply])
+  useEffect(() => { load() }, [load, stamp])
+  const go = async (p, msg) => { setBusy(true); try { await p; toast.success(msg) } catch (e) { showErr(e) } finally { setBusy(false); refresh() } }
+  return <>
+    {asks.length > 0 && <Card title="Khách hỏi, chờ bạn trả lời" extra={<Tag plain tone="wa">{asks.length}</Tag>}>{asks.map(a => <div key={a.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="g kh-stk" style={{ minWidth: 0, gap: 8 }}><span><b style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.text}</b><div className="kh-mu kh-sm">Khách {a.customer}, {a.by} gửi {dmt(a.at)}</div></span>
+      <textarea rows={2} className="kh-in" maxLength={2000} aria-label={`Trả lời ${a.customer}`} placeholder="Trả lời, bộ phận Seeding chép lại gửi khách" value={text[a.id] ?? ''} onChange={e => setText({ ...text, [a.id]: e.target.value })} /></span>
+      <Btn s p disabled={busy || !(text[a.id] ?? '').trim()} onClick={() => go(answerSeedAsk(a.id, text[a.id]), 'Đã gửi câu trả lời')}>Gửi trả lời</Btn></div>)}</Card>}
+    {replies.length > 0 && <Card title="Câu trả lời mẫu chờ duyệt" extra={<Tag plain tone="wa">{replies.length}</Tag>}>{replies.map(a => <div key={a.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="g" style={{ minWidth: 0 }}><b>{a.name}</b><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.new_text || a.text}</div>{a.new_text && <div className="kh-mu kh-sm">Đang dùng: {a.text}</div>}</span>
+      <Btn s p disabled={busy} onClick={() => go(actAsset(a.id, 'approve', { no: a.no }), 'Đã duyệt, mọi người chép được')}>Duyệt</Btn></div>)}</Card>}
+  </>
 }

@@ -21,7 +21,8 @@ from . import planning as P
 from . import results as R
 from .flow import Team, fail
 from .work_views import people_load
-from .models import AdCost, ContentTask, MktRequest, MonthClose, Plan, Program, TaskStep
+from .assets import consent_alerts
+from .models import AdCost, ContentTask, Hire, MktRequest, MonthClose, Plan, Program, SeedPost, TaskStep
 
 
 def _all_only(user):
@@ -171,6 +172,17 @@ def todos(month, user, book, lines):
     busy = [p['name'] for p in people_load(Team()) if p['days'] > get_setting('mkt.capacity')]
     if busy:
         add('wa', 'Quá tải', f'{", ".join(busy)}: việc 7 ngày tới nhiều hơn công suất', tab='congsuat')
+    dead, soon = consent_alerts()
+    if dead:
+        add('rd', 'Hết hạn dùng ảnh', ', '.join(a.name for a in dead[:4]) + (f' và {len(dead) - 4} tư liệu khác' if len(dead) > 4 else ''), tab='kho', loc='han')
+    if soon:
+        add('wa', 'Sắp hết hạn dùng ảnh', ', '.join(f'{a.name} ({a.consent_until:%d/%m})' for a in soon[:4]), tab='kho', loc='han')
+    n = SeedPost.objects.filter(status=SeedPost.REVIEW).count()
+    if n and can(user, 'seed.manage'):
+        add('wa', 'Seeding', f'{n} bài seeding chờ duyệt', trang='/seeding?tab=bai')
+    n = Hire.objects.filter(status=Hire.SENT).count()
+    if n and can(user, 'mkt.hire'):
+        add('wa', 'Nghiệm thu', f'{n} việc cộng tác viên đã nộp, chờ nghiệm thu', tab='freelancer')
     n = MktRequest.objects.filter(status=MktRequest.NEW).count()
     if n:
         add('wa', 'Yêu cầu mới', f'{n} yêu cầu từ bộ phận khác chờ xét', tab='yeucau')
@@ -226,7 +238,7 @@ def month_view(request):
     return Response({
         'month': f'{month:%Y-%m}', 'money': money, 'pace': 1 if today > last else 0 if today < month else today.day / last.day, 'goal': goal,
         'actual': {**a, 'other': paid}, 'cost_scope': get_setting('mkt.cost_scope'), 'red_below': get_setting('mkt.do_pct'), 'steps': steps, 'neck': neck,
-        'sources': sorted(({'key': k, 'name': 'Quảng cáo' if k == 'ads' else catalog_name('source', k) + (', chưa rõ chương trình' if k in mapped else ''), **v} for k, v in source.items()), key=lambda x: -x['leads']),
+        'sources': sorted(({'key': k, 'name': 'Quảng cáo' if k == 'ads' else 'Seeding' if k == R.SEED else catalog_name('source', k) + (', chưa rõ chương trình' if k in mapped else ''), **v} for k, v in source.items()), key=lambda x: -x['leads']),
         'lines': sorted(lines, key=lambda x: (rank.get((x['health'] or {}).get('level'), 3), x['name'])),
         'pillars': [{'code': i.code, 'name': i.name, 'n': pillars.get(i.code, 0), 'want': i.data.get('mix', 0)} for i in catalog_items('mkt_pillar') if i.is_active or pillars.get(i.code)], 'mix_gap': get_setting('mkt.mix_gap'),
         'todos': todos(month, user, book, lines) if can(user, 'mkt.manage') else [],

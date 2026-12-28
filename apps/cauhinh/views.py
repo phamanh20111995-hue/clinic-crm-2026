@@ -29,19 +29,22 @@ class CanEditSettings(BasePermission):
         return can_edit_settings(request.user)
 
 
-# Người có quyền này sửa được riêng phần Marketing mà không cần quyền sửa cả Cài đặt
-def _marketing_only(user):
-    return not can_edit_settings(user) and can(user, 'mkt.settings')
+def _parts(user):
+    """Người không sửa được cả Cài đặt nhưng được sửa riêng phần Marketing hoặc Seeding: (đầu mã cài đặt, đầu mã danh mục). Sửa được hết thì None."""
+    if can_edit_settings(user):
+        return None
+    return ('mkt.', 'mkt_') if can(user, 'mkt.settings') else ('mkt.seed_', 'mkt_seed_') if can(user, 'seed.settings') else ()
 
 
 class CanEditCatalog(CanEditSettings):
     def has_permission(self, request, view):
-        return super().has_permission(request, view) or (view.kwargs.get('kind', '').startswith('mkt_') and can(request.user, 'mkt.settings'))
+        p = _parts(request.user)
+        return p is None or bool(p) and view.kwargs.get('kind', '').startswith(p[1])
 
 
 class CanEditAnySettings(CanEditSettings):
     def has_permission(self, request, view):
-        return super().has_permission(request, view) or can(request.user, 'mkt.settings')
+        return _parts(request.user) != ()
 
 
 def _clinic_param(request, raw):
@@ -85,13 +88,13 @@ def bootstrap(request):
 @permission_classes([IsAuthenticated, CanEditAnySettings])
 def settings_view(request):
     """GET ?clinic= · PATCH {clinic, values: {key: giá trị | null}}"""
-    mkt = _marketing_only(request.user)
+    part = _parts(request.user)
     if request.method == 'PATCH':
         clinic = _clinic_param(request, request.data.get('clinic'))
         values = request.data.get('values')
         if not isinstance(values, dict) or not values:
             raise ValidationError({'detail': 'Không có gì để lưu.'})
-        if mkt and any(not k.startswith('mkt.') for k in values):
+        if part and any(not k.startswith(part[0]) for k in values):
             raise PermissionDenied(CanEditSettings.message)
         save_settings(request.user, values, clinic)
     else:
@@ -99,7 +102,7 @@ def settings_view(request):
     return Response({k: {
         'label': d.label, 'value': get_setting(k, clinic), 'default': d.default, 'per_clinic': d.per_clinic, 'owner_only': d.owner_only,
         'overridden': clinic is not None and is_overridden(k, clinic),
-    } for k, d in SETTINGS.items() if not mkt or k.startswith('mkt.')})
+    } for k, d in SETTINGS.items() if not part or k.startswith(part[0])})
 
 
 @api_view(['GET'])

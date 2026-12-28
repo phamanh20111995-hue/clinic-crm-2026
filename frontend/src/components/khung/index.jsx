@@ -157,15 +157,16 @@ export function Drawer({ label, head, onClose, children }) {
   useEsc(() => { if (!document.querySelector('.kh-ov.m')) onClose() })
   return <div className="kh-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="kh-dr" role="dialog" aria-modal="true" aria-label={label}><header>{head}<button type="button" className="kh-ic" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header><div>{children}</div></section></div>
 }
-/** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. */
-export function Modal({ title, onClose, onSubmit, submitText = 'Lưu', danger, ready = true, extra, width, children }) {
+/** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. alt: [chữ, hàm, bấm được] nút phụ bên trái, chạy y như nút chính. */
+export function Modal({ title, onClose, onSubmit, submitText = 'Lưu', danger, ready = true, extra, alt, width, children }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   useEsc(() => { if (!busy) onClose() })
-  const go = async e => { e.preventDefault(); e.stopPropagation(); if (busy || !ready) return; setBusy(true); setErr(''); try { await onSubmit(); onClose() } catch (x) { setErr(errText(x)); setBusy(false) } }
+  const run = async fn => { setBusy(true); setErr(''); try { await fn(); onClose() } catch (x) { setErr(errText(x)); setBusy(false) } }
+  const go = e => { e.preventDefault(); e.stopPropagation(); if (!busy && ready) run(onSubmit) }
   return <div className="kh kh-ov m"><form className="kh-md" style={width ? { width: `min(${width}px, 100%)` } : undefined} role="dialog" aria-modal="true" aria-label={title} noValidate onSubmit={go}>
     <header><h2>{title}</h2><button type="button" className="kh-ic kh-r" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header>
     <div className="b">{children}{err && <div role="alert" className="kh-err">{err}</div>}</div>
-    <footer>{extra}<Btn onClick={onClose}>Đóng</Btn>{onSubmit && <button className={`kh-btn ${danger ? 'd' : 'p'}`} disabled={busy || !ready}>{busy ? 'Đang lưu…' : submitText}</button>}</footer></form></div>
+    <footer>{alt && <Btn style={{ marginRight: 'auto' }} disabled={busy || !alt[2]} onClick={() => run(alt[1])}>{alt[0]}</Btn>}{extra}<Btn onClick={onClose}>Đóng</Btn>{onSubmit && <button className={`kh-btn ${danger ? 'd' : 'p'}`} disabled={busy || !ready}>{busy ? 'Đang lưu…' : submitText}</button>}</footer></form></div>
 }
 
 /* ---- trạng thái lọc giữ trên địa chỉ trang, bộ xem đã lưu theo tài khoản ---- */

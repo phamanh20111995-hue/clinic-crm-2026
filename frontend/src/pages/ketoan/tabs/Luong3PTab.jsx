@@ -35,7 +35,7 @@ const DEPT_OF = {
   SALE: 'Sale', LEAD_SALE: 'Sale',
   TELE: 'Tele', TRUC_PAGE: 'Tele', LEAD_TELE: 'Tele',
   CSKH: 'CSKH', LEAD_CSKH: 'CSKH',
-  MKT: 'Marketing', LEAD_MKT: 'Marketing',
+  MKT: 'Marketing', LEAD_MKT: 'Marketing', SEEDING: 'Seeding', LEAD_SEEDING: 'Seeding',
   LE_TAN: 'Lễ tân', KE_TOAN: 'Kế toán',
   BS: 'Bác sĩ/KTV', KTV: 'Bác sĩ/KTV',
   QUAN_LY: 'Quản lý', CHU_DN: 'Quản lý', HCNS: 'HCNS',

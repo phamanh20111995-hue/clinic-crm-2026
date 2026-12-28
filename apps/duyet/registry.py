@@ -7,7 +7,8 @@ LEAD = 'LEAD'          # trưởng bộ phận của người đề xuất
 WHO = {LEAD: 'Trưởng bộ phận', 'QUAN_LY': 'Quản lý cơ sở', 'KE_TOAN': 'Kế toán', OWNER: 'Chủ doanh nghiệp'}
 LEAD_OF = {r: lead for lead, roles in {
     'LEAD_SALE': ('SALE', 'LEAD_SALE'), 'LEAD_TELE': ('TELE', 'LEAD_TELE'), 'LEAD_CSKH': ('CSKH', 'LEAD_CSKH'),
-    'LEAD_MKT': ('MKT', 'LEAD_MKT'), 'LEAD_TRUC_PAGE': ('TRUC_PAGE', 'LEAD_TRUC_PAGE')}.items() for r in roles}
+    'LEAD_MKT': ('MKT', 'LEAD_MKT'), 'LEAD_TRUC_PAGE': ('TRUC_PAGE', 'LEAD_TRUC_PAGE'),
+    'LEAD_SEEDING': ('SEEDING', 'LEAD_SEEDING')}.items() for r in roles}
 MAX_STEPS, MAX_AMOUNT = 6, 100_000_000_000
 
 
@@ -30,8 +31,8 @@ class Flow:
 
 FLOWS = {f.code: f for f in (
     Flow('expense', 'Đề xuất chi', (
-        Group('online', 'Marketing, Tele, CSKH, Trực page',
-              ('MKT', 'LEAD_MKT', 'TELE', 'LEAD_TELE', 'CSKH', 'LEAD_CSKH', 'TRUC_PAGE', 'LEAD_TRUC_PAGE'),
+        Group('online', 'Marketing, Tele, CSKH, Trực page, Seeding',
+              ('MKT', 'LEAD_MKT', 'TELE', 'LEAD_TELE', 'CSKH', 'LEAD_CSKH', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING'),
               ((LEAD, 0), ('KE_TOAN', 0), (OWNER, 1_000_000))),
         Group('clinic', 'Lễ tân, Sale, KTV, Bác sĩ, vai khác', ('LE_TAN', 'SALE', 'LEAD_SALE', 'KTV', 'BS', 'KHAC'),
               ((LEAD, 0), ('QUAN_LY', 0), ('KE_TOAN', 0), (OWNER, 1_000_000))),
@@ -39,25 +40,25 @@ FLOWS = {f.code: f for f in (
               (('QUAN_LY', 0), ('KE_TOAN', 0), (OWNER, 1_000_000))),
     ), has_amount=True),
     Flow('leave', 'Nghỉ phép, đăng ký ca', (
-        Group('staff', 'Tele, Sale, CSKH, Marketing, Trực page', ('TELE', 'SALE', 'CSKH', 'MKT', 'TRUC_PAGE'), ((LEAD, 0),)),
+        Group('staff', 'Tele, Sale, CSKH, Marketing, Trực page, Seeding', ('TELE', 'SALE', 'CSKH', 'MKT', 'TRUC_PAGE', 'SEEDING'), ((LEAD, 0),)),
         Group('direct', 'Lễ tân, Kế toán, Bác sĩ, KTV, vai khác và các Lead',
-              ('LE_TAN', 'KE_TOAN', 'BS', 'KTV', 'KHAC', 'LEAD_SALE', 'LEAD_TELE', 'LEAD_CSKH', 'LEAD_MKT', 'LEAD_TRUC_PAGE'),
+              ('LE_TAN', 'KE_TOAN', 'BS', 'KTV', 'KHAC', 'LEAD_SALE', 'LEAD_TELE', 'LEAD_CSKH', 'LEAD_MKT', 'LEAD_TRUC_PAGE', 'LEAD_SEEDING'),
               (('QUAN_LY', 0),)),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),
     ), manager_override=True),
     Flow('refund', 'Hoàn tiền', (
         Group('staff', 'Nhân viên và các Lead', ('LE_TAN', 'KE_TOAN', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'TELE', 'LEAD_TELE', 'MKT',
-                                                 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0), (OWNER, 5_000_000))),
+                                                 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0), (OWNER, 5_000_000))),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),
     ), has_amount=True),
     Flow('session', 'Điều chỉnh buổi', (
         Group('staff', 'Nhân viên và các Lead', ('LE_TAN', 'KE_TOAN', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'TELE', 'LEAD_TELE', 'MKT',
-                                                 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0),)),
+                                                 'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0),)),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),
     )),
     Flow('mkt_plan', 'Kế hoạch marketing tháng', (
         Group('all', 'Mọi người lập kế hoạch', ('LEAD_MKT', 'MKT', 'QUAN_LY', OWNER, 'LE_TAN', 'KE_TOAN', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'TELE', 'LEAD_TELE',
-                                                'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'BS', 'KTV', 'KHAC'), ((OWNER, 0),)),
+                                                'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING', 'BS', 'KTV', 'KHAC'), ((OWNER, 0),)),
     )),
 )}
 

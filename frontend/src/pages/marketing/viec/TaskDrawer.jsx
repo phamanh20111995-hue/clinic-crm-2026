@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { IconPaperclip } from '@tabler/icons-react'
-import { getTask, updateTask } from '../../../api/marketing2'
+import { getAssets, getFreelancers, getTask, updateTask } from '../../../api/marketing2'
 import { useCatalog, useSetting } from '../../../store/configStore'
 import { Btn, Card, Check, Drawer, Field, Loading, Tag, dm, errText, showErr } from '../../../components/khung'
 import toast from 'react-hot-toast'
 import { AssignModal, EditInfo, ReasonModal } from './dialogs'
 import TungKenh from './TungKenh'
-import { Channels, Clock, NextBtn, Person, StepTag, dmt, isOpen, useMkt } from './shared'
+import { HireActions, HireAsk } from '../doingu/CongTacVien'
+import { Consent } from './KhoTuLieu'
+import { ACCEPT, Channels, Clock, NextBtn, Person, StepTag, dmt, isOpen, useMkt } from './shared'
 
-const ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.mp3,.wav,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.srt,.psd,.ai,.zip'
 
 export default function TaskDrawer({ id, onClose }) {
   const m = useMkt(), { stamp } = m
@@ -27,8 +28,8 @@ export default function TaskDrawer({ id, onClose }) {
         <NextBtn t={t} s={false} p /></span></>}>
       {t.status === 'huy' && <div className="kh-note wa" style={{ marginBottom: 9 }}>Đã huỷ: {t.cancel_reason}</div>}
       <div className="kh-two">
-        <div className="kh-stk"><Brief t={t} act={act} onSaved={setT} onEdit={() => setAsk({ type: 'edit', task: t })} /><Versions t={t} act={act} /><Fixes t={t} act={act} /><Comments t={t} act={act} /></div>
-        <div className="kh-stk"><Steps t={t} /><TungKenh key={t.id} t={t} /><Shoots t={t} /><Card title="Lịch sử">{t.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g" style={{ minWidth: 0 }}>{l.text}{l.reason && <div className="kh-mu kh-sm">{l.reason}</div>}<div className="kh-mu kh-sm">{l.by}</div></span></div>)}</Card></div>
+        <div className="kh-stk"><Brief t={t} act={act} onSaved={setT} onEdit={() => setAsk({ type: 'edit', task: t })} /><Versions t={t} act={act} /><Assets t={t} act={act} /><Fixes t={t} act={act} /><Comments t={t} act={act} /></div>
+        <div className="kh-stk"><Steps t={t} /><TungKenh key={t.id} t={t} /><Shoots t={t} /><Hires t={t} onDone={load} /><Card title="Lịch sử">{t.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g" style={{ minWidth: 0 }}>{l.text}{l.reason && <div className="kh-mu kh-sm">{l.reason}</div>}<div className="kh-mu kh-sm">{l.by}</div></span></div>)}</Card></div>
       </div>
       {ask?.type === 'assign' && <AssignModal task={ask.task} onClose={() => setAsk(null)} />}
       {ask?.type === 'reopen' && <ReasonModal ask={ask} onClose={() => setAsk(null)} />}
@@ -62,6 +63,27 @@ function Steps({ t }) {
 
 function Shoots({ t }) {
   return t.shoots.length > 0 && <Card title="Lịch quay">{t.shoots.map(s => <div key={s.id} className="kh-row"><b>{dmt(s.start)}</b><span>{s.place}</span></div>)}</Card>
+}
+
+/** Tư liệu trong kho gắn với bài. Ảnh khách hết hạn thì bài không đăng được. */
+function Assets({ t, act }) {
+  const kinds = useCatalog('mkt_asset'), [list, setList] = useState(null), kind = c => kinds.find(k => k.code === c)?.name ?? c
+  if (!t.assets.length && !(t.can_edit && isOpen(t))) return null
+  const open = () => getAssets().then(r => setList(r.data.results.filter(a => !a.is_text))).catch(showErr), left = (list ?? []).filter(a => !t.assets.some(x => x.id === a.id)), edit = t.can_edit && isOpen(t)
+  return <Card title="Tư liệu" extra={edit && !list && <Btn s className="kh-r" onClick={open}>Lấy từ kho</Btn>}>
+    {list && edit && <div className="kh-bd"><select className="kh-in" aria-label="Chọn tư liệu trong kho" value="" onChange={e => { act('asset', { asset: +e.target.value, on: true }, 'Đã gắn tư liệu'); setList(null) }}><option value="">{left.length ? 'Chọn tư liệu trong kho' : 'Kho không còn tư liệu nào khác'}</option>{left.map(a => <option key={a.id} value={a.id}>{kind(a.kind)}: {a.name}{a.consent === 'dead' ? ' (hết hạn dùng ảnh)' : ''}</option>)}</select></div>}
+    {t.assets.map(a => <div key={a.id} className="kh-row"><Tag plain>{kind(a.kind)}</Tag><span className="g" style={{ minWidth: 0 }}><a className="kh-lnk" href={`/marketing?tab=kho&tl=${a.id}`} target="_blank" rel="noreferrer">{a.name}</a><div className="kh-sm"><Consent a={a} /></div></span>{edit && <Btn s onClick={() => act('asset', { asset: a.id, on: false }, 'Đã bỏ khỏi bài')}>Bỏ</Btn>}</div>)}
+    {!t.assets.length && !list && <div className="kh-bd kh-mu">Chưa gắn tư liệu nào.</div>}</Card>
+}
+
+function Hires({ t, onDone }) {
+  const { can, refresh } = useMkt(), [ask, setAsk] = useState(null), [d, setD] = useState(null), edit = can('mkt.hire')
+  if (!t.hires.length && !(edit && isOpen(t))) return null
+  const open = a => (a.type === 'hire' ? getFreelancers().then(r => { if (!r.data.people.some(p => p.is_active)) return toast.error('Chưa có cộng tác viên nào. Thêm ở Đội ngũ, Freelancer.'); setD(r.data); setAsk(a) }).catch(showErr) : setAsk(a))
+  return <Card title="Cộng tác viên" extra={edit && isOpen(t) && <Btn s className="kh-r" onClick={() => open({ type: 'hire', task: t.id })}>Thuê ngoài</Btn>}>
+    {t.hires.map(h => <div key={h.id} className="kh-row"><span className="g" style={{ minWidth: 0 }}><b>{h.name}</b>: {h.title}<div className="kh-mu kh-sm">{h.amount ? `${h.amount.toLocaleString('vi-VN')}đ, ` : ''}hạn {dm(h.due)}</div></span><Tag tone={h.tone}>{h.label}</Tag>{edit && <HireActions h={h} open={open} />}</div>)}
+    {!t.hires.length && <div className="kh-bd kh-mu">Bài này không thuê ngoài.</div>}
+    <HireAsk ask={ask} d={d} onClose={() => setAsk(null)} onDone={async msg => { toast.success(msg); refresh(); await onDone() }} /></Card>
 }
 
 function Versions({ t, act }) {

@@ -6,13 +6,13 @@ import { Dialog, Field } from '../ui'
 import { Chips, Group, MKT, Need, STATUS, deptsFor, digits, errText, when } from './chung'
 
 /** Thêm, sửa, hoặc giao vị trí cho người thật. mode: 'new' | 'edit' | 'give' */
-export default function PersonForm({ mode, person, preRole, users, roles, clinics, isOwner, onClose, onSaved }) {
+export default function PersonForm({ mode, person, preRole, preDepts, users, roles, clinics, isOwner, onClose, onSaved }) {
   const depts = useCatalog('mkt_dept'), channels = useCatalog('mkt_channel').filter(c => c.is_active)
   const auto = (role, old = []) => { const ok = deptsFor(depts, role).map(d => d.code), kept = old.filter(c => ok.includes(c)); return kept.length ? kept : role === 'LEAD_MKT' && ok.includes('lead') ? ['lead'] : [] }
   const baseOf = r => roles.find(x => x.value === r)?.base ?? r
   const [s, setS] = useState(() => person
     ? { name: mode === 'give' ? '' : person.name, phone: person.phone, email: person.email, role: person.role_key, clinics: person.assigned_clinics.map(c => c.id), home: person.home_clinic, depts: MKT.includes(person.role) ? person.depts : [], channels: person.channels, it: person.is_tech_support, slot: false, password: '' }
-    : { name: '', phone: '', email: '', role: preRole ?? '', clinics: clinics.length === 1 || !clinics.some(c => c.is_main) ? clinics.slice(0, 1).map(c => c.id) : clinics.filter(c => c.is_main).map(c => c.id), home: null, depts: preRole ? auto(baseOf(preRole)) : [], channels: [], it: false, slot: false, password: '' })
+    : { name: '', phone: '', email: '', role: preRole ?? '', clinics: clinics.length === 1 || !clinics.some(c => c.is_main) ? clinics.slice(0, 1).map(c => c.id) : clinics.filter(c => c.is_main).map(c => c.id), home: null, depts: preDepts ?? (preRole ? auto(baseOf(preRole)) : []), channels: [], it: false, slot: false, password: '' })
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const set = v => { setErr(''); setS(x => ({ ...x, ...v })) }
   const slot = mode === 'new' ? s.slot : mode === 'edit' && person.status === 'cho'

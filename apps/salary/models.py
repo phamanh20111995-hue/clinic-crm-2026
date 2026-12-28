@@ -8,6 +8,7 @@ COMMISSION_ROLE_CHOICES = [
     ('TELE', 'Tele'), ('LEAD_TELE', 'Lead Tele'),
     ('MKT', 'Marketing'), ('LEAD_MKT', 'Lead Marketing'),
     ('TRUC_PAGE', 'Truc page'), ('LEAD_TRUC_PAGE', 'Lead Truc page'),
+    ('SEEDING', 'Seeding'), ('LEAD_SEEDING', 'Lead Seeding'),
     ('BS', 'Bac si'), ('KTV', 'KTV'),
 ]
 

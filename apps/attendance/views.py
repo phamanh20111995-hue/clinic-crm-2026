@@ -41,6 +41,7 @@ DEPARTMENT_GROUPS = {
     'CSKH': ['CSKH', 'LEAD_CSKH'],
     'MKT': ['MKT', 'LEAD_MKT'],
     'Trực page': ['TRUC_PAGE', 'LEAD_TRUC_PAGE'],
+    'Seeding': ['SEEDING', 'LEAD_SEEDING'],
     'Y tế': ['BS', 'KTV'],
     'Lễ tân': ['LE_TAN'],
     'Kế toán': ['KE_TOAN'],

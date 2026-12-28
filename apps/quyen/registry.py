@@ -8,6 +8,7 @@ from dataclasses import dataclass
 QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, BS, KTV = (
     'QUAN_LY', 'KE_TOAN', 'LE_TAN', 'LEAD_SALE', 'SALE', 'LEAD_TELE', 'TELE', 'LEAD_CSKH', 'CSKH',
     'LEAD_MKT', 'MKT', 'LEAD_TRUC_PAGE', 'TRUC_PAGE', 'BS', 'KTV')
+LSD, SD = 'LEAD_SEEDING', 'SEEDING'
 OWNER = 'CHU_DN'
 SCOPES = ('mine', 'team', 'all')
 
@@ -30,7 +31,7 @@ def _sc(all=(), team=(), mine=()):
 
 
 _FRONT = (QL, KT, LT, LS, S, LTE, T, LC, C, LTP, TP)          # các vai làm việc trực tiếp với hồ sơ khách
-_STAFF = (QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, BS, KTV)
+_STAFF = (QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, LSD, SD, BS, KTV)
 _DESK = (QL, KT, LS, S, LTE, T, LC, C, TP)
 _CARE = (QL, LC, C)
 _MONEY = _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, C))   # xem tiền: quản lý/kế toán, lead xem bộ phận, nhân viên xem khách mình
@@ -41,6 +42,7 @@ GROUPS = [
         P('screen.tele', 'Tele', _on(QL, LTE, T)),
         P('screen.truc', 'Trực page (nhập data)', _on(QL, LTE, TP)),
         P('screen.marketing', 'Marketing', _on(QL, LM, M, BS), help='Bác sĩ vào để duyệt nội dung chuyên môn.'),
+        P('screen.seeding', 'Seeding', _on(QL, LM, LSD, SD)),
         P('screen.cskh', 'CSKH', _on(QL, LC, C)),
         P('screen.sale', 'Sale', _on(QL, LS, S)),
         P('screen.letan', 'Lễ tân', _on(QL, LT)),
@@ -124,7 +126,17 @@ GROUPS = [
         P('mkt.close', 'Chốt tháng, mở lại tháng đã chốt', _on(QL, LM)),
         P('mkt.settings', 'Sửa Cài đặt phần Marketing', _on(QL, LM)),
         P('mkt.shoot', 'Xếp lịch quay', _on(QL, LM, M)),
+        P('mkt.hire', 'Cộng tác viên: xem đơn giá, giao việc, nghiệm thu', _on(QL, LM)),
+        P('mkt.reply', 'Xem, chép câu trả lời mẫu', _on(QL, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, LSD, SD, BS), help='Nút Câu trả lời mẫu trên thanh đầu trang, màn nào cũng mở được.'),
         P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
+    ]),
+    ('Seeding', 'seeding', [
+        P('seed.read', 'Xem khách nhắn, khách đã có số, báo cáo', _sc(all=(QL, LM, LSD), mine=(SD,)), True, 'Của mình: khách mình đang nói chuyện hoặc đã xin số.'),
+        P('seed.work', 'Trả lời khách, tạo khách, soạn bài seeding', _on(QL, LM, LSD, SD)),
+        P('seed.manage', 'Duyệt bài, sửa nick, giao khách cho người khác', _on(QL, LM, LSD)),
+        P('seed.money', 'Xem tổng tiền thu từ seeding', _sc(all=(QL, LM, LSD)), True, 'Của mình: tổng từ khách mình xin số. Tiền của từng khách không hiện ở màn Seeding.'),
+        P('seed.settings', 'Sửa Cài đặt phần Seeding', _on(QL, LM, LSD)),
+        P('seed.answer', 'Trả lời câu hỏi chuyên môn Seeding gửi', _on(BS)),
     ]),
     ('Hợp đồng', 'contracts', [
         P('contracts.read', 'Xem', _MONEY, True),

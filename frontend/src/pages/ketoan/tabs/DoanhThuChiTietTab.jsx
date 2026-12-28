@@ -12,7 +12,7 @@ const selectStyle = { border: '1px solid #dde3ef', borderRadius: 6, padding: '5p
 const ROLES = [
   { v: '', l: 'Mọi vai trò' },
   { v: 'SALE', l: 'Sale' }, { v: 'TELE', l: 'Tele' }, { v: 'CSKH', l: 'CSKH' },
-  { v: 'ADS', l: 'Marketing/Ads' }, { v: 'TRUC_PAGE', l: 'Trực page' },
+  { v: 'ADS', l: 'Marketing/Ads' }, { v: 'TRUC_PAGE', l: 'Trực page' }, { v: 'SEEDING', l: 'Seeding' },
 ]
 const GROUPS = [
   { v: 'user', l: 'Theo người' }, { v: 'role', l: 'Theo vai trò' },

@@ -152,7 +152,12 @@ def approve_contract(request, pk):
                 contract.save(update_fields=['clinic'])
         _region = contract.clinic.region if contract.clinic_id else ''
         # Vai tro "tro luc" an ke tren HD cua khach
+        _seed = getattr(customer, 'seed_lead', None)
+        _seed = _seed if _seed and _seed.at <= contract.created_at else None      # khach cua seeding thi khong tinh cho Ads, Truc page
         _credit_map = [
+            ('TELE', customer.tele_id),
+            ('SEEDING', _seed.user_id),
+        ] if _seed else [
             ('TELE', customer.tele_id),
             ('ADS', customer.ads_id),
             # Quy uoc: nguoi TAO data chinh la truc page (uu tien truc_page neu da gan)

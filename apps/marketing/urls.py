@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import lead_views, plan_views, report_views, views, work_views
+from . import assets, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
 
 urlpatterns = [
     path('team/', views.team_view),
@@ -26,6 +26,30 @@ urlpatterns = [
     path('shoots/', work_views.shoots_view),
     path('shoots/check/', work_views.check_view),
     path('shoots/<int:pk>/', work_views.shoot_view),
+    path('assets/', assets.assets_view),
+    path('assets/<int:pk>/', assets.asset_view),
+    path('assets/<int:pk>/<str:action>/', assets.asset_action),
+    path('replies/', assets.replies_view),
+    path('seeding/', seeding.seeding_view),
+    path('seeding/posts/', seeding.posts_view),
+    path('seeding/posts/<int:pk>/', seeding.post_view),
+    path('seeding/posts/<int:pk>/<str:action>/', seeding.post_action),
+    path('seeding/base/', seed_chats.base_view),
+    path('seeding/phone/', seed_chats.phone_view),
+    path('seeding/chats/', seed_chats.chats_view),
+    path('seeding/chats/<int:pk>/', seed_chats.chat_view),
+    path('seeding/chats/<int:pk>/<str:action>/', seed_chats.chat_action),
+    path('seeding/leads/', seed_chats.leads_view),
+    path('seeding/report/', seed_chats.report_view),
+    path('seeding/asks/', seed_chats.asks_view),
+    path('seeding/asks/<int:pk>/', seed_chats.answer_view),
+    path('seeding/<str:kind>/', seeding.lists_view),
+    path('seeding/<str:kind>/<int:pk>/', seeding.list_item),
+    path('freelancers/', hire_views.freelancers_view),
+    path('freelancers/<int:pk>/', hire_views.freelancer_view),
+    path('hires/', hire_views.hires_view),
+    path('hires/<int:pk>/', hire_views.hire_view),
+    path('hires/<int:pk>/<str:action>/', hire_views.hire_action),
     path('costs/', plan_views.costs_view),
     path('requests/', views.requests_view),
     path('requests/<int:pk>/', views.request_view),

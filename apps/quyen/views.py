@@ -14,7 +14,7 @@ from .services import base_role, can, clear_cache, custom_roles, role_perms
 
 _NAME = {p.code: f'{l}: {p.label}' for l, _, items in GROUPS for p in items}      # nhật ký ghi tên, không ghi mã
 _ORDER = (OWNER, 'QUAN_LY', 'KE_TOAN', 'LE_TAN', 'LEAD_SALE', 'SALE', 'LEAD_TELE', 'TELE', 'LEAD_CSKH', 'CSKH', 'LEAD_MKT', 'MKT',
-          'LEAD_TRUC_PAGE', 'TRUC_PAGE', 'BS', 'KTV', 'KHAC')
+          'LEAD_TRUC_PAGE', 'TRUC_PAGE', 'LEAD_SEEDING', 'SEEDING', 'BS', 'KTV', 'KHAC')
 RANK = {None: 0, False: 0, 'mine': 1, 'team': 2, 'all': 3, True: 3}
 
 

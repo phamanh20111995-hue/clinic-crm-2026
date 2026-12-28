@@ -12,7 +12,7 @@ import { DeleteDialog, LinkDialog, LinksDialog, LockDialog, LogDialog, NewLinkDi
 import PersonForm from './PersonForm'
 import QuyDinhTaiKhoan from './QuyDinhTaiKhoan'
 import ThemNhieu from './ThemNhieu'
-import { STATUS, day, digits, phoneText, plain, when } from './chung'
+import { STATUS, day, deptsFor, digits, phoneText, plain, when } from './chung'
 import './nhansu.css'
 
 const under = u => ({ cho: u.trial ? 'Đang dùng thử' : 'Chưa ai đăng nhập được', moi: u.link_until && `Link dùng đến ${day(u.link_until)}`, het: u.link_until ? `Hết hạn ${day(u.link_until)}` : 'Chưa có link', khoa: u.locked_at && `Từ ${day(u.locked_at)}` })[u.status] || (u.blocked ? 'Tạm chặn vì nhập sai' : u.reset ? 'Đang chờ đặt lại mật khẩu' : '')
@@ -30,7 +30,10 @@ export default function NhanVienPage({ onDirty }) {
 
   const list = useMemo(() => (d?.users ?? []).filter(u => (!f.role || u.role_key === f.role) && (!f.clinic || u.role === 'CHU_DN' || u.assigned_clinics.some(c => c.id === Number(f.clinic))) && (!f.status || u.status === f.status)
     && (!f.q.trim() || plain(`${u.name} ${u.email} ${u.username}`).includes(plain(f.q)) || (digits(f.q) && digits(u.phone).includes(digits(f.q))))), [d, f])
-  const missing = (d?.roles ?? []).filter(r => r.value === r.base && !['KHAC', 'CHU_DN'].includes(r.value) && (isOwner || !r.owner_only) && !d.users.some(u => u.role === r.value && u.is_active))
+  const empty = (d?.roles ?? []).filter(r => r.value === r.base && !['KHAC', 'CHU_DN'].includes(r.value) && (isOwner || !r.owner_only) && !d.users.some(u => u.role === r.value && u.is_active))
+  // Nhân viên Marketing thì xét từng bộ phận: đủ người ở Content vẫn có thể trống Quay dựng
+  const gaps = d?.roles.some(r => r.value === 'MKT') ? deptsFor(depts, 'MKT').filter(x => !['bs', 'ctv', 'lead'].includes(x.code) && !d.users.some(u => u.is_active && u.role === 'MKT' && u.depts.includes(x.code))) : []
+  const missing = [...empty.filter(r => r.value !== 'MKT' || !gaps.length).map(r => ({ key: r.value, role: r.value, label: r.label, ...(r.value === 'LEAD_MKT' && { depts: ['lead'] }) })), ...gaps.map(x => ({ key: `d-${x.code}`, role: 'MKT', label: x.name, depts: [x.code] }))]
   const tabs = [['ds', 'Danh sách'], ...(can('settings.update') ? [['quy-dinh', 'Quy định tài khoản']] : [])]
 
   const link = async (person, make) => { const r = await (make ? newUserLink : getUserLink)(person.id); setAsk({ kind: 'link', person, link: r.data }); load() }
@@ -62,7 +65,7 @@ export default function NhanVienPage({ onDirty }) {
     {tabs.length > 1 && <div className="cd-tabs" role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={k === tab} className={k === tab ? 'on' : ''} disabled={dirty && k !== tab} title={dirty && k !== tab ? 'Lưu hoặc bỏ thay đổi trước khi chuyển' : undefined} onClick={() => setParams(k === 'ds' ? { trang: 'nhan-vien' } : { trang: 'nhan-vien', tab: k })}>{l}</button>)}</div>}
     {tab === 'quy-dinh' ? <QuyDinhTaiKhoan isOwner={isOwner} onDirty={mark} /> : !d ? (failed ? <LoadError onRetry={load} /> : <Loading />) : <>
       {missing.length > 0 && <div className="cd-card tk-miss"><b>Vị trí chưa có ai</b><span className="cd-mut cd-sm">Bấm để thêm từng vị trí</span><button className="cd-btn s cd-r" onClick={() => setAsk({ kind: 'slots' })}>Tạo sẵn cả {missing.length} vị trí</button>
-        <div className="cd-chips">{missing.map(r => <button key={r.value} className="cd-chip" onClick={() => setAsk({ kind: 'new', role: r.value })}><IconPlus size={15} />{r.label}</button>)}</div></div>}
+        <div className="cd-chips">{missing.map(r => <button key={r.key} className="cd-chip" onClick={() => setAsk({ kind: 'new', role: r.role, depts: r.depts })}><IconPlus size={15} />{r.label}</button>)}</div></div>}
       <div className="cd-bar">
         <label className="cd-find"><IconSearch size={16} /><input value={f.q} placeholder="Tìm tên, SĐT, email" aria-label="Tìm tên, SĐT, email" onChange={e => setF({ ...f, q: e.target.value })} /></label>
         {pick('role', 'Mọi vai trò', d.roles.map(r => [r.value, r.label]))}{pick('clinic', 'Mọi cơ sở', d.clinics.map(c => [c.id, c.name]))}{pick('status', 'Mọi trạng thái', Object.entries(STATUS).map(([k, v]) => [k, v[0]]))}
@@ -83,7 +86,7 @@ export default function NhanVienPage({ onDirty }) {
       </table>{!list.length && <div className="cd-em">Không có ai khớp bộ lọc.</div>}</div>
     </>}
 
-    {ask?.kind === 'new' && <PersonForm key={ask.n} mode="new" preRole={ask.role} {...form} onSaved={(p, l) => { refresh(); setAsk(l ? { kind: 'link', person: p, link: l, isNew: true } : null) }} />}
+    {ask?.kind === 'new' && <PersonForm key={ask.n} mode="new" preRole={ask.role} preDepts={ask.depts} {...form} onSaved={(p, l) => { refresh(); setAsk(l ? { kind: 'link', person: p, link: l, isNew: true } : null) }} />}
     {ask?.kind === 'edit' && <PersonForm mode="edit" person={person} {...form} onSaved={saved} />}
     {ask?.kind === 'give' && <PersonForm mode="give" person={person} {...form} onSaved={(p, l) => { refresh(); setAsk({ kind: 'link', person: p, link: l }) }} />}
     {ask?.kind === 'link' && <LinkDialog person={person} link={ask.link} isNew={ask.isNew} onClose={close} onMore={() => setAsk({ kind: 'new', n: Date.now() })} />}

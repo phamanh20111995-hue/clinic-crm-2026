@@ -1,0 +1,8 @@
+.kho { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; align-items: stretch }
+.kho article { position: relative; background: #fff; border-radius: 10px; box-shadow: var(--sh); overflow: hidden; display: flex; flex-direction: column }
+.kho article.off { opacity: .55 }
+.kho .v { height: 110px; background: #e6ecf6; color: #4a566e; display: grid; place-items: center; font-size: 12.5px; border: 0; padding: 0; width: 100%; cursor: pointer }
+.kho .v img { width: 100%; height: 110px; object-fit: cover; display: block }
+.kho .t { background: #f0fdf4; padding: 14px 40px 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; max-height: 190px; overflow: auto }
+.kho .b { padding: 13px 16px 14px; display: grid; gap: 3px; align-content: start } .kho .b .kh-lnk { font-weight: 600; color: inherit; text-align: left; overflow-wrap: anywhere }
+.kho article > span > .kh-ic { position: absolute; right: 6px; top: 6px; background: #ffffffd9 }

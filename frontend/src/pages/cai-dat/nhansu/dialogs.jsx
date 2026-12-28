@@ -98,9 +98,9 @@ export function SlotsDialog({ missing, clinics, onClose, onDone }) {
   const [clinic, setClinic] = useState(() => [(clinics.find(c => c.is_main) ?? clinics[0])?.id])
   const { err, busy, act } = useAct(r => { toast.success(`Đã tạo ${r.data.length} vị trí`); onDone() })
   return <Dialog title={`Tạo sẵn ${missing.length} vị trí`} width={560} submitText={`Tạo ${missing.length} vị trí`} busy={busy} error={err} onClose={onClose}
-    onSubmit={() => act(() => createUsers(missing.map(r => ({ name: `${r.label} 1`, role: r.value, is_slot: true, clinic_ids: clinic, home_clinic: clinic[0], ...(r.value === 'LEAD_MKT' ? { depts: ['lead'] } : {}) }))))}>
+    onSubmit={() => act(() => createUsers(missing.map(r => ({ name: `${r.label} 1`, role: r.role, is_slot: true, clinic_ids: clinic, home_clinic: clinic[0], ...(r.depts && { depts: r.depts }) }))))}>
     <div>Mỗi vị trí một tài khoản, chưa ai đăng nhập được. Có người thì bấm ⋯, chọn <b>Giao cho nhân viên</b>.</div>
     <Group label="Cơ sở"><Chips options={clinics.map(c => [c.id, c.name])} value={clinic} onChange={v => v.length && setClinic(v)} /></Group>
-    <div className="cd-chips">{missing.map(r => <span className="cd-tag" key={r.value}>{r.label} 1</span>)}</div>
+    <div className="cd-chips">{missing.map(r => <span className="cd-tag" key={r.key}>{r.label} 1</span>)}</div>
   </Dialog>
 }

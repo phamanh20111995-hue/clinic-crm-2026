@@ -15,6 +15,7 @@ TARGETS = {
     'expense': ('contracts', 'ExpenseRequest', 'code'),
     'mkt_task': ('marketing', 'ContentTask', 'code'),
     'mkt_request': ('marketing', 'MktRequest', 'code'),
+    'mkt_seed': ('marketing', 'SeedPost', 'code'),
     'stock_entry': ('inventory', 'StockEntry', 'entry_no'),
 }
 

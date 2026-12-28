@@ -63,6 +63,14 @@ export default function NotifBell() {
       path = `/marketing?tab=toi&viec=${n.data?.task_id}`
     } else if (nType === 'mkt_shoot') {
       path = '/marketing?tab=lichquay'
+    } else if (nType === 'mkt_seed') {
+      path = '/seeding?tab=bai'
+    } else if (nType === 'seed_chat') {
+      path = '/seeding?tab=nhan'
+    } else if (nType === 'seed_ask') {
+      path = '/marketing?tab=duyet'
+    } else if (nType === 'mkt_asset') {
+      path = '/marketing?tab=duyet'
     } else if (nType === 'mkt_plan') {
       path = `/marketing?tab=kehoach&thang=${n.data?.month}`
     } else if (nType === 'mkt_request') {

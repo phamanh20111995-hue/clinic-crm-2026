@@ -8,6 +8,7 @@ ROLE_CHOICES = [
     ('SALE','Sale'),('TELE','Tele'),('CSKH','CSKH'),('LE_TAN','Lễ tân'),('KE_TOAN','Kế toán'),
     ('MKT','Marketing'),('LEAD_MKT','Lead Marketing'),
     ('TRUC_PAGE','Trực page'),('LEAD_TRUC_PAGE','Lead Trực page'),
+    ('SEEDING','Seeding'),('LEAD_SEEDING','Lead Seeding'),
     ('BS','Bác sĩ'),('KTV','Kỹ thuật viên'),('KHAC','Nhân viên khác'),
 ]
 FULL_ACCESS_ROLES = frozenset(['QUAN_LY','CHU_DN','LEAD_SALE','LEAD_TELE','KE_TOAN','LE_TAN','LEAD_CSKH','CSKH'])
