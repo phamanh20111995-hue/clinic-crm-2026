@@ -33,6 +33,7 @@ EVENTS = {
     'mkt_step': Event('Marketing: tới lượt làm hoặc duyệt', 'Người làm bước đó', type='mkt_task'),
     'mkt_back': Event('Marketing: bài bị trả lại', 'Người phải sửa', type='mkt_task'),
     'mkt_comment': Event('Marketing: có trao đổi mới trong việc', 'Người đang làm, người tạo', type='mkt_task'),
+    'mkt_shoot': Event('Marketing: có lịch quay, lịch quay đổi hoặc huỷ', 'Bác sĩ, người quay', type='mkt_shoot'),
     'mkt_request': Event('Marketing: có yêu cầu mới', roles=('LEAD_MKT',), type='mkt_request'),
     'mkt_answer': Event('Marketing: yêu cầu được trả lời hoặc làm xong', 'Người gửi yêu cầu', type='mkt_request'),
     'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),

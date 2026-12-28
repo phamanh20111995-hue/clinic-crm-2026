@@ -63,6 +63,12 @@ export const MARKETING = [
     ['mkt.fix_block', 'Còn ghi chú sửa chưa xong thì không chuyển bước', 'Người làm đánh dấu xong từng ghi chú trước khi gửi lại.'],
     ['mkt.need_consent', 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', 'Nên để bật. Dùng ảnh khách khi chưa có đồng ý là vi phạm quyền hình ảnh.'],
   ] },
+  { title: 'Lịch đăng, lịch quay, công suất', Icon: IconCalendarStats, rows: [
+    ['mkt.post_hours', 'Khung giờ trên Lịch đăng', 'Bài đăng giờ khác thì nằm ở khung gần nhất phía trước.', { many: Array.from({ length: 18 }, (_, i) => [i + 6, `${String(i + 6).padStart(2, '0')}:00`]) }],
+    ['mkt.shoot_minutes', 'Một buổi quay dài sẵn', 'Sửa được khi xếp từng buổi.', { min: 15, max: 720, unit: 'phút' }],
+    ['mkt.capacity', 'Mỗi người làm được', 'Việc 7 ngày tới nhiều hơn thì báo quá tải ở Công suất và Điều hành.', { min: 1, max: 14, unit: 'ngày công một tuần' }],
+    ['mkt.slow_pct', 'Khâu hay chậm tô đỏ khi trễ quá', 'Tính trên số lần làm bước đó trong 90 ngày qua.', { min: 1, max: 100, unit: '%' }],
+  ] },
   { title: 'Điểm ưu tiên của yêu cầu', Icon: IconListCheck, rows: [
     ['mkt.w_impact', 'Hệ số tác động', 'Điểm = (tác động × hệ số + độ gấp × hệ số) chia (công sức + 1).', { min: 0, max: 10 }],
     ['mkt.w_urgent', 'Hệ số độ gấp', 'Để 0 thì độ gấp không ảnh hưởng tới điểm.', { min: 0, max: 10 }],

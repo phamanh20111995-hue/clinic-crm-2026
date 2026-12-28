@@ -86,6 +86,12 @@ def _code(v):
     return {'prefix': prefix, 'date': date, 'reset': reset, 'digits': digits}
 
 
+def _slots(v):
+    if not isinstance(v, list) or not v or any(isinstance(x, bool) or not isinstance(x, int) or not 0 <= x <= 23 for x in v):
+        raise ValueError('Chọn ít nhất một khung giờ.')
+    return sorted(set(v))
+
+
 def _expense_codes(v):
     from .services import catalog_items
     known = [i.code for i in catalog_items('expense')]
@@ -165,6 +171,10 @@ SETTINGS = {
     'mkt.cost_scope': Def('ads', _choice('ads', 'all'), 'Thu trên chi phí tính trên chi phí nào', per_clinic=False),
     'mkt.expense_ads': Def(['nap_ads'], _expense_codes, 'Loại chi là nạp tài khoản quảng cáo', per_clinic=False),
     'mkt.expense_other': Def(['mkt'], _expense_codes, 'Loại chi là chi phí khác của Marketing', per_clinic=False),
+    'mkt.capacity': Def(5, _int(1, 14), 'Mỗi người mấy ngày công một tuần', per_clinic=False),
+    'mkt.slow_pct': Def(30, _int(1, 100), 'Khâu trễ quá mấy % số lần thì tô đỏ', per_clinic=False),
+    'mkt.post_hours': Def([8, 12, 19, 20], _slots, 'Khung giờ trên Lịch đăng', per_clinic=False),
+    'mkt.shoot_minutes': Def(90, _int(15, 720), 'Một buổi quay dài sẵn mấy phút', per_clinic=False),
     # Khách và chương trình (cách tính: apps/marketing/results.py)
     'mkt.lead_need_program': Def(False, _bool, 'Bắt buộc chọn chương trình khi tạo khách', per_clinic=False),
     'mkt.lead_first': Def(True, _bool, 'Khách cũ nhắn lại vẫn tính cho chương trình đầu tiên', per_clinic=False),

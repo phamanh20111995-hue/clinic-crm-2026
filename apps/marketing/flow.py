@@ -145,7 +145,7 @@ def build_steps(task, team, who=None):
             chosen = team.default(x['dept'])
             person = chosen.pk if chosen else None
         rows.append(S(task=task, order=n, key=x['key'], name=x['name'], dept=x['dept'], kind=x['kind'], days=x['days'],
-                      strict=x['strict'], due=x['due'], assignee_id=person))
+                      strict=x['strict'], shoot=x.get('shoot', False), due=x['due'], assignee_id=person))
     S.objects.bulk_create(rows)
 
 

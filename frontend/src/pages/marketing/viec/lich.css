@@ -1,0 +1,5 @@
+.ld { background: #fff; border-radius: 10px; box-shadow: var(--sh); overflow: auto }
+.ld-g { display: grid; grid-template-columns: 64px repeat(7, minmax(130px, 1fr)); min-width: 980px }
+.ld-g > div { border-right: 1px solid var(--ln2); border-bottom: 1px solid var(--ln2); padding: 5px; min-height: 66px; display: grid; gap: 4px; align-content: start }
+.ld-g > .h { min-height: 0; background: #f6f8fb; text-align: center; color: #4a566e; font-weight: 600; font-size: 12.5px; padding: 6px 4px; display: block } .ld-g > .td { background: #fffbeb }
+.kh .ev { border: 0; border-radius: 5px; padding: 3px 6px 3px 8px; text-align: left; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere } .kh .ev:hover { filter: brightness(.96) }

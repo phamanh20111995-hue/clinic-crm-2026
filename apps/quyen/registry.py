@@ -123,6 +123,7 @@ GROUPS = [
         P('mkt.money', 'Xem tổng tiền thu của quảng cáo', _sc(all=(QL, LM), mine=(M,)), True, 'Của mình: chương trình mình là người chạy. Tiền của từng khách không hiện ở màn Marketing.'),
         P('mkt.close', 'Chốt tháng, mở lại tháng đã chốt', _on(QL, LM)),
         P('mkt.settings', 'Sửa Cài đặt phần Marketing', _on(QL, LM)),
+        P('mkt.shoot', 'Xếp lịch quay', _on(QL, LM, M)),
         P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
     ]),
     ('Hợp đồng', 'contracts', [

@@ -134,7 +134,7 @@ def _type_data(d, item):
         keys.add(key)
         names.add(name.lower())
         out.append({'key': key, 'name': name, 'dept': x['dept'], 'kind': x['kind'], 'cond': x.get('cond', ''),
-                    'days': _whole(x, 'days', 1, 60, f'Số ngày của bước "{name}"'), 'strict': _flag(x, 'strict')})
+                    'days': _whole(x, 'days', 1, 60, f'Số ngày của bước "{name}"'), 'strict': _flag(x, 'strict'), 'shoot': _flag(x, 'shoot')})
     if out[0]['kind'] != 'lam' or out[0]['cond']:
         raise ValueError('Bước đầu tiên phải là kiểu Làm và luôn có.')
     if any(x['kind'] == 'dang' for x in out[:-1]):
@@ -211,8 +211,8 @@ def _s(code, name, color='', system=False, **data):
     return (code, name, color, system, data)
 
 
-def _st(key, name, dept, days, kind='lam', cond='', strict=False):
-    return {'key': key, 'name': name, 'dept': dept, 'days': days, 'kind': kind, 'cond': cond, 'strict': strict}
+def _st(key, name, dept, days, kind='lam', cond='', strict=False, shoot=False):
+    return {'key': key, 'name': name, 'dept': dept, 'days': days, 'kind': kind, 'cond': cond, 'strict': strict, 'shoot': shoot}
 
 
 _BS, _LEAD = _st('bs', 'Bác sĩ duyệt', 'bs', 1, 'duyet', 'med', True), _st('lead', 'Lead duyệt', 'lead', 1, 'duyet')
@@ -298,14 +298,14 @@ KINDS = {
         _s('cong_cu', 'Phần mềm, công cụ'),
     )),
     'mkt_type': Kind('Loại việc', (
-        _s('video', 'Video ngắn', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2),
+        _s('video', 'Video ngắn', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2, shoot=True),
                                          _st('dung', 'Dựng', 'video', 2), _st('bia', 'Ảnh bìa, chữ', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
         _s('anh', 'Bài ảnh', steps=[_st('viet', 'Viết bài', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
         _s('web', 'Bài website', steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 1), _st('viet', 'Viết bài', 'content', 3), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 1),
                                         _LEAD, _st('dang', 'Đăng web', 'seo', 1, 'dang')]),
         _s('qc', 'Mẫu quảng cáo', steps=[_st('de', 'Đề bài', 'ads', 1), _st('viet', 'Viết', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD,
                                          _st('dang', 'Đưa vào quảng cáo', 'ads', 1, 'dang')]),
-        _s('live', 'Livestream', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1),
+        _s('live', 'Livestream', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1, shoot=True),
                                         _st('dang', 'Phát trực tiếp', 'social', 1, 'dang')]),
     ), used=lambda i: _mkt('ContentTask', type=i.code), clean_data=_type_data),
     'mkt_brief': Kind('Mục đề bài', (
@@ -339,6 +339,9 @@ def make_code(name, taken):
     return code
 
 
+SHOOT_KEYS = ('quay', 'may')
+
+
 def seed_catalogs(sender=None, using='default', **kwargs):
     """Chạy sau migrate: loại danh mục nào còn trống thì nạp dữ liệu ban đầu. Đã có dữ liệu thì không đụng vào."""
     from .models import CatalogItem
@@ -346,6 +349,12 @@ def seed_catalogs(sender=None, using='default', **kwargs):
         if 'sources' not in i.data:
             i.data = {**i.data, 'sources': PLATFORM_SOURCES.get(i.code, [])}
             i.save(using=using, update_fields=['data'])
+    for i in CatalogItem.objects.using(using).filter(kind='mkt_type'):                  # bản cũ chưa có dấu cần xếp lịch quay
+        if any('shoot' not in x for x in i.data.get('steps', [])):
+            i.data = {**i.data, 'steps': [{**x, 'shoot': x.get('shoot', x['key'] in SHOOT_KEYS)} for x in i.data['steps']]}
+            i.save(using=using, update_fields=['data'])
+            keys = [x['key'] for x in i.data['steps'] if x['shoot']]
+            django_apps.get_model('marketing', 'TaskStep').objects.using(using).filter(task__type=i.code, key__in=keys).update(shoot=True)
     for i in CatalogItem.objects.using(using).filter(kind='mkt_pillar'):                # bản cũ chưa có tỷ lệ muốn chiếm
         if 'mix' not in i.data:
             i.data = {**i.data, 'mix': next((d['mix'] for c, _, _, _, d in KINDS['mkt_pillar'].seeds if c == i.code), 0)}

@@ -32,7 +32,7 @@ export const GROUPS = [
     { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt' },
     { key: 'mkt-bo-phan', perm: MKT, label: 'Bộ phận, kênh', Icon: IconUsersGroup, find: 'content thiết kế quay dựng facebook tiktok người chỉ tiêu bài' },
     { key: 'mkt-noi-dung', perm: MKT, label: 'Đề bài, lỗi, kiểm tra', Icon: IconListCheck, find: 'mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },
-    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa' },
+    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải' },
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },

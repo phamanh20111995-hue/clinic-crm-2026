@@ -57,7 +57,7 @@ class TaskInput(serializers.Serializer):
 
 
 def step_row(s):
-    return {'id': s.pk, 'order': s.order, 'key': s.key, 'name': s.name, 'dept': s.dept, 'kind': s.kind, 'days': s.days, 'strict': s.strict,
+    return {'id': s.pk, 'order': s.order, 'key': s.key, 'name': s.name, 'dept': s.dept, 'kind': s.kind, 'days': s.days, 'strict': s.strict, 'shoot': s.shoot,
             'assignee': s.assignee_id, 'assignee_name': name_of(s.assignee), 'due': s.due, 'done_at': s.done_at}
 
 
@@ -81,7 +81,7 @@ def task_row(t, user, team, my_depts):
         'file': (last.file_name or last.link) if last else '', 'file_no': last.no if last else 0,
         'can_info': bool(cur) and own, 'can_rebuild': bool(cur) and t.current == 0 and own,
         'id': t.pk, 'code': t.code, 'title': t.title, 'type': t.type, 'channels': t.channels, 'pillar': t.pillar, 'stage': t.stage,
-        'due': t.due, 'time': t.time.strftime('%H:%M') if t.time else '', 'status': t.status, 'current': t.current,
+        'due': t.due, 'time': t.time.strftime('%H:%M') if t.time else '', 'times': t.times, 'status': t.status, 'current': t.current,
         'steps': [step_row(s) for s in steps], 'step_since': t.step_since, 'back_count': t.back_count,
         'late': max(0, (today - cur.due).days) if cur else 0, 'in_step': (today - timezone.localtime(t.step_since).date()).days if cur else 0,
         'medical': t.medical, 'has_customer': t.has_customer, 'consent': t.consent, 'open_fixes': sum(not f.is_done for f in t.fixes.all()),
@@ -97,7 +97,7 @@ def task_full(t, user, team, my_depts, request=None):
     row = task_row(t, user, team, my_depts)
     is_open = t.status in t.OPEN
     return {
-        **row, 'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'checks': t.checks,
+        **row, 'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'captions': t.captions, 'results': t.results, 'can_result': can(user, 'mkt.create'), 'shoots': [{'id': s.pk, 'start': s.start, 'place': s.room.name if s.room else s.place} for s in t.shoots.filter(cancelled=False).select_related('room')], 'checks': t.checks,
         'can_edit': is_open and (manage or t.created_by_id == user.pk or row['can_act']),
         'request': {'id': ask.pk, 'code': ask.code, 'title': ask.title, 'why': ask.why, 'by': name_of(ask.created_by)} if ask else None,
         'versions': [{'id': v.pk, 'no': v.no, 'name': v.file_name or v.link, 'note': v.note, 'by': name_of(v.created_by), 'at': v.created_at,

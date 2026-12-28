@@ -19,7 +19,8 @@ from apps.quyen.views import needs
 
 from . import planning as P
 from . import results as R
-from .flow import fail
+from .flow import Team, fail
+from .work_views import people_load
 from .models import AdCost, ContentTask, MktRequest, MonthClose, Plan, Program, TaskStep
 
 
@@ -167,6 +168,9 @@ def todos(month, user, book, lines):
     late = TaskStep.objects.filter(task__status__in=ContentTask.OPEN, order=F('task__current'), due__lt=today).count()
     if late:
         add('rd', 'Trễ hạn', f'{late} việc nội dung đang trễ', tab='viec', tre='1')
+    busy = [p['name'] for p in people_load(Team()) if p['days'] > get_setting('mkt.capacity')]
+    if busy:
+        add('wa', 'Quá tải', f'{", ".join(busy)}: việc 7 ngày tới nhiều hơn công suất', tab='congsuat')
     n = MktRequest.objects.filter(status=MktRequest.NEW).count()
     if n:
         add('wa', 'Yêu cầu mới', f'{n} yêu cầu từ bộ phận khác chờ xét', tab='yeucau')

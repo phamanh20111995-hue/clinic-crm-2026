@@ -31,6 +31,9 @@ class ContentTask(models.Model):
     step_since = models.DateTimeField()
     back_count = models.PositiveSmallIntegerField(default=0)
     links = models.JSONField(default=dict, blank=True, help_text='{mã kênh: link bài đã đăng}')
+    captions = models.JSONField(default=dict, blank=True, help_text='{mã kênh: chữ đăng riêng}. Không có thì dùng bản chung')
+    times = models.JSONField(default=dict, blank=True, help_text='{mã kênh: giờ đăng riêng HH:MM}')
+    results = models.JSONField(default=dict, blank=True, help_text='{mã kênh: {view, react, msg}} nhập tay hoặc tự kéo sau này')
     checks = models.JSONField(default=list, blank=True, help_text='Các mục đã xác nhận trước khi đăng')
     finished_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=300, blank=True)
@@ -57,6 +60,7 @@ class TaskStep(models.Model):
     kind = models.CharField(max_length=5)
     days = models.PositiveSmallIntegerField(default=1)
     strict = models.BooleanField(default=False, help_text='Chỉ người của bộ phận này được bấm, Lead không làm thay')
+    shoot = models.BooleanField(default=False, help_text='Bước này cần xếp lịch quay')
     assignee = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='mkt_steps')
     due = models.DateField()
     done_at = models.DateTimeField(null=True, blank=True)
@@ -105,6 +109,29 @@ class TaskComment(models.Model):
 
     class Meta:
         ordering = ['id']
+
+
+class Shoot(models.Model):
+    """Buổi quay. Trùng lịch bác sĩ, phòng, người quay thì báo chứ không chặn."""
+    start = models.DateTimeField()
+    minutes = models.PositiveSmallIntegerField(default=60)
+    tasks = models.ManyToManyField(ContentTask, blank=True, related_name='shoots')
+    room = models.ForeignKey('clinics.Room', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    place = models.CharField(max_length=150, blank=True, help_text='Quay ngoài phòng khám thì ghi ở đây')
+    doctor = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='mkt_shoots')
+    talent = models.CharField(max_length=150, blank=True, help_text='Nhân vật, khách mẫu')
+    crew = models.ManyToManyField(USER, blank=True, related_name='mkt_shoot_crew')
+    note = models.CharField(max_length=500, blank=True)
+    cancelled = models.BooleanField(default=False)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Buổi quay'
+        ordering = ['start', 'id']
+
+    def __str__(self):
+        return f'Buổi quay {self.start:%d/%m %H:%M}'
 
 
 class MktRequest(models.Model):

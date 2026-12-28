@@ -5,7 +5,6 @@ import { Btn, Page, Seg } from '../../components/khung'
 import SampleNote from '../../components/common/SampleNote'
 import { useCan, useScope } from '../../store/configStore'
 import AppointmentsTab from '../shared/AppointmentsTab'
-import ContentCalendarTab from './tabs/ContentCalendarTab'
 import FreelancerTab from './tabs/FreelancerTab'
 import ChuongTrinh from './quangcao/ChuongTrinh'
 import ChiPhiKhac from './quangcao/ChiPhiKhac'
@@ -15,7 +14,11 @@ import MucTieu from './quangcao/MucTieu'
 import Pheu from './quangcao/Pheu'
 import QuangCao from './quangcao/QuangCao'
 import NhapChiPhi from './quangcao/NhapChiPhi'
+import CongSuat from './doingu/CongSuat'
+import CacKenh from './viec/CacKenh'
 import CongViec from './viec/CongViec'
+import LichDang from './viec/LichDang'
+import LichQuay from './viec/LichQuay'
 import CuaToi, { VongDuyet } from './viec/CuaToi'
 import { NewTask } from './viec/dialogs'
 import { MktProvider, useMkt } from './viec/shared'
@@ -23,9 +26,9 @@ import TaskDrawer from './viec/TaskDrawer'
 import YeuCau from './viec/YeuCau'
 
 // Màn còn số mẫu, thay ở phần C
-const SAMPLE = { calendar: () => <ContentCalendarTab />, freelancer: () => <FreelancerTab /> }
+const SAMPLE = { freelancer: () => <FreelancerTab /> }
 const OLD = { kanban: 'viec', vongduyet: 'duyet', baocao: 'tq' }          // địa chỉ cũ
-const SETTING = { viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh', kehoach: 'mkt-quang-cao', cd: 'mkt-quang-cao', nhap: 'mkt-quang-cao', dieuhanh: 'mkt-quang-cao', muctieu: 'mkt-quang-cao', pheu: 'khach-chuong-trinh', tq: 'khach-chuong-trinh' }
+const SETTING = { calendar: 'mkt-quy-dinh', kenh: 'mkt-bo-phan', lichquay: 'mkt-quy-dinh', congsuat: 'mkt-quy-dinh', viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh', kehoach: 'mkt-quang-cao', cd: 'mkt-quang-cao', nhap: 'mkt-quang-cao', dieuhanh: 'mkt-quang-cao', muctieu: 'mkt-quang-cao', pheu: 'khach-chuong-trinh', tq: 'khach-chuong-trinh' }
 
 function Screen() {
   const m = useMkt(), can = useCan(), navigate = useNavigate(), all = ['all', 'team'].includes(useScope('mkt.read')), c = m.team.counts, boss = all && can('mkt.manage')
@@ -33,10 +36,10 @@ function Screen() {
   const groups = [
     { key: 'ban', label: 'Bàn làm việc', tabs: [boss && { key: 'dieuhanh', label: 'Điều hành' }, { key: 'toi', label: 'Việc của tôi', badge: c.my }].filter(Boolean) },
     all && { key: 'kh', label: 'Kế hoạch', tabs: [can('mkt.plan') && { key: 'kehoach', label: 'Kế hoạch tháng', badge: c.plan }, can('mkt.plan') && { key: 'muctieu', label: 'Mục tiêu tháng' }, { key: 'cd', label: 'Chương trình' }, can('mkt.request') && { key: 'yeucau', label: 'Yêu cầu', badge: c.requests }].filter(Boolean) },
-    { key: 'sx', label: 'Sản xuất', tabs: [all && { key: 'viec', label: 'Công việc' }, { key: 'duyet', label: 'Vòng duyệt', badge: c.review }].filter(Boolean) },
-    all && { key: 'pp', label: 'Phân phối', tabs: [{ key: 'calendar', label: 'Lịch đăng' }, can('mkt.cost') && { key: 'nhap', label: 'Nhập chi phí' }].filter(Boolean) },
+    { key: 'sx', label: 'Sản xuất', tabs: [all && { key: 'viec', label: 'Công việc' }, { key: 'duyet', label: 'Vòng duyệt', badge: c.review }, { key: 'lichquay', label: 'Lịch quay' }].filter(Boolean) },
+    all && { key: 'pp', label: 'Phân phối', tabs: [{ key: 'calendar', label: 'Lịch đăng' }, { key: 'kenh', label: 'Các kênh' }, can('mkt.cost') && { key: 'nhap', label: 'Nhập chi phí' }].filter(Boolean) },
     all && { key: 'do', label: 'Đo lường', tabs: [{ key: 'pheu', label: 'Phễu, điểm nghẽn' }, { key: 'tq', label: 'Quảng cáo' }] },
-    all && { key: 'dn', label: 'Đội ngũ', tabs: [{ key: 'freelancer', label: 'Freelancer' }] },
+    all && { key: 'dn', label: 'Đội ngũ', tabs: [{ key: 'congsuat', label: 'Công suất' }, { key: 'freelancer', label: 'Freelancer' }] },
     all && { key: 'lich', label: 'Lịch hẹn', tabs: [{ key: 'appt', label: 'Lịch hẹn' }] },
   ].filter(Boolean)
   const keys = groups.flatMap(g => g.tabs.map(t => t.key)), want = OLD[params.get('tab')] ?? params.get('tab')
@@ -44,7 +47,7 @@ function Screen() {
   const actions = <>
     {SETTING[tab] && can('settings.update', 'mkt.settings') && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => navigate(`/cai-dat?trang=${SETTING[tab]}`)}><IconSettings size={16} />Cài đặt</Btn>}
     {tab === 'yeucau' && <Btn p onClick={() => setForm('yeucau')}><IconPlus size={16} />Gửi yêu cầu</Btn>}
-    {(tab === 'viec' || (tab === 'toi' && all)) && can('mkt.create') && <Btn p onClick={() => setForm('viec')}><IconPlus size={16} />Tạo việc</Btn>}
+    {(tab === 'viec' || tab === 'calendar' || (tab === 'toi' && all)) && can('mkt.create') && <Btn p onClick={() => setForm('viec')}><IconPlus size={16} />Tạo việc</Btn>}
   </>
   const goPlan = (thang, muc) => setParams({ tab: 'kehoach', thang, ...(muc && { muc }) })
   // Nhập chi phí có ba phần: bảng theo ngày, chi phí khác, đối chiếu. Người chạy quảng cáo chỉ có phần đầu
@@ -62,6 +65,10 @@ function Screen() {
       {tab === 'tq' && <QuangCao />}
       {tab === 'toi' && <CuaToi />}
       {tab === 'viec' && <CongViec onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}
+      {tab === 'calendar' && <LichDang onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}
+      {tab === 'kenh' && <CacKenh />}
+      {tab === 'lichquay' && <LichQuay />}
+      {tab === 'congsuat' && <CongSuat />}
       {tab === 'duyet' && <VongDuyet />}
       {tab === 'yeucau' && <YeuCau stamp={m.stamp} onOpenTask={m.show} onAccept={setForm} onChanged={m.refresh} creating={form === 'yeucau'} setCreating={v => setForm(v ? 'yeucau' : null)} />}
       {tab === 'appt' && <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}><AppointmentsTab accent="#6d28d9" /></div>}

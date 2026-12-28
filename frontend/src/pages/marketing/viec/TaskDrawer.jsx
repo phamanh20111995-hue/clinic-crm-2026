@@ -5,6 +5,7 @@ import { useCatalog, useSetting } from '../../../store/configStore'
 import { Btn, Card, Check, Drawer, Field, Loading, Tag, dm, errText, showErr } from '../../../components/khung'
 import toast from 'react-hot-toast'
 import { AssignModal, EditInfo, ReasonModal } from './dialogs'
+import TungKenh from './TungKenh'
 import { Channels, Clock, NextBtn, Person, StepTag, dmt, isOpen, useMkt } from './shared'
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.mp3,.wav,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.srt,.psd,.ai,.zip'
@@ -27,7 +28,7 @@ export default function TaskDrawer({ id, onClose }) {
       {t.status === 'huy' && <div className="kh-note wa" style={{ marginBottom: 9 }}>Đã huỷ: {t.cancel_reason}</div>}
       <div className="kh-two">
         <div className="kh-stk"><Brief t={t} act={act} onSaved={setT} onEdit={() => setAsk({ type: 'edit', task: t })} /><Versions t={t} act={act} /><Fixes t={t} act={act} /><Comments t={t} act={act} /></div>
-        <div className="kh-stk"><Steps t={t} /><Links t={t} /><Card title="Lịch sử">{t.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g" style={{ minWidth: 0 }}>{l.text}{l.reason && <div className="kh-mu kh-sm">{l.reason}</div>}<div className="kh-mu kh-sm">{l.by}</div></span></div>)}</Card></div>
+        <div className="kh-stk"><Steps t={t} /><TungKenh key={t.id} t={t} /><Shoots t={t} /><Card title="Lịch sử">{t.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g" style={{ minWidth: 0 }}>{l.text}{l.reason && <div className="kh-mu kh-sm">{l.reason}</div>}<div className="kh-mu kh-sm">{l.by}</div></span></div>)}</Card></div>
       </div>
       {ask?.type === 'assign' && <AssignModal task={ask.task} onClose={() => setAsk(null)} />}
       {ask?.type === 'reopen' && <ReasonModal ask={ask} onClose={() => setAsk(null)} />}
@@ -59,11 +60,8 @@ function Steps({ t }) {
     <span className="g" style={{ minWidth: 120 }}><b>{s.name}</b><div className="kh-mu kh-sm">{s.done_at ? `Xong ${dmt(s.done_at)}` : `Hạn ${dm(s.due)}`}</div></span><Person name={s.assignee_name} />{on && <Clock t={t} />}</div> })}</Card>
 }
 
-function Links({ t }) {
-  const { channelOf } = useMkt(), list = Object.entries(t.links)
-  if (!list.length) return null
-  return <Card title="Bài đã đăng">{list.map(([c, u]) => <div key={c} className="kh-row"><Tag color={channelOf[c]?.color}>{channelOf[c]?.name ?? c}</Tag><a className="kh-lnk" style={{ minWidth: 0, overflowWrap: 'anywhere', color: 'var(--c1)' }} href={u} target="_blank" rel="noreferrer">{u}</a></div>)}
-    {t.checks.length > 0 && <div className="kh-bd kh-mu kh-sm">Đã xác nhận: {t.checks.join('; ')}.</div>}</Card>
+function Shoots({ t }) {
+  return t.shoots.length > 0 && <Card title="Lịch quay">{t.shoots.map(s => <div key={s.id} className="kh-row"><b>{dmt(s.start)}</b><span>{s.place}</span></div>)}</Card>
 }
 
 function Versions({ t, act }) {

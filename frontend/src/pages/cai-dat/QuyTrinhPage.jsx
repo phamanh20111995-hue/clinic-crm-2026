@@ -7,7 +7,7 @@ import SaveBar from './SaveBar'
 import { Dialog, Field, Head, LoadError, Loading, Switch, showErr } from './ui'
 
 const KIND = [['lam', 'Làm'], ['duyet', 'Duyệt'], ['dang', 'Đăng']], COND = [['', 'Luôn có'], ['med', 'Khi có chuyên môn hoặc ảnh khách']]
-const step = (name, dept, days, kind) => ({ key: '', name, dept, days, kind, cond: '', strict: false })
+const step = (name, dept, days, kind) => ({ key: '', name, dept, days, kind, cond: '', strict: false, shoot: false })
 
 /** Quy trình từng loại việc của Marketing. Mỗi bước là một cột trên kanban. */
 export default function QuyTrinhPage({ onDirty }) {
@@ -45,7 +45,7 @@ export default function QuyTrinhPage({ onDirty }) {
         <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Switch label="Đang dùng" checked={cur.is_active} disabled={busy} onChange={v => run(() => updateCatalogItem('mkt_type', cur.id, { is_active: v }), v ? 'Đã dùng lại' : 'Đã ngưng, việc đang chạy vẫn chạy tiếp')} />Đang dùng</label>
         <span className="cd-r cd-mut">{steps.length} bước, tổng {steps.reduce((a, s) => a + (+s.days || 0), 0)} ngày</span>
       </div>
-      <div className="cd-tw" style={{ flex: 'none' }}><table><thead><tr><th>Thứ tự</th><th>Tên bước</th><th>Bộ phận</th><th>Kiểu</th><th>Số ngày</th><th>Khi nào có</th><th title="Lead không bấm thay được">Chỉ bộ phận này</th><th aria-label="Thao tác" /></tr></thead>
+      <div className="cd-tw" style={{ flex: 'none' }}><table><thead><tr><th>Thứ tự</th><th>Tên bước</th><th>Bộ phận</th><th>Kiểu</th><th>Số ngày</th><th>Khi nào có</th><th title="Lead không bấm thay được">Chỉ bộ phận này</th><th title="Việc tới bước này thì hiện ở Lịch quay để xếp">Xếp lịch quay</th><th aria-label="Thao tác" /></tr></thead>
         <tbody>{steps.map((s, i) => <tr key={s.key || `m${i}`}>
           <td style={{ whiteSpace: 'nowrap' }}><button className="cd-ib" aria-label={`Đưa ${s.name} lên`} disabled={!i} style={{ opacity: i ? 1 : .3 }} onClick={() => move(i, -1)}><IconArrowUp size={16} /></button><button className="cd-ib" aria-label={`Đưa ${s.name} xuống`} disabled={i === steps.length - 1} style={{ opacity: i < steps.length - 1 ? 1 : .3 }} onClick={() => move(i, 1)}><IconArrowDown size={16} /></button></td>
           <td style={{ minWidth: 170 }}><input className="cd-in" aria-label="Tên bước" maxLength={60} value={s.name} onChange={e => set(i, { name: e.target.value })} /></td>
@@ -54,6 +54,7 @@ export default function QuyTrinhPage({ onDirty }) {
           <td><input className="cd-in num" style={{ width: 70 }} type="number" min={1} max={60} aria-label="Số ngày" value={s.days} onChange={e => set(i, { days: parseInt(e.target.value, 10) || '' })} /></td>
           <td style={{ minWidth: 215 }}><select className="cd-in" aria-label="Khi nào có" value={s.cond} onChange={e => set(i, { cond: e.target.value })}>{COND.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
           <td><Switch label={`Chỉ bộ phận này làm bước ${s.name}`} checked={s.strict} onChange={strict => set(i, { strict })} /></td>
+          <td><Switch label={`Xếp lịch quay cho bước ${s.name}`} checked={!!s.shoot} onChange={shoot => set(i, { shoot })} /></td>
           <td className="n"><button className="cd-ib" aria-label={`Xoá bước ${s.name}`} disabled={steps.length < 2} onClick={() => setDraft(steps.filter((_, k) => k !== i))}><IconTrash size={16} /></button></td>
         </tr>)}</tbody></table>
         <div style={{ padding: 12 }}><button className="cd-btn" disabled={steps.length >= 15} onClick={() => setDraft([...steps.slice(0, -1), step(`Bước ${steps.length}`, steps[0].dept, 1, 'lam'), ...steps.slice(-1)])}><IconPlus size={16} />Thêm bước</button></div></div>

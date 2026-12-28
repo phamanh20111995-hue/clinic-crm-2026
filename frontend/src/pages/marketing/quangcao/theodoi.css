@@ -10,3 +10,4 @@
 .td-k .g { border-left: 1px solid var(--ln) } .td-k thead tr:first-child th.g { text-align: center } .kh-lst .td-k thead tr:nth-child(2) th { top: auto; position: static } .kh-lst .td-k .hi, .kh-lst .td-k .hi > td { background: #f0f9ff }
 @media (max-width: 900px) { .td-f .rw { grid-template-columns: 1fr auto; gap: 5px 10px } .td-f .b { grid-column: 1 / -1; order: 3 } .td-f .rw > span { order: 4 } .td-f .rw > b + i + b, .td-f .rw > span:last-child { text-align: right } }
 .kh .ct-nh, .kh .ct-nh * { font-style: italic } .kh tr.ct-nh > td { opacity: .8 }
+.kh .kh-pr.over i { background: var(--rd) }

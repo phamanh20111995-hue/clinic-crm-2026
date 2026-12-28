@@ -7,11 +7,12 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.serializers import BooleanField, DateField, IntegerField
+from rest_framework.serializers import BooleanField, DateField, IntegerField, TimeField
 
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.period import in_period
+from apps.cauhinh.services import catalog_name
 from apps.chat.notifications import notify_event
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
@@ -278,7 +279,49 @@ def _act_version(t, request, team, d):
     log(user, 'mkt.version', t, summary=f'Nộp bản {last + 1}')
 
 
-ACTIONS = {'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
+def _act_channel(t, request, team, d):
+    """{channel, caption?, time?}: chữ, giờ đăng riêng của một kênh, khi việc còn mở · {channel, result: {view, react, msg}}: kết quả bài đã đăng"""
+    user, ch = request.user, d.get('channel')
+    if ch not in t.channels:
+        fail('Việc này không đăng kênh đó.')
+    name = catalog_name('mkt_channel', ch)
+    if 'result' in d:
+        if not can(user, 'mkt.create'):
+            raise PermissionDenied('Bạn không nhập được kết quả bài đăng.')
+        if t.status != t.DONE:
+            fail('Bài chưa đăng nên chưa có kết quả.')
+        r = d['result'] if isinstance(d['result'], dict) else {}
+        new = {k: _int(r.get(k), label) for k, label in (('view', 'Lượt xem'), ('react', 'Tương tác'), ('msg', 'Tin nhắn'))}
+        if any(v is not None and not 0 <= v <= 10 ** 10 for v in new.values()):
+            fail('Số không hợp lệ.')
+        new = {k: v for k, v in new.items() if v is not None}
+        old = t.results.get(ch, {})
+        t.results = {**{k: v for k, v in t.results.items() if k != ch}, **({ch: new} if new else {})}
+        t.save(update_fields=['results'])
+        if new != old:
+            log(user, 'mkt.result', t, summary=f'Nhập kết quả {name}', changes={name: [old or None, new or None]})
+        return
+    if t.status not in t.OPEN:
+        fail('Việc này đã đóng.')
+    if not (can(user, 'mkt.manage') or t.created_by_id == user.pk or flow.can_act(user, t, team)):
+        raise PermissionDenied('Bạn không sửa được việc này.')
+    before = snapshot(t, ('captions', 'times'))
+    if 'caption' in d:
+        text = str(d['caption'] or '').strip()[:5000]
+        t.captions = {**{k: v for k, v in t.captions.items() if k != ch}, **({ch: text} if text else {})}
+    if 'time' in d:
+        raw = d['time'] or None
+        try:
+            at = TimeField().run_validation(raw) if raw else None
+        except ValidationError:
+            fail('Giờ đăng không hợp lệ.')
+        t.times = {**{k: v for k, v in t.times.items() if k != ch}, **({ch: at.strftime('%H:%M')} if at else {})}
+    t.save(update_fields=['captions', 'times'])
+    if diff(before, snapshot(t, ('captions', 'times'))):
+        log(user, 'mkt.edit', t, summary=f'Sửa chữ, giờ đăng riêng của {name}')
+
+
+ACTIONS = {'channel': _act_channel, 'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
            'consent': _act_consent, 'fix': _act_fix, 'comment': _act_comment, 'version': _act_version}
 
 
