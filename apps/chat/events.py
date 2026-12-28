@@ -43,6 +43,9 @@ EVENTS = {
     'mkt_connect': Event('Kết nối quảng cáo bị mất hoặc sắp hết hạn', roles=('LEAD_MKT', 'CHU_DN'), type='mkt_connect'),
     'mkt_decision': Event('Marketing: được giao việc ở họp tuần', 'Người được giao', type='mkt_decision'),
     'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),
+    'inbox_wait': Event('Trực page: khách chờ trả lời quá lâu', 'Người phụ trách', ('LEAD_TRUC_PAGE', 'LEAD_MKT'), 'inbox'),
+    'inbox_assigned': Event('Trực page: khách nhắn được giao cho mình', 'Người được giao', type='inbox'),
+    'inbox_problem': Event('Khách báo có vấn đề qua tin nhắn', 'CSKH của khách', ('LEAD_CSKH',), 'cskh_assigned'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
 }
 

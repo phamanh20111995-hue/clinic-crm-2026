@@ -65,6 +65,8 @@ export default function NotifBell() {
       path = '/marketing?tab=toi'
     } else if (nType === 'mkt_connect') {
       path = can('connect.manage') ? '/cai-dat?trang=ket-noi' : '/marketing?tab=cd&phan=ads'
+    } else if (nType === 'inbox') {
+      path = n.data?.conversation_id ? `/truc-page?hd=${n.data.conversation_id}` : '/truc-page?ht=cho'
     } else if (nType === 'mkt_shoot') {
       path = '/marketing?tab=lichquay'
     } else if (nType === 'mkt_seed') {

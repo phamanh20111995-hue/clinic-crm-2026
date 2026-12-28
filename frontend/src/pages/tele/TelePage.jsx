@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
 import useAuthStore from '../../store/authStore'
-import TrucPageView from './views/TrucPageView'
 import TelePageView from './views/TelePageView'
 import CustomerFormModal from '../customers/CustomerFormModal'
 import ChotHDModal from '../sale/modals/ChotHDModal'
-import { IconLayoutGrid, IconPhone, IconPlus } from '@tabler/icons-react'
+import { IconPlus } from '@tabler/icons-react'
 import { useCan } from '../../store/configStore'
 
 export default function TelePage() {
@@ -16,56 +15,17 @@ export default function TelePage() {
   const canTrucPage = can('screen.truc')
   const canTele     = can('screen.tele')
 
-  const defaultMode = (canTrucPage && !canTele) ? 'truc'
-                    : (canTele && !canTrucPage)  ? 'tele'
-                    : 'tele'
-
   const [showNewData, setShowNewData] = useState(false)
   const [reloadKey, setReloadKey]     = useState(0)
   const [showChot, setShowChot]       = useState(false)
 
-  const [searchParams, setSearchParams] = useSearchParams()
-  const rawMode = searchParams.get('mode')
-  const mode = (rawMode === 'truc' && canTrucPage) || (rawMode === 'tele' && canTele) ? rawMode : defaultMode
-  const setMode = (m) => setSearchParams(p => { const n = new URLSearchParams(p); n.set('mode', m); return n }, { replace: true })
-
-  const isTruc = mode === 'truc'
-  const trucAccent = '#6d28d9'
+  const [searchParams] = useSearchParams()
   const teleAccent = '#0369a1'
 
   const displayName = user?.display_name || user?.email || ''
 
-  // Mode toggle — show if role can access BOTH modes
-  const ModeToggle = (canTrucPage && canTele) ? (
-    <div style={{ display: 'flex', gap: 1, background: '#f1f5f9', borderRadius: 8, padding: 2 }}>
-      <button
-        onClick={() => setMode('truc')}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 5,
-          padding: '5px 12px', borderRadius: 6, border: 'none',
-          background: isTruc ? trucAccent : 'transparent',
-          color: isTruc ? '#fff' : '#6b7280',
-          fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all .15s',
-        }}
-      >
-        <IconLayoutGrid size={14} stroke={2} />
-        Trực page
-      </button>
-      <button
-        onClick={() => setMode('tele')}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 5,
-          padding: '5px 12px', borderRadius: 6, border: 'none',
-          background: !isTruc ? teleAccent : 'transparent',
-          color: !isTruc ? '#fff' : '#6b7280',
-          fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all .15s',
-        }}
-      >
-        <IconPhone size={14} stroke={2} />
-        Telesale
-      </button>
-    </div>
-  ) : null
+  // Trực page đã tách thành màn riêng
+  if (canTrucPage && (!canTele || searchParams.get('mode') === 'truc')) return <Navigate to="/truc-page" replace />
 
   const NewDataBtn = (
     <button
@@ -73,7 +33,7 @@ export default function TelePage() {
       style={{
         display: 'flex', alignItems: 'center', gap: 5,
         padding: '6px 14px', borderRadius: 7, border: 'none',
-        background: isTruc ? trucAccent : teleAccent, color: '#fff',
+        background: teleAccent, color: '#fff',
         fontSize: 12, fontWeight: 600, cursor: 'pointer',
       }}
     >
@@ -85,27 +45,18 @@ export default function TelePage() {
   const topbarActions = (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
       {can('customers.create') && NewDataBtn}
-      {ModeToggle}
     </div>
   )
 
   return (
     <AppLayout
-      title={isTruc ? 'Trực page — Nhập data' : 'Tele'}
+      title="Tele"
       meta={displayName}
       actions={topbarActions}
       bare
     >
-      {/* Trực page */}
-      {canTrucPage && isTruc && (
-        <TrucPageView
-          onNewData={() => setShowNewData(true)}
-          reloadKey={reloadKey}
-        />
-      )}
-
       {/* Tele */}
-      {canTele && !isTruc && (
+      {canTele && (
         <TelePageView
           onNewData={() => setShowNewData(true)}
           reloadKey={reloadKey}

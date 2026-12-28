@@ -10,6 +10,7 @@ import ForgotPage       from './pages/auth/ForgotPage'
 import InvitePage       from './pages/auth/InvitePage'
 import LayoutDemoPage   from './pages/demo/LayoutDemoPage'
 import TelePage         from './pages/tele/TelePage'
+import TrucPage from './pages/trucpage/TrucPage'
 import DashboardPage    from './pages/DashboardPage'
 import CustomersPage    from './pages/customers/CustomersPage'
 import TeleQueuePage    from './pages/tele/TeleQueuePage'
@@ -90,6 +91,7 @@ export default function App() {
 
         {/* ── v2 screens ── */}
         <Route path="/tele"         element={<PrivateRoute perm={['screen.tele', 'screen.truc']}><TelePage /></PrivateRoute>} />
+        <Route path="/truc-page"    element={<PrivateRoute perm="screen.truc"><TrucPage /></PrivateRoute>} />
         <Route path="/letan"        element={<PrivateRoute perm="screen.letan"><LetanPage /></PrivateRoute>} />
         <Route path="/sale"         element={<PrivateRoute perm="screen.sale"><SalePage /></PrivateRoute>} />
         <Route path="/ketoan"       element={<PrivateRoute perm="screen.ketoan"><KetoanPage /></PrivateRoute>} />
@@ -113,7 +115,7 @@ export default function App() {
         <Route path="/data"        element={Shell('Data', 'Quản lý data thô theo nguồn — tách từ Tele (cùng nguồn dữ liệu, khác view).', '🔀', 'screen.data')} />
         <Route path="/bac-si-ktv"  element={Shell('Bác sĩ / KTV', 'Workspace chuyên môn Bác sĩ & KTV.', '🩺', 'screen.bskt')} />
         <Route path="/quan-ly"     element={Shell('Quản lý', 'Khu điều hành của Quản lý cơ sở.', '🛡️', 'screen.quanly')} />
-        <Route path="/live-chat"   element={Shell('Live Chat', 'Chat với khách từ Facebook, Zalo, Website... (khác Chat nội bộ).', '💬')} />
+        <Route path="/live-chat"   element={<Navigate to="/truc-page" replace />} />
         <Route path="/rio-rewards" element={Shell('RIO Rewards', 'Loyalty khách hàng: tích điểm, ví điểm, hạng, đổi quà, voucher, referral.', '🎁')} />
         <Route path="/rnd"         element={Shell('R&D', 'Nghiên cứu & phát triển dịch vụ/phác đồ: đề tài, SOP, pilot, safety.', '🧪')} />
         <Route path="/ai-hub"      element={Shell('AI Hub', 'Trung tâm công cụ AI dùng chung toàn CRM.', '🤖')} />

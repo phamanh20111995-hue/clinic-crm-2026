@@ -1,11 +1,11 @@
 import {
-  IconArrowBackUp, IconPlugConnected,
+  IconArrowBackUp, IconHeadset, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
 
-const MKT = ['settings.update', 'mkt.settings'], SEED = [...MKT, 'seed.settings']
+const MKT = ['settings.update', 'mkt.settings'], SEED = [...MKT, 'seed.settings'], TRUC = ['settings.update', 'inbox.settings']
 
 // Chỉ khai trang ĐÃ chạy thật. Trang làm sau thì thêm vào đây khi tính năng xong.
 // perm: có một trong các quyền là vào được; không khai thì cần quyền sửa Cài đặt.
@@ -40,6 +40,10 @@ export const GROUPS = [
   { label: 'Seeding', Icon: IconMessageCircle2, pages: [
     { key: 'seed-quy-dinh', perm: SEED, label: 'Quy định Seeding', Icon: IconAdjustments, find: 'nick khách nhắn trả lời phút nhắn lại ảnh số trùng tính cho ai quảng cáo nhóm cách nhau ngày duyệt bài' },
     { key: 'seed-danh-muc', perm: SEED, label: 'Nơi đăng, lý do', Icon: IconListCheck, find: 'nhóm facebook zalo diễn đàn không tiềm năng' },
+  ] },
+  { label: 'Trực page', Icon: IconHeadset, pages: [
+    { key: 'truc-quy-dinh', perm: TRUC, label: 'Quy định Trực page', Icon: IconAdjustments, find: 'trả lời trong mấy phút báo lead khách chờ giờ trực bắt buộc ảnh giao tele hẹn nhắn lại hoàn tất live chat tin nhắn' },
+    { key: 'truc-danh-muc', perm: TRUC, label: 'Trang, nhãn, lý do', Icon: IconListCheck, find: 'fanpage facebook instagram zalo oa tiktok nhãn hội thoại không tiềm năng kênh chat' },
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },

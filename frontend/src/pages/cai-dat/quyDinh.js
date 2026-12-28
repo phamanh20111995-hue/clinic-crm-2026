@@ -161,3 +161,17 @@ export const SEEDING = [
     ['mkt.seed_approve', 'Lead duyệt trước khi gửi bài vào nhóm', 'Tắt thì người soạn gửi thẳng.'],
   ] },
 ]
+
+export const TRUC_PAGE = [
+  { title: 'Tốc độ trả lời', Icon: IconClock, rows: [
+    ['inbox.sla', 'Trả lời khách trong', 'Quá mức này thì tô đỏ, và tính là trễ trong báo cáo.', { min: 1, max: 1440, unit: 'phút' }],
+    ['inbox.sla_lead', 'Báo Lead khi khách chờ quá', 'Người phụ trách, Lead Trực page, Lead Marketing nhận chuông. Mỗi lần khách chờ báo một lần. Để 0 thì không báo.', { min: 0, max: 1440, unit: 'phút' }],
+    ['inbox.hours', 'Giờ trực từ', 'Đồng hồ chỉ chạy trong giờ này. Khách nhắn đêm thì tính từ lúc bắt đầu trực sáng hôm sau.', 'hours'],
+  ] },
+  { title: 'Quy trình nhận khách', Icon: IconListCheck, rows: [
+    ['inbox.need_photo', 'Bắt buộc có ảnh mới giao Tele', 'Tắt thì chỉ nhắc, vẫn giao được. Số đã có hồ sơ thì không bắt.'],
+    ['inbox.auto_take', 'Ai trả lời trước thì nhận hội thoại', 'Chỉ với hội thoại chưa ai nhận. Tắt thì phải chọn người phụ trách bằng tay.'],
+    ['inbox.auto_done', 'Tạo khách xong thì hội thoại chuyển Hoàn tất', 'Khách nhắn lại thì tự mở ra.'],
+    ['inbox.follow', 'Hẹn nhắn lại sau', 'Điền sẵn khi tạm giữ, sửa được từng khách.', { min: 1, max: 30, unit: 'ngày' }],
+  ] },
+]

@@ -30,16 +30,17 @@ class CanEditSettings(BasePermission):
 
 
 def _parts(user):
-    """Người không sửa được cả Cài đặt nhưng được sửa riêng phần Marketing hoặc Seeding: (đầu mã cài đặt, đầu mã danh mục). Sửa được hết thì None."""
+    """Người không sửa được cả Cài đặt nhưng được sửa riêng phần Marketing, Seeding, Trực page: các đầu mã cài đặt, danh mục. Sửa được hết thì None."""
     if can_edit_settings(user):
         return None
-    return ('mkt.', 'mkt_') if can(user, 'mkt.settings') else ('mkt.seed_', 'mkt_seed_') if can(user, 'seed.settings') else ()
+    own = ('mkt.', 'mkt_') if can(user, 'mkt.settings') else ('mkt.seed_', 'mkt_seed_') if can(user, 'seed.settings') else ()
+    return own + (('inbox.', 'inbox_') if can(user, 'inbox.settings') else ())
 
 
 class CanEditCatalog(CanEditSettings):
     def has_permission(self, request, view):
         p = _parts(request.user)
-        return p is None or bool(p) and view.kwargs.get('kind', '').startswith(p[1])
+        return p is None or bool(p) and view.kwargs.get('kind', '').startswith(p)
 
 
 class CanEditAnySettings(CanEditSettings):
@@ -94,7 +95,7 @@ def settings_view(request):
         values = request.data.get('values')
         if not isinstance(values, dict) or not values:
             raise ValidationError({'detail': 'Không có gì để lưu.'})
-        if part and any(not k.startswith(part[0]) for k in values):
+        if part and any(not k.startswith(part) for k in values):
             raise PermissionDenied(CanEditSettings.message)
         save_settings(request.user, values, clinic)
     else:
@@ -102,7 +103,7 @@ def settings_view(request):
     return Response({k: {
         'label': d.label, 'value': get_setting(k, clinic), 'default': d.default, 'per_clinic': d.per_clinic, 'owner_only': d.owner_only,
         'overridden': clinic is not None and is_overridden(k, clinic),
-    } for k, d in SETTINGS.items() if not part or k.startswith(part[0])})
+    } for k, d in SETTINGS.items() if not part or k.startswith(part)})
 
 
 @api_view(['GET'])

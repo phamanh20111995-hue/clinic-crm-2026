@@ -368,5 +368,5 @@ def undo(batch):
     for a in ads:
         total_ad(a)
     roll(keys)
-    Campaign.objects.filter(pk__in=camps, days__isnull=True, program=None, ads__isnull=True).delete()      # chiến dịch chỉ có trong file đó
+    Campaign.objects.filter(Q(program=None, is_skip=False) | ~Q(how=''), pk__in=camps, days__isnull=True, ads__isnull=True).delete()      # chỉ có trong file đó; gom tay thì giữ lựa chọn, quy tắc gom thì lần sau tự gom lại
     return len(days), locked

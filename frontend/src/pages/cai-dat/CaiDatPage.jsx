@@ -19,7 +19,7 @@ import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, SEEDING, TINH_CONG } from './quyDinh'
+import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import BoMauPage from './BoMauPage'
@@ -71,6 +71,8 @@ const VIEWS = {
   'mkt-cham': (p) => <QuyDinhPage key="cham" title="Chấm mẫu, bài, video" blocks={CHAM} {...p} />,
   'mkt-kho': () => <DanhMucPage kind="mkt_asset" />,
   'seed-quy-dinh': (p) => <QuyDinhPage key="seed" title="Quy định Seeding" blocks={SEEDING} {...p} />,
+  'truc-quy-dinh': (p) => <QuyDinhPage key="truc" title="Quy định Trực page" blocks={TRUC_PAGE} {...p} />,
+  'truc-danh-muc': () => <NhieuDanhMuc key="tdm" title="Trang, nhãn, lý do" tabs={[['inbox_page', 'Trang nhận tin'], ['inbox_tag', 'Nhãn hội thoại'], ['inbox_drop', 'Lý do không tiềm năng']]} />,
   'seed-danh-muc': () => <NhieuDanhMuc key="sdm" title="Nơi đăng, lý do" tabs={[['mkt_seed_place', 'Nơi đăng seeding'], ['mkt_seed_drop', 'Lý do không tiềm năng']]} />,
   'mkt-quy-dinh': (p) => <QuyDinhPage key="mkt" title="Quy định Marketing" blocks={MARKETING} {...p} />,
   'ket-noi': () => <KetNoiPage />,

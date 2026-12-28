@@ -294,7 +294,7 @@ class MarketingTests(APITestCase):
         c.force_authenticate(self.u['lead'])
         put = lambda k, v: c.patch('/api/cauhinh/settings/', {'clinic': None, 'values': {k: v}}, format='json').status_code
         self.assertEqual((put('mkt.brief_min', 2), put('appt.hours', [8, 20])), (200, 403))
-        self.assertTrue(all(k.startswith('mkt.') for k in c.get('/api/cauhinh/settings/').data))
+        self.assertTrue(all(k.startswith(('mkt.', 'inbox.')) for k in c.get('/api/cauhinh/settings/').data))
         self.assertEqual((c.get('/api/cauhinh/catalog/mkt_type/').status_code, c.get('/api/cauhinh/catalog/source/').status_code), (200, 403))
         c.force_authenticate(self.u['viet'])
         self.assertEqual((put('mkt.brief_min', 1), c.get('/api/cauhinh/catalog/mkt_type/').status_code), (403, 403))

@@ -197,6 +197,14 @@ SETTINGS = {
     'mkt.point_image': Def(1, _int(0, 100), 'Điểm sản lượng một ảnh', per_clinic=False),
     'mkt.post_hours': Def([8, 12, 19, 20], _slots, 'Khung giờ trên Lịch đăng', per_clinic=False),
     'mkt.shoot_minutes': Def(90, _int(15, 720), 'Một buổi quay dài sẵn mấy phút', per_clinic=False),
+    # Trực page (luật: apps/inbox/core.py)
+    'inbox.sla': Def(5, _int(1, 1440), 'Trả lời khách trong', per_clinic=False),
+    'inbox.sla_lead': Def(15, _int(0, 1440), 'Báo Lead khi khách chờ quá', per_clinic=False),
+    'inbox.hours': Def([8, 22], _hours, 'Giờ trực', per_clinic=False),
+    'inbox.need_photo': Def(False, _bool, 'Bắt buộc có ảnh mới giao Tele', per_clinic=False),
+    'inbox.auto_take': Def(True, _bool, 'Ai trả lời trước thì nhận hội thoại', per_clinic=False),
+    'inbox.auto_done': Def(True, _bool, 'Tạo khách xong thì hội thoại chuyển Hoàn tất', per_clinic=False),
+    'inbox.follow': Def(2, _int(1, 30), 'Hẹn nhắn lại sau mấy ngày', per_clinic=False),
     # Khách và chương trình (cách tính: apps/marketing/results.py)
     'mkt.lead_need_program': Def(False, _bool, 'Bắt buộc chọn chương trình khi tạo khách', per_clinic=False),
     'mkt.lead_first': Def(True, _bool, 'Khách cũ nhắn lại vẫn tính cho chương trình đầu tiên', per_clinic=False),

@@ -82,7 +82,8 @@ export const getHomeRoute = (role) => {
     SALE:      '/sale',
     LEAD_SALE: '/sale',
     TELE:      '/tele',
-    TRUC_PAGE: '/tele',
+    TRUC_PAGE: '/truc-page',
+    LEAD_TRUC_PAGE: '/truc-page',
     LEAD_TELE: '/tele',
     LE_TAN:    '/letan',
     KE_TOAN:   '/ketoan',
@@ -105,7 +106,7 @@ export const getHomeRoute = (role) => {
 // ── Sidebar nav — CẤU TRÚC NHÓM (Phase A) ────────────────────
 // perm: null = mọi người; mã quyền (hoặc mảng, có một là đủ) khai ở apps/quyen/registry.py.
 // st: 'ok' = route thật đang chạy; 'new' = shell mới.
-export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read', 'mkt.settings', 'seed.settings', 'connect.manage']
+export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read', 'mkt.settings', 'seed.settings', 'inbox.settings', 'connect.manage']
 
 export const NAV_GROUPS = [
   {
@@ -120,7 +121,8 @@ export const NAV_GROUPS = [
       key: 'cvbp', label: 'Công việc theo bộ phận', Icon: IconBuildingCommunity,
       items: [
         { key: 'data',    path: '/data',       label: 'Data',         Icon: IconDatabase,       perm: 'screen.data', st: 'new' },
-        { key: 'tele',    path: '/tele',       label: 'Tele',         Icon: IconPhone,          perm: ['screen.tele', 'screen.truc'], st: 'ok' },
+        { key: 'tele',    path: '/tele',       label: 'Tele',         Icon: IconPhone,          perm: 'screen.tele', st: 'ok' },
+        { key: 'trucpage', path: '/truc-page', label: 'Trực page',   Icon: IconHeadset,        perm: 'screen.truc', st: 'ok' },
         { key: 'marketing', path: '/marketing', label: 'Marketing',   Icon: IconSpeakerphone,   perm: 'screen.marketing', st: 'ok' },
         { key: 'seeding', path: '/seeding',    label: 'Seeding',      Icon: IconMessageCircle2, perm: 'screen.seeding', st: 'ok' },
         { key: 'cskh',    path: '/cskh',       label: 'CSKH',         Icon: IconHeart,          perm: 'screen.cskh', st: 'ok' },
@@ -137,7 +139,6 @@ export const NAV_GROUPS = [
     header: 'Hệ thống chung',
     items: [
       { key: 'khachhang', path: '/customers',    label: 'Khách hàng',          Icon: IconUsers,         perm: 'screen.customers', st: 'ok' },
-      { key: 'livechat',  path: '/live-chat',    label: 'Live Chat',           Icon: IconHeadset,       perm: 'screen.new', st: 'new', badge: '24' },
       { key: 'chatnoibo', path: '/chat',         label: 'Chat nội bộ',         Icon: IconMessages,      perm: null, st: 'ok' },
       { key: 'lichdx',    path: '/lich-lam-viec', label: 'Lịch & Đề xuất',     Icon: IconCalendarEvent, perm: null, st: 'ok' },
       { key: 'rewards',   path: '/rio-rewards',  label: 'RIO Rewards',         Icon: IconGift,          perm: 'screen.new', st: 'new' },

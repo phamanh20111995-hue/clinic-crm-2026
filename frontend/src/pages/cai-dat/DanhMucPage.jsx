@@ -61,6 +61,11 @@ Object.assign(KINDS, {
   ] },
   mkt_seed_place: { title: 'Nơi đăng seeding', add: 'Thêm nơi đăng', ph: 'Ví dụ: Nhóm Threads', used: 'Số nhóm' },
   mkt_seed_drop: { title: 'Lý do không tiềm năng', add: 'Thêm lý do', ph: 'Ví dụ: Đã làm nơi khác', used: 'Số khách' },
+  inbox_page: { title: 'Trang nhận tin', add: 'Thêm trang', ph: 'Ví dụ: Fanpage RIO Hà Nội', used: 'Số hội thoại', color: true, fields: [
+    { key: 'source', label: 'Nguồn khách', kind: 'source', init: 'facebook', help: 'Khách nhắn vào trang này thì hồ sơ ghi nguồn đó. Có mấy fanpage thì thêm mấy trang.' },
+  ] },
+  inbox_tag: { title: 'Nhãn hội thoại', add: 'Thêm nhãn', ph: 'Ví dụ: Cần bác sĩ xem', used: 'Số hội thoại', color: true },
+  inbox_drop: { title: 'Lý do không tiềm năng', add: 'Thêm lý do', ph: 'Ví dụ: Đã làm nơi khác', used: 'Số hội thoại' },
   mkt_error: { title: 'Loại lỗi khi trả lại', add: 'Thêm loại lỗi', ph: 'Ví dụ: Âm thanh nhỏ', used: 'Số lần' },
   mkt_check: { title: 'Kiểm tra trước khi đăng', add: 'Thêm mục', ph: 'Ví dụ: Đã tắt bình luận xấu' },
   mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc', fields: [
@@ -87,7 +92,7 @@ const cell = (f, d, users) => {
 
 export default function DanhMucPage({ kind, embedded }) {
   const sources = useCatalog('source')
-  const k = useMemo(() => { const x = KINDS[kind]; return x.fields?.some(f => f.kind === 'sources') ? { ...x, fields: x.fields.map(f => (f.kind === 'sources' ? { ...f, kind: { many: sources.map(s => [s.code, s.name]) } } : f)) } : x }, [kind, sources])
+  const k = useMemo(() => { const x = KINDS[kind]; return x.fields?.some(f => ['source', 'sources'].includes(f.kind)) ? { ...x, fields: x.fields.map(f => { const l = sources.map(s => [s.code, s.name]); return f.kind === 'sources' ? { ...f, kind: { many: l } } : f.kind === 'source' ? { ...f, kind: l } : f }) } : x }, [kind, sources])
   const [rows, setRows] = useState(null)
   const [failed, setFailed] = useState(false)
   const [clinics, setClinics] = useState([])

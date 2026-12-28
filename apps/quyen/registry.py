@@ -40,7 +40,7 @@ GROUPS = [
     ('Màn làm việc', 'screen', [
         P('screen.data', 'Data', _on(QL, LTE, T, TP)),
         P('screen.tele', 'Tele', _on(QL, LTE, T)),
-        P('screen.truc', 'Trực page (nhập data)', _on(QL, LTE, TP)),
+        P('screen.truc', 'Trực page', _on(QL, LTE, LM, LTP, TP)),
         P('screen.marketing', 'Marketing', _on(QL, LM, M, BS), help='Bác sĩ vào để duyệt nội dung chuyên môn.'),
         P('screen.seeding', 'Seeding', _on(QL, LM, LSD, SD)),
         P('screen.cskh', 'CSKH', _on(QL, LC, C)),
@@ -51,7 +51,7 @@ GROUPS = [
         P('screen.hcns', 'HCNS', _on(QL)),
         P('screen.quanly', 'Quản lý', _on(QL)),
         P('screen.customers', 'Khách hàng tổng hợp', _on(QL, KT)),
-        P('screen.new', 'Các màn đang xây', _on(QL), help='Live Chat, Rewards, R&D, AI Hub, Báo cáo, Kết nối kênh, Dữ liệu.'),
+        P('screen.new', 'Các màn đang xây', _on(QL), help='Rewards, R&D, AI Hub, Báo cáo, Kết nối kênh, Dữ liệu.'),
     ]),
     ('Lịch hẹn', 'appointments', [
         P('appointments.read', 'Xem', _sc(all=(QL, KT, LT, LS, LTE, T, LC, C), mine=(S, TP, BS, KTV)), True),
@@ -138,6 +138,12 @@ GROUPS = [
         P('seed.money', 'Xem tổng tiền thu từ seeding', _sc(all=(QL, LM, LSD)), True, 'Của mình: tổng từ khách mình xin số. Tiền của từng khách không hiện ở màn Seeding.'),
         P('seed.settings', 'Sửa Cài đặt phần Seeding', _on(QL, LM, LSD)),
         P('seed.answer', 'Trả lời câu hỏi chuyên môn Seeding gửi', _on(BS)),
+    ]),
+    ('Trực page', 'inbox', [
+        P('inbox.read', 'Xem hội thoại', _sc(all=(QL, LTE, LM, LTP, TP)), True, 'Của mình: hội thoại mình phụ trách và hội thoại chưa ai nhận.'),
+        P('inbox.work', 'Trả lời khách, tạo khách, giao Tele', _on(QL, LTE, LM, LTP, TP)),
+        P('inbox.manage', 'Xem báo cáo của mọi người, xoá hội thoại', _on(QL, LM, LTP)),
+        P('inbox.settings', 'Sửa Cài đặt phần Trực page', _on(QL, LM, LTP)),
     ]),
     ('Hợp đồng', 'contracts', [
         P('contracts.read', 'Xem', _MONEY, True),

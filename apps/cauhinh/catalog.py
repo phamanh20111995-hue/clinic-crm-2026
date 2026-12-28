@@ -195,6 +195,24 @@ def _template_data(d, item):
     return {'items': out}
 
 
+def _page_data(d, item):
+    """source: khách nhắn vào trang này thì có nguồn nào."""
+    from .models import CatalogItem
+    if d.get('source') not in set(CatalogItem.objects.filter(kind='source').values_list('code', flat=True)):
+        raise ValueError('Chọn nguồn khách.')
+    if item and item.data.get('source') != d['source'] and _inbox(page=item.code):
+        raise ValueError('Trang này đã có hội thoại nên không đổi nguồn được. Thêm trang mới rồi ngưng trang này.')
+    return {'source': d['source']}
+
+
+def _inbox(**f):
+    return django_apps.get_model('inbox', 'Conversation').objects.filter(**f).count()
+
+
+def _inbox_tag(item):
+    return sum(item.code in (t or []) for t in django_apps.get_model('inbox', 'Conversation').objects.exclude(tags=[]).values_list('tags', flat=True))
+
+
 def _in_template(key, code):
     from .models import CatalogItem
     return sum(any(code in x[key] if isinstance(x.get(key), list) else x.get(key) == code for x in i.data.get('items', [])) for i in CatalogItem.objects.filter(kind='mkt_template'))
@@ -392,6 +410,16 @@ KINDS = {
     'mkt_seed_drop': Kind('Lý do không tiềm năng', (
         _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('spam', 'Quấy rối, quảng cáo'),
     ), used=lambda i: _mkt('SeedChat', reason=i.code)),
+    # ---- Trực page ----
+    'inbox_page': Kind('Trang nhận tin', (
+        _s('fb', 'Fanpage Facebook', '#1d4ed8', source='facebook'), _s('ig', 'Instagram', '#be185d', source='instagram'), _s('zl', 'Zalo OA', '#0284c7', source='zalo'), _s('tt', 'TikTok', '#111827', source='tiktok'),
+    ), used=lambda i: _inbox(page=i.code), has_color=True, clean_data=_page_data),
+    'inbox_tag': Kind('Nhãn hội thoại', (
+        _s('hoi_gia', 'Hỏi giá', '#92400e'), _s('so_dau', 'Sợ đau', '#be185d'), _s('o_tinh', 'Ở tỉnh', '#0369a1'), _s('khach_kho', 'Khách khó', '#dc2626'),
+    ), used=_inbox_tag, has_color=True),
+    'inbox_drop': Kind('Lý do không tiềm năng', (
+        _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('nham', 'Nhắn nhầm, quảng cáo'),
+    ), used=lambda i: _inbox(reason=i.code)),
     'mkt_stage': Kind('Giai đoạn khách', (
         _s('biet', 'Biết đến', by='view'), _s('qt', 'Quan tâm', by='care'), _s('qd', 'Quyết định', by='msg'), _s('ql', 'Quay lại', by='msg'),
     ), used=lambda i: _mkt('ContentTask', stage=i.code) + _in_template('stage', i.code), clean_data=_stage_data),

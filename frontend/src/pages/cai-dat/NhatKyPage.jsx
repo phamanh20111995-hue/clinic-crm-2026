@@ -14,6 +14,7 @@ const ACTION = {
   'mkt.asset.create': 'Kho tư liệu: thêm', 'mkt.asset.edit': 'Kho tư liệu: sửa', 'mkt.asset.approve': 'Kho tư liệu: duyệt câu trả lời', 'mkt.asset.delete': 'Kho tư liệu: xoá', 'mkt.seed.chat': 'Seeding: khách nhắn', 'mkt.seed.lead': 'Seeding: tạo khách', 'mkt.seed.create': 'Seeding: tạo bài', 'mkt.seed.edit': 'Seeding: sửa bài', 'mkt.seed.step': 'Seeding: chuyển bước', 'mkt.seed.delete': 'Seeding: xoá bài', 'mkt.seed.list': 'Seeding: nhóm, tài khoản', 'mkt.hire.person': 'Cộng tác viên: thông tin', 'mkt.hire.create': 'Cộng tác viên: giao việc', 'mkt.hire.edit': 'Cộng tác viên: sửa việc', 'mkt.hire.step': 'Cộng tác viên: nghiệm thu, tiền công',
   'mkt.import': 'Quảng cáo: nhập từ file', 'mkt.import.undo': 'Quảng cáo: bỏ lần nhập file', 'mkt.campaign.assign': 'Quảng cáo: gom chiến dịch', 'mkt.rule.create': 'Quy tắc gom: thêm', 'mkt.rule.edit': 'Quy tắc gom: sửa', 'mkt.rule.delete': 'Quy tắc gom: xoá', 'connect.add': 'Kết nối: thêm', 'connect.edit': 'Kết nối: sửa', 'connect.pause': 'Kết nối: tạm dừng', 'connect.resume': 'Kết nối: chạy lại', 'connect.off': 'Kết nối: ngắt',
   'mkt.ad.create': 'Mẫu quảng cáo: thêm', 'mkt.ad.edit': 'Mẫu quảng cáo: sửa', 'mkt.ad.delete': 'Mẫu quảng cáo: xoá', 'mkt.program.stop': 'Marketing: ngưng chương trình', 'mkt.decision.create': 'Họp tuần: thêm việc', 'mkt.decision.edit': 'Họp tuần: sửa việc', 'mkt.decision.done': 'Họp tuần: xong việc', 'mkt.decision.delete': 'Họp tuần: xoá việc', 'mkt.lesson.create': 'Bài học: thêm', 'mkt.lesson.edit': 'Bài học: sửa', 'mkt.lesson.delete': 'Bài học: xoá',
+  'inbox.add': 'Trực page: thêm khách nhắn', 'inbox.edit': 'Trực page: sửa hội thoại', 'inbox.step': 'Trực page: thao tác', 'inbox.lead': 'Trực page: tạo khách', 'inbox.delete': 'Trực page: xoá hội thoại',
   'mkt.request.create': 'Yêu cầu: gửi', 'mkt.request.edit': 'Yêu cầu: sửa', 'mkt.request.withdraw': 'Yêu cầu: rút', 'mkt.request.score': 'Yêu cầu: chấm điểm', 'mkt.request.later': 'Yêu cầu: để sau', 'mkt.request.new': 'Yêu cầu: xét lại', 'mkt.request.reject': 'Yêu cầu: từ chối', 'mkt.request.accept': 'Yêu cầu: nhận',
 }
 const FIELD = {
@@ -22,7 +23,7 @@ const FIELD = {
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
   title: 'Tên', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
   program: 'Chương trình', brief: 'Đề bài', due: 'Ngày đăng', channels: 'Kênh', pillar: 'Trụ cột', stage: 'Giai đoạn khách', time: 'Giờ đăng', medical: 'Có chuyên môn', has_customer: 'Có ảnh khách', type: 'Loại việc', need_by: 'Cần trước', why: 'Vì sao cần', impact: 'Tác động', urgent: 'Độ gấp',
-  name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
+  user: 'Người phụ trách', name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
 const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
@@ -33,7 +34,7 @@ const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 function show(v, key) {
   if (key === 'salary.late_mode') return { off: 'không trừ', personal: 'chỉ mức riêng', all: 'trừ mọi người' }[v]
-  if (key === 'appt.hours') return `${v[0]}:00 đến ${v[1]}:00`
+  if (key === 'appt.hours' || key === 'inbox.hours') return `${v[0]}:00 đến ${v[1]}:00`
   if (key === 'salary.days_off' || key === 'skip') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không có'
   if (key === 'steps') return v.map(x => `${x.name} (${x.days} ngày)`).join(', ')
   if (key === 'default') return v ? 'đã chọn' : 'không'

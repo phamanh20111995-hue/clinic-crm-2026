@@ -456,6 +456,7 @@ def holdings(user):
     from apps.appointments.models import Appointment
     from apps.cauhinh.models import CatalogItem
     from apps.customers.models import Customer
+    from apps.inbox.models import Conversation
     from apps.marketing.models import Plan, PlanLine, SeedAccount, SeedChat, Shoot, TaskStep
     out, now, today = [], timezone.now(), timezone.localdate()
 
@@ -478,6 +479,7 @@ def holdings(user):
     seeders = ('SEEDING', 'LEAD_SEEDING')
     add('seed_nick', 'Nick seeding phụ trách', 'nick', SeedAccount.objects.filter(owner=user), 'owner', seeders)
     add('seed_chat', 'Khách đang nhắn nick', 'khách', SeedChat.objects.filter(user=user, step__in=SeedChat.OPEN), 'user', seeders)
+    add('hoi_thoai', 'Hội thoại Trực page đang mở', 'hội thoại', Conversation.objects.filter(user=user).exclude(status=Conversation.DONE), 'user', team['truc_page'])
     add('kenh', 'Kênh phụ trách', 'kênh', CatalogItem.objects.filter(kind='mkt_channel', data__owner=user.pk), 'owner', team['ads'])
     return out
 
