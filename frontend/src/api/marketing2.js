@@ -84,3 +84,17 @@ export const deleteFreelancer = (id) => api.delete(`${B}/freelancers/${id}/`)
 export const saveHire = (id, data) => (id ? api.patch(`${B}/hires/${id}/`, data) : api.post(`${B}/hires/`, data))
 /** sent {link}, redo {note}, accept {amount, note}, expense, cancel {note} */
 export const actHire = (id, action, data = {}) => api.post(`${B}/hires/${id}/${action}/`, data)
+
+/* Đo lường */
+/** items: [{title, type, channels, due, time, stage, pillar}] */
+export const createTasks = (program, items) => api.post(`${B}/tasks/batch/`, { program, items })
+export const getAdCreatives = (program) => api.get(`${B}/ads/`, { params: { program } })
+export const saveAdCreative = (id, data) => (id ? api.patch(`${B}/ads/${id}/`, data) : api.post(`${B}/ads/`, data))
+export const deleteAdCreative = (id) => api.delete(`${B}/ads/${id}/`)
+export const getPosts = (params) => api.get(`${B}/posts/`, { params })
+export const getMedia = (params) => api.get(`${B}/media/`, { params })
+export const getMeeting = (week) => api.get(`${B}/meeting/`, { params: { week: week || undefined } })
+export const saveDecision = (id, data) => (id ? api.patch(`${B}/decisions/${id}/`, data) : api.post(`${B}/decisions/`, data))
+export const deleteDecision = (id) => api.delete(`${B}/decisions/${id}/`)
+export const saveLesson = (id, data) => (id ? api.patch(`${B}/lessons/${id}/`, data) : api.post(`${B}/lessons/`, data))
+export const deleteLesson = (id) => api.delete(`${B}/lessons/${id}/`)

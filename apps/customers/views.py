@@ -532,7 +532,9 @@ def merge_customer(request, pk):
         target.call_count = (target.call_count or 0) + (source.call_count or 0)
         if target.program_id is None and source.program_id:
             target.program, target.program_at = source.program, source.program_at
-        target.save(update_fields=['call_count', 'program', 'program_at'])
+        if not (target.mkt_ad_id or target.mkt_post_id):
+            target.mkt_ad, target.mkt_post, target.mkt_channel = source.mkt_ad, source.mkt_post, source.mkt_channel
+        target.save(update_fields=['call_count', 'program', 'program_at', 'mkt_ad', 'mkt_post', 'mkt_channel'])
         # An source + ghi dau vet
         stamp = timezone.localdate().strftime('%d/%m/%Y')
         source.is_deleted = True

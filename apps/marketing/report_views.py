@@ -22,7 +22,7 @@ from . import results as R
 from .flow import Team, fail
 from .work_views import people_load
 from .assets import consent_alerts
-from .models import AdCost, ContentTask, Hire, MktRequest, MonthClose, Plan, Program, SeedPost, TaskStep
+from .models import AdCost, ContentTask, Decision, Hire, MktRequest, MonthClose, Plan, Program, SeedPost, TaskStep
 
 
 def _all_only(user):
@@ -177,6 +177,11 @@ def todos(month, user, book, lines):
         add('rd', 'Hết hạn dùng ảnh', ', '.join(a.name for a in dead[:4]) + (f' và {len(dead) - 4} tư liệu khác' if len(dead) > 4 else ''), tab='kho', loc='han')
     if soon:
         add('wa', 'Sắp hết hạn dùng ảnh', ', '.join(f'{a.name} ({a.consent_until:%d/%m})' for a in soon[:4]), tab='kho', loc='han')
+    for p in Program.objects.filter(is_active=True, long_term=False, end__lt=today)[:5]:
+        add('wa', 'Đã hết ngày', f'{p.name} kết thúc {p.end:%d/%m}. Ngưng và ghi bài học', tab='cd', ct=str(p.pk))
+    n = Decision.objects.filter(done_at__isnull=True, due__lt=today).count()
+    if n:
+        add('rd', 'Họp tuần', f'{n} việc chốt ở họp tuần đã quá hạn', tab='hop')
     n = SeedPost.objects.filter(status=SeedPost.REVIEW).count()
     if n and can(user, 'seed.manage'):
         add('wa', 'Seeding', f'{n} bài seeding chờ duyệt', trang='/seeding?tab=bai')

@@ -230,6 +230,7 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
     calls = CallHistorySerializer(many=True, read_only=True)
     images = CustomerImageSerializer(many=True, read_only=True)
     touches = serializers.SerializerMethodField()         # cac lan nhan lai
+    origin = serializers.SerializerMethodField()          # den tu bai, mau quang cao nao
     # ── KPI tong hop cho ho so 360 (them 2026-11-26) ──
     total_paid = serializers.SerializerMethodField()      # Chi tieu tron doi (da thu)
     total_debt = serializers.SerializerMethodField()      # Cong no
@@ -250,8 +251,12 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
                   'services_interest','services_interest_names','next_appt',
                   'created_by_name','created_at','updated_at',
                   'total_paid','total_debt','buoi_con_lai','luot_den','last_care_date',
-                  'calls','images','touches']
+                  'calls','images','touches','origin']
         read_only_fields = ['id','call_count','created_by_name','created_at','updated_at']
+
+    def get_origin(self, obj):
+        from apps.marketing.quality import origin_of
+        return origin_of(obj)
 
     def get_touches(self, obj):
         return [{'at': t.created_at, 'program': t.program.name if t.program else '', 'source': catalog_name('source', t.source), 'by': t.created_by.display_name if t.created_by else ''}
@@ -310,10 +315,11 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
 
 class CustomerCreateSerializer(serializers.ModelSerializer):
     appointment_time = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    origin = serializers.CharField(required=False, allow_blank=True, write_only=True)      # 'ad:5', 'post:12:fb': den tu mau, bai nao
 
     class Meta:
         model = Customer
-        fields = ['id','full_name','phone','dob','gender','address','source','data_type','status','care_status',
+        fields = ['id','full_name','phone','dob','gender','address','source','data_type','status','care_status','origin',
                   'customer_group','appointment_date','province','notes','tele','sale','cskh','ads','program',
                   'services_interest','appointment_time',
                   'email','quoc_tich','dan_toc','loai_giay_to','so_giay_to','nghe_nghiep','noi_lam_viec',
@@ -336,6 +342,22 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
             if f in attrs and attrs[f] != getattr(self.instance, f, None) and not can(user, f'assign.{f}') and not (
                     self.instance is None and attrs[f] == user):
                 raise serializers.ValidationError({'detail': f'Bạn không có quyền gán {label} phụ trách.'})
+        if 'origin' in attrs:
+            from apps.marketing.quality import origin_of, parse_origin
+            key = attrs.pop('origin')
+            now = origin_of(self.instance)['key'] if self.instance else ''
+            if key != now:
+                if now and not (can(user, 'assign.ads') or can(user, 'mkt.manage')):
+                    raise serializers.ValidationError({'detail': 'Khách đã ghi đến từ bài, mẫu khác. Nhờ Lead Marketing đổi.'})
+                try:
+                    attrs.update(parse_origin(key))
+                except ValueError as e:
+                    raise serializers.ValidationError({'detail': str(e)})
+                ad, had = attrs['mkt_ad'], attrs.get('program', getattr(self.instance, 'program', None))
+                if ad and had and had != ad.program:
+                    raise serializers.ValidationError({'detail': f'Mẫu quảng cáo này thuộc chương trình {ad.program.name}.'})
+                if ad and not had:
+                    attrs['program'] = ad.program                      # biet mau thi biet chuong trinh
         self._check_program(attrs, user)
         return attrs
 

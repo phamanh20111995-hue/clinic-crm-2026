@@ -20,6 +20,7 @@ from apps.quyen.views import needs
 from . import flow
 from .flow import Team, fail
 from .planning import plans_waiting
+from .quality import PERCENT, RESULT, decision_row, my_decisions
 from .assets import replies_waiting
 from .models import ContentTask, FixNote, Hire, MktRequest, Program, SeedAsk, TaskComment, TaskStep, TaskVersion
 from .serializers import RequestInput, TaskInput, request_row, task_full, task_row
@@ -75,11 +76,12 @@ def team_view(request):
     rows = [task_row(t, user, team, mine) for t in _tasks(user, team).filter(OPEN_Q)] if scope(user, 'mkt.read') else []
     review = [r for r in rows if r['can_act'] and r['status'] == 'lam' and r['steps'][r['current']]['kind'] == TaskStep.REVIEW]
     return Response({
+        'decisions': [decision_row(x, user) for x in my_decisions(user)],
         'depts': [{'code': c, 'name': i.name, 'color': i.color, 'is_active': i.is_active, 'default': getattr(team.default(c), 'pk', None),
                    'people': [{'id': u.pk, 'name': u.display_name} for u in team.people[c]]} for c, i in team.depts.items()],
         'mine': mine,
         'programs': [{'id': p.pk, 'name': p.name, 'is_active': p.is_active} for p in Program.objects.all()] if scope(user, 'mkt.read') in ('all', 'team') else [],
-        'counts': {'my': sum(r['mine'] == 'now' for r in rows), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
+        'counts': {'my': sum(r['mine'] == 'now' for r in rows) + my_decisions(user).count(), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
                    'plan': plans_waiting(user),
                    'ask': SeedAsk.objects.filter(doctor=user, answered_at__isnull=True).count(),
                    'reply': replies_waiting(user, team),
@@ -284,7 +286,7 @@ def _act_version(t, request, team, d):
 
 
 def _act_channel(t, request, team, d):
-    """{channel, caption?, time?}: chữ, giờ đăng riêng của một kênh, khi việc còn mở · {channel, result: {view, react, msg}}: kết quả bài đã đăng"""
+    """{channel, caption?, time?}: chữ, giờ đăng riêng của một kênh, khi việc còn mở · {channel, result: {view, react, msg, save, ...}}: kết quả bài đã đăng"""
     user, ch = request.user, d.get('channel')
     if ch not in t.channels:
         fail('Việc này không đăng kênh đó.')
@@ -294,12 +296,14 @@ def _act_channel(t, request, team, d):
             raise PermissionDenied('Bạn không nhập được kết quả bài đăng.')
         if t.status != t.DONE:
             fail('Bài chưa đăng nên chưa có kết quả.')
-        r = d['result'] if isinstance(d['result'], dict) else {}
-        new = {k: _int(r.get(k), label) for k, label in (('view', 'Lượt xem'), ('react', 'Tương tác'), ('msg', 'Tin nhắn'))}
-        if any(v is not None and not 0 <= v <= 10 ** 10 for v in new.values()):
-            fail('Số không hợp lệ.')
+        r, old = d['result'] if isinstance(d['result'], dict) else {}, t.results.get(ch, {})
+        new = {k: _int(r[k], label) if k in r else old.get(k) for k, label in RESULT.items()}      # ô không gửi lên thì giữ số cũ
+        for k, v in new.items():
+            if v is not None and not 0 <= v <= (100 if k in PERCENT else 10 ** 10):
+                fail(f'{RESULT[k]} không hợp lệ.')
+        if new['avg'] and new['len'] and new['avg'] > new['len']:
+            fail('Xem trung bình dài hơn cả video, kiểm tra lại.')
         new = {k: v for k, v in new.items() if v is not None}
-        old = t.results.get(ch, {})
         t.results = {**{k: v for k, v in t.results.items() if k != ch}, **({ch: new} if new else {})}
         t.save(update_fields=['results'])
         if new != old:

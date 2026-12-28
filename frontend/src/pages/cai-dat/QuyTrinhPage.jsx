@@ -9,6 +9,8 @@ import { Dialog, Field, Head, LoadError, Loading, Switch, showErr } from './ui'
 const KIND = [['lam', 'Làm'], ['duyet', 'Duyệt'], ['dang', 'Đăng']], COND = [['', 'Luôn có'], ['med', 'Khi có chuyên môn hoặc ảnh khách']]
 const step = (name, dept, days, kind) => ({ key: '', name, dept, days, kind, cond: '', strict: false, shoot: false })
 
+const OUT = [['', 'Không tính'], ['video', 'Video'], ['anh', 'Ảnh'], ['qc', 'Mẫu quảng cáo']]
+
 /** Quy trình từng loại việc của Marketing. Mỗi bước là một cột trên kanban. */
 export default function QuyTrinhPage({ onDirty }) {
   const depts = useCatalog('mkt_dept')
@@ -25,7 +27,7 @@ export default function QuyTrinhPage({ onDirty }) {
   }
   const set = (i, v) => setDraft(steps.map((s, k) => (k === i ? { ...s, ...v } : s)))
   const move = (i, n) => { const l = [...steps], [x] = l.splice(i, 1); l.splice(i + n, 0, x); setDraft(l) }
-  const save = () => run(() => updateCatalogItem('mkt_type', cur.id, { data: { steps } }), 'Đã lưu quy trình').then(r => r && setDraft(null))
+  const save = () => run(() => updateCatalogItem('mkt_type', cur.id, { data: { ...cur.data, steps } }), 'Đã lưu quy trình').then(r => r && setDraft(null))
   const submit = async () => {
     const name = form.name.trim()
     if (!name) return toast.error('Nhập tên loại việc.')
@@ -43,6 +45,7 @@ export default function QuyTrinhPage({ onDirty }) {
         <button className="cd-ib" aria-label="Đổi tên loại việc" title="Đổi tên" onClick={() => setForm({ id: cur.id, name: cur.name })}><IconPencil size={16} /></button>
         <button className="cd-ib" aria-label="Xoá loại việc" disabled={!!cur.used} style={{ opacity: cur.used ? .3 : 1 }} title={cur.used ? `Đang có ${cur.used} việc, chỉ ngưng được` : 'Xoá'} onClick={() => setDel(true)}><IconTrash size={16} /></button>
         <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Switch label="Đang dùng" checked={cur.is_active} disabled={busy} onChange={v => run(() => updateCatalogItem('mkt_type', cur.id, { is_active: v }), v ? 'Đã dùng lại' : 'Đã ngưng, việc đang chạy vẫn chạy tiếp')} />Đang dùng</label>
+        <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', whiteSpace: 'nowrap' }} title="Để tính sản lượng quay dựng, thiết kế. Mẫu quảng cáo làm xong thì tự vào màn Mẫu quảng cáo.">Tính là<select className="cd-in" style={{ width: 'auto' }} aria-label="Tính sản lượng là" disabled={busy || dirty} value={cur.data.out ?? ''} onChange={e => run(() => updateCatalogItem('mkt_type', cur.id, { data: { ...cur.data, out: e.target.value } }), 'Đã lưu')}>{OUT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <span className="cd-r cd-mut">{steps.length} bước, tổng {steps.reduce((a, s) => a + (+s.days || 0), 0)} ngày</span>
       </div>
       <div className="cd-tw" style={{ flex: 'none' }}><table><thead><tr><th>Thứ tự</th><th>Tên bước</th><th>Bộ phận</th><th>Kiểu</th><th>Số ngày</th><th>Khi nào có</th><th title="Lead không bấm thay được">Chỉ bộ phận này</th><th title="Việc tới bước này thì hiện ở Lịch quay để xếp">Xếp lịch quay</th><th aria-label="Thao tác" /></tr></thead>

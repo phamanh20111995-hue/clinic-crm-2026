@@ -31,6 +31,9 @@ class Customer(models.Model):
     ads = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='ads_customers', limit_choices_to={'role':'MKT'})
     program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='customers', help_text='Chuong trinh quang cao mang khach ve')
+    mkt_post = models.ForeignKey('marketing.ContentTask', null=True, blank=True, on_delete=models.SET_NULL, related_name='customers', help_text='Den tu bai dang nao')
+    mkt_channel = models.CharField(max_length=60, blank=True, default='', help_text='Kenh cua bai dang do')
+    mkt_ad = models.ForeignKey('marketing.AdCreative', null=True, blank=True, on_delete=models.SET_NULL, related_name='customers', help_text='Den tu mau quang cao nao')
     program_at = models.DateTimeField(null=True, blank=True, help_text='Luc nhan lai va doi chuong trinh; trong thi SDT tinh theo created_at')
     truc_page = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='trucpage_customers', limit_choices_to={'role':'TRUC_PAGE'})

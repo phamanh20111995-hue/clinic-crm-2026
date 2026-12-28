@@ -4,8 +4,9 @@ import { IconTrash } from '@tabler/icons-react'
 import { createProgram, getProgram, getPrograms, updateProgram } from '../../../api/marketing2'
 import { getClinics } from '../../../api/clinics'
 import { getServices } from '../../../api/letan'
-import { useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog } from '../../../store/configStore'
 import { Btn, Field, Modal, Seg, showErr } from '../../../components/khung'
+import { EMPTY, TemplatePick, useTemplateTasks } from '../doluong/BoMau'
 import { PeopleOptions } from '../viec/dialogs'
 import { useMkt } from '../viec/shared'
 import { NumIn, addMonth, monthName, nf, thisMonth, usePlatforms, vnd } from '../ads'
@@ -32,14 +33,16 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
   const doctors = depts.bs?.people ?? [], docs = row?.doctor && !doctors.some(d => d.id === row.doctor) ? [...doctors, people.find(p => p.id === row.doctor) ?? { id: row.doctor, name: row.doctor_name }] : doctors
   const lack = [!f.name.trim() && 'tên', !f.long_term && !(f.start && f.end) && 'ngày bắt đầu, kết thúc', f.start && f.end && f.end < f.start && 'ngày kết thúc sau ngày bắt đầu', ...items.filter(i => i.is_active && i.data.need && !f.info[i.code]?.trim()).map(i => i.name.toLowerCase())].filter(Boolean)
   const pick = (k, all, opts) => <select className="kh-in" value={f[k] ?? ''} onChange={e => set({ [k]: e.target.value ? +e.target.value : null })}><option value="">{all}</option>{opts.map(o => <option key={o.id} value={o.id}>{o.name}{o.unit_price ? ` (${vnd(o.unit_price)})` : ''}</option>)}</select>
+  // việc nội dung tạo sẵn theo bộ mẫu
+  const make = useCan()('mkt.create') && (!row || row.is_active), [mau, setMau] = useState(EMPTY), tasks = useTemplateTasks(mau, services.find(s => s.id === f.service)?.name || f.name.trim())
   const submit = async () => {
-    const body = { ...f, end: f.long_term ? null : f.end, ...((run || com) && !locked && { run: { month: m, ...cur, ...(com && { common: com }) } }) }
+    const body = { ...f, ...(tasks.picked.length > 0 && { tasks: tasks.body }), end: f.long_term ? null : f.end, ...((run || com) && !locked && { run: { month: m, ...cur, ...(com && { common: com }) } }) }
     const r = await (row ? updateProgram(row.id, body) : createProgram(body))
-    toast.success(`${row ? 'Đã lưu' : `Đã thêm "${r.data.name}"`}${body.run ? `, phần theo tháng nằm trong bản nháp kế hoạch ${monthName(m)}` : ''}`)
+    toast.success(`${row ? 'Đã lưu' : `Đã thêm "${r.data.name}"`}${body.run ? `, phần theo tháng nằm trong bản nháp kế hoạch ${monthName(m)}` : ''}${r.data.made ? `, tạo ${r.data.made} việc nội dung` : ''}`)
     refresh()                                            // ô chọn chương trình ở form việc có ngay
     await onDone(r.data, body.run && m)
   }
-  return <Modal width={820} title={row ? 'Sửa chương trình' : 'Thêm chương trình'} submitText={row ? 'Lưu' : 'Thêm'} ready={!lack.length} extra={lack.length > 0 && <span className="kh-mu kh-sm" style={{ marginRight: 'auto' }}>Còn thiếu: {lack.join(', ')}</span>} onClose={onClose} onSubmit={submit}>
+  return <Modal width={820} title={row ? 'Sửa chương trình' : 'Thêm chương trình'} submitText={row ? 'Lưu' : 'Thêm'} ready={!lack.length && tasks.ok} extra={lack.length > 0 && <span className="kh-mu kh-sm" style={{ marginRight: 'auto' }}>Còn thiếu: {lack.join(', ')}</span>} onClose={onClose} onSubmit={submit}>
     <Field label="Tên chương trình" need><input autoFocus className="kh-in" maxLength={100} placeholder="Ví dụ: Sẹo BS Kiên" value={f.name} onChange={e => set({ name: e.target.value })} /></Field>
     <div className="kh-g2">
       <Field label="Dịch vụ">{pick('service', 'Không gắn', services)}</Field>
@@ -68,6 +71,7 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
         <Field label="Trọng tâm tháng và lý do" need><textarea rows={2} maxLength={3000} className="kh-in" placeholder="Tháng này đẩy dịch vụ nào, vì sao" value={all.focus} onChange={e => setCom({ ...all, focus: e.target.value })} /></Field>
         <div className="kh-g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
           {[['arrive', 'Có số thì đến (%)', 1], ['close', 'Đến thì mua (%)', 1], ['aov', 'Trung bình mỗi đơn (đ)', 1], ['msg', 'Nhắn tin thì để lại số (%)'], ['book', 'Có số thì đặt lịch (%)']].map(([k, l, need]) => <Field key={k} label={l} need={!!need}><NumIn width="100%" max={k === 'aov' ? undefined : 100} label={l} value={all.goal[k]} onChange={goal(k)} /></Field>)}</div></>}</>}</>}
+    {make && tasks.tpls.length > 0 && <><H sub={row ? 'Tạo thêm việc cho chương trình này. Việc đã có giữ nguyên.' : 'Lưu xong thì các việc này nằm ở Sản xuất, Công việc. Không cần thì để Không tạo sẵn.'}>Việc nội dung theo bộ mẫu</H><TemplatePick v={mau} set={v => setMau({ ...mau, ...v })} t={tasks} /></>}
   </Modal>
 }
 

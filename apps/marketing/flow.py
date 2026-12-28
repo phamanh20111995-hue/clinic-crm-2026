@@ -239,7 +239,9 @@ def advance(task, user, team, step_id, links=None, checks=None):
     task.save()
     if after is None:
         from .assets import store_task
+        from .quality import ad_from_task
         store_task(task, user)
+        ad_from_task(task, user)
     log(user, 'mkt.step', task, summary=f'{"Duyệt" if step.kind == S.REVIEW else "Xong"}: {step.name}')
     if after:
         _tell_turn(task, after, team, user)

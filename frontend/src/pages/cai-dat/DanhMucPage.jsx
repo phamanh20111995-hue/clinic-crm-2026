@@ -52,6 +52,7 @@ Object.assign(KINDS, {
   mkt_channel: { title: 'Kênh', add: 'Thêm kênh', ph: 'Ví dụ: Threads', used: 'Số việc', color: true, fields: [
     { key: 'owner', label: 'Phụ trách', kind: 'user', init: null },
     { key: 'target', label: 'Chỉ tiêu bài mỗi tháng', kind: { min: 0, max: 999 }, init: 0 },
+    { key: 'sources', label: 'Nguồn khách', kind: 'sources', init: [], help: 'Tạo khách có nguồn này thì chọn được khách đến từ bài nào của kênh.' },
   ] },
   mkt_brief: { title: 'Mục đề bài', add: 'Thêm mục', ph: 'Ví dụ: Từ khoá chính', used: 'Số việc' },
   mkt_asset: { title: 'Loại tư liệu', add: 'Thêm loại', ph: 'Ví dụ: Âm thanh', used: 'Số tư liệu', fields: [
@@ -65,7 +66,9 @@ Object.assign(KINDS, {
   mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc', fields: [
     { key: 'mix', label: 'Muốn chiếm (%)', kind: { min: 0, max: 100 }, init: 0, help: 'Trên tổng số bài của tháng. Màn Mục tiêu tháng so với số bài thật. Để 0 thì không so.' },
   ] },
-  mkt_stage: { title: 'Giai đoạn khách', add: 'Thêm giai đoạn', ph: 'Ví dụ: So sánh', used: 'Số việc' },
+  mkt_stage: { title: 'Giai đoạn khách', add: 'Thêm giai đoạn', ph: 'Ví dụ: So sánh', used: 'Số việc', fields: [
+    { key: 'by', label: 'Chấm bài theo', kind: [['view', 'Lượt xem'], ['care', 'Lưu, chia sẻ, bình luận'], ['msg', 'Tin nhắn']], init: 'view', help: 'Bài ở giai đoạn này tốt hay kém thì nhìn vào số đó.' },
+  ] },
 })
 const NEW_RULE = { from: 'cho', minutes: 15, level: 'do', message: '', clinic: null }
 

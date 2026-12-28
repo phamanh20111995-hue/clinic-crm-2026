@@ -19,9 +19,10 @@ import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, MARKETING, SEEDING, TINH_CONG } from './quyDinh'
+import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, SEEDING, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
+import BoMauPage from './BoMauPage'
 import NhieuDanhMuc from './NhieuDanhMuc'
 import QuangCaoPage from './QuangCaoPage'
 import './caidat.css'
@@ -65,6 +66,8 @@ const VIEWS = {
   'mkt-quy-trinh': (p) => <QuyTrinhPage {...p} />,
   'mkt-bo-phan': () => <NhieuDanhMuc key="bp" title="Bộ phận, kênh" tabs={[['mkt_dept', 'Bộ phận'], ['mkt_channel', 'Kênh']]} />,
   'mkt-noi-dung': () => <NhieuDanhMuc key="nd" title="Đề bài, lỗi, kiểm tra" tabs={[['mkt_brief', 'Mục đề bài'], ['mkt_error', 'Loại lỗi khi trả lại'], ['mkt_check', 'Kiểm tra trước khi đăng'], ['mkt_pillar', 'Trụ cột nội dung'], ['mkt_stage', 'Giai đoạn khách']]} />,
+  'mkt-mau': (p) => <BoMauPage {...p} />,
+  'mkt-cham': (p) => <QuyDinhPage key="cham" title="Chấm mẫu, bài, video" blocks={CHAM} {...p} />,
   'mkt-kho': () => <DanhMucPage kind="mkt_asset" />,
   'seed-quy-dinh': (p) => <QuyDinhPage key="seed" title="Quy định Seeding" blocks={SEEDING} {...p} />,
   'seed-danh-muc': () => <NhieuDanhMuc key="sdm" title="Nơi đăng, lý do" tabs={[['mkt_seed_place', 'Nơi đăng seeding'], ['mkt_seed_drop', 'Lý do không tiềm năng']]} />,

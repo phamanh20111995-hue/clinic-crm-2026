@@ -12,6 +12,10 @@ import MucTieu from './quangcao/MucTieu'
 import Pheu from './quangcao/Pheu'
 import QuangCao from './quangcao/QuangCao'
 import NhapChiPhi from './quangcao/NhapChiPhi'
+import HopTuan from './doluong/HopTuan'
+import MauQuangCao from './doluong/MauQuangCao'
+import NoiDung from './doluong/NoiDung'
+import QuayDung from './doluong/QuayDung'
 import CongSuat from './doingu/CongSuat'
 import CongTacVien from './doingu/CongTacVien'
 import CacKenh from './viec/CacKenh'
@@ -26,7 +30,7 @@ import TaskDrawer from './viec/TaskDrawer'
 import YeuCau from './viec/YeuCau'
 
 const OLD = { kanban: 'viec', vongduyet: 'duyet', baocao: 'tq' }          // địa chỉ cũ
-const SETTING = { calendar: 'mkt-quy-dinh', kenh: 'mkt-bo-phan', lichquay: 'mkt-quy-dinh', congsuat: 'mkt-quy-dinh', kho: 'mkt-kho', freelancer: 'mkt-quang-cao', viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh', kehoach: 'mkt-quang-cao', cd: 'mkt-quang-cao', nhap: 'mkt-quang-cao', dieuhanh: 'mkt-quang-cao', muctieu: 'mkt-quang-cao', pheu: 'khach-chuong-trinh', tq: 'khach-chuong-trinh' }
+const SETTING = { calendar: 'mkt-quy-dinh', kenh: 'mkt-bo-phan', lichquay: 'mkt-quy-dinh', congsuat: 'mkt-quy-dinh', kho: 'mkt-kho', freelancer: 'mkt-quang-cao', viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh', kehoach: 'mkt-quang-cao', cd: 'mkt-quang-cao', nhap: 'mkt-quang-cao', dieuhanh: 'mkt-quang-cao', muctieu: 'mkt-quang-cao', pheu: 'khach-chuong-trinh', tq: 'khach-chuong-trinh', mau: 'mkt-cham', noidung: 'mkt-cham', media: 'mkt-cham', hop: 'mkt-cham' }
 
 function Screen() {
   const m = useMkt(), can = useCan(), navigate = useNavigate(), all = ['all', 'team'].includes(useScope('mkt.read')), c = m.team.counts, boss = all && can('mkt.manage')
@@ -36,7 +40,7 @@ function Screen() {
     all && { key: 'kh', label: 'Kế hoạch', tabs: [can('mkt.plan') && { key: 'kehoach', label: 'Kế hoạch tháng', badge: c.plan }, can('mkt.plan') && { key: 'muctieu', label: 'Mục tiêu tháng' }, { key: 'cd', label: 'Chương trình' }, can('mkt.request') && { key: 'yeucau', label: 'Yêu cầu', badge: c.requests }].filter(Boolean) },
     { key: 'sx', label: 'Sản xuất', tabs: [all && { key: 'viec', label: 'Công việc' }, { key: 'duyet', label: 'Vòng duyệt', badge: (c.review || 0) + (c.reply || 0) + (c.ask || 0) }, { key: 'lichquay', label: 'Lịch quay' }, { key: 'kho', label: 'Kho tư liệu' }].filter(Boolean) },
     all && { key: 'pp', label: 'Phân phối', tabs: [{ key: 'calendar', label: 'Lịch đăng' }, { key: 'kenh', label: 'Các kênh' }, can('mkt.cost') && { key: 'nhap', label: 'Nhập chi phí' }].filter(Boolean) },
-    all && { key: 'do', label: 'Đo lường', tabs: [{ key: 'pheu', label: 'Phễu, điểm nghẽn' }, { key: 'tq', label: 'Quảng cáo' }] },
+    all && { key: 'do', label: 'Đo lường', tabs: [{ key: 'pheu', label: 'Phễu, điểm nghẽn' }, { key: 'tq', label: 'Quảng cáo' }, { key: 'mau', label: 'Mẫu quảng cáo' }, { key: 'noidung', label: 'Nội dung' }, { key: 'media', label: 'Quay dựng, thiết kế' }, { key: 'hop', label: 'Họp tuần, bài học' }] },
     all && { key: 'dn', label: 'Đội ngũ', tabs: [{ key: 'congsuat', label: 'Công suất' }, { key: 'freelancer', label: 'Freelancer', badge: c.hire }] },
     all && { key: 'lich', label: 'Lịch hẹn', tabs: [{ key: 'appt', label: 'Lịch hẹn' }] },
   ].filter(Boolean)
@@ -62,6 +66,10 @@ function Screen() {
       {tab === 'muctieu' && <MucTieu goPlan={goPlan} />}
       {tab === 'pheu' && <Pheu />}
       {tab === 'tq' && <QuangCao />}
+      {tab === 'mau' && <MauQuangCao />}
+      {tab === 'noidung' && <NoiDung />}
+      {tab === 'media' && <QuayDung />}
+      {tab === 'hop' && <HopTuan go={setParams} />}
       {tab === 'toi' && <CuaToi />}
       {tab === 'viec' && <CongViec onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}
       {tab === 'calendar' && <LichDang onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}

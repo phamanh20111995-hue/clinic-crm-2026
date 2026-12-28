@@ -82,7 +82,7 @@ class MarketingTests(APITestCase):
         self.assertEqual((row['tasks'], row['used']), ({'n': 1, 'done': 0}, 1))
         self.assertEqual([x['step'] for x in self.call('lead', 'get', f'programs/{pid}/?month={self.day:%Y-%m}')['tasks']], ['Viết bài'])
         self.call('lead', 'delete', f'programs/{pid}/', code=400)
-        self.call('lead', 'patch', f'programs/{pid}/', {'is_active': False})
+        self.call('lead', 'patch', f'programs/{pid}/', {'is_active': False, 'reason': 'x', 'lesson': 'y'})
         self.new(program=pid, code=400)                                                 # đã ngưng thì không gắn mới
         self.call('lead', 'patch', f'tasks/{t["id"]}/', {'title': 'Đổi', 'program': pid})      # việc cũ vẫn giữ
         self.assertEqual(self.call('lead', 'patch', f'tasks/{t["id"]}/', {'program': None})['program_name'], '')

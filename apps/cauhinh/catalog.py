@@ -141,7 +141,10 @@ def _type_data(d, item):
         raise ValueError('Kiểu Đăng chỉ dùng cho bước cuối.')
     if out[-1]['cond']:
         raise ValueError('Bước cuối phải luôn có.')
-    return {'steps': out}
+    kind = d.get('out', item.data.get('out', '') if item else '')
+    if kind not in ('', 'video', 'anh', 'qc'):
+        raise ValueError('Lựa chọn không hợp lệ.')
+    return {'steps': out, 'out': kind}
 
 
 def _channel_data(d, item):
@@ -149,7 +152,52 @@ def _channel_data(d, item):
     if owner is not None and (isinstance(owner, bool) or not isinstance(owner, int)
                               or not django_apps.get_model('accounts', 'User').objects.filter(pk=owner).exists()):
         raise ValueError('Người phụ trách không còn trong hệ thống.')
-    return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
+    from .models import CatalogItem
+    names, sources = set(CatalogItem.objects.filter(kind='source').values_list('code', flat=True)), d.get('sources', item.data.get('sources', []) if item else [])
+    if not isinstance(sources, list) or any(s not in names for s in sources):
+        raise ValueError('Nguồn khách không hợp lệ.')
+    return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng'), 'sources': sources}
+
+
+# ---- chấm bài, bộ nội dung mẫu ----
+STAGE_BY = {'biet': 'view', 'qt': 'care', 'qd': 'msg', 'ql': 'msg'}
+CHANNEL_SOURCES = {'fb': ['facebook'], 'tt': ['tiktok'], 'ig': ['instagram'], 'zl': ['zalo'], 'gg': ['google']}
+
+
+def _stage_data(d, item):
+    """by: bài ở giai đoạn này chấm theo lượt xem, mức quan tâm hay tin nhắn."""
+    by = d.get('by', item.data.get('by', 'view') if item else 'view')
+    if by not in ('view', 'care', 'msg'):
+        raise ValueError('Lựa chọn không hợp lệ.')
+    return {'by': by}
+
+
+def _template_data(d, item):
+    """items: các việc sinh ra. title có {dv} thì thay bằng tên dịch vụ · days: đăng sau ngày bắt đầu mấy ngày."""
+    from .models import CatalogItem
+    items = d.get('items')
+    if not isinstance(items, list) or not 1 <= len(items) <= 40:
+        raise ValueError('Bộ mẫu cần từ 1 đến 40 việc.')
+    known = {k: set(CatalogItem.objects.filter(kind=f'mkt_{k}').values_list('code', flat=True)) for k in ('type', 'stage', 'pillar', 'channel')}
+    out = []
+    for n, x in enumerate(items, 1):
+        if not isinstance(x, dict):
+            raise ValueError('Bộ mẫu không hợp lệ.')
+        title, channels = ' '.join(str(x.get('title') or '').split())[:150], x.get('channels')
+        if not title:
+            raise ValueError(f'Việc {n} chưa có tên.')
+        if x.get('type') not in known['type'] or any(x.get(k) and x[k] not in known[k] for k in ('stage', 'pillar')):
+            raise ValueError(f'Việc "{title}": chọn loại việc, giai đoạn, trụ cột có trong danh mục.')
+        if not isinstance(channels, list) or not channels or any(c not in known['channel'] for c in channels):
+            raise ValueError(f'Việc "{title}": chọn ít nhất một kênh.')
+        out.append({'title': title, 'type': x['type'], 'stage': x.get('stage') or '', 'pillar': x.get('pillar') or '', 'channels': list(dict.fromkeys(channels)),
+                    'days': _whole(x, 'days', 0, 365, f'Số ngày của việc "{title}"')})
+    return {'items': out}
+
+
+def _in_template(key, code):
+    from .models import CatalogItem
+    return sum(any(code in x[key] if isinstance(x.get(key), list) else x.get(key) == code for x in i.data.get('items', [])) for i in CatalogItem.objects.filter(kind='mkt_template'))
 
 
 def _asset_data(d, item):
@@ -223,6 +271,10 @@ def _st(key, name, dept, days, kind='lam', cond='', strict=False, shoot=False):
     return {'key': key, 'name': name, 'dept': dept, 'days': days, 'kind': kind, 'cond': cond, 'strict': strict, 'shoot': shoot}
 
 
+def _it(title, type, stage, pillar, days, *channels):
+    return {'title': title, 'type': type, 'stage': stage, 'pillar': pillar, 'days': days, 'channels': list(channels or ('fb',))}
+
+
 _BS, _LEAD = _st('bs', 'Bác sĩ duyệt', 'bs', 1, 'duyet', 'med', True), _st('lead', 'Lead duyệt', 'lead', 1, 'duyet')
 
 KINDS = {
@@ -289,10 +341,10 @@ KINDS = {
         _s('bs', 'Bác sĩ', '#9d174d', members=[], default=None, roles=['BS']),
         _s('ctv', 'Cộng tác viên', '#15803d', members=[], default=None, roles=['KHAC']),
     ), used=lambda i: _mkt('TaskStep', dept=i.code) + _mkt_types(lambda x: x['dept'] == i.code), has_color=True, clean_data=_dept_data),
-    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t) for c, n, k, t in (
+    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t, sources=CHANNEL_SOURCES.get(c, [])) for c, n, k, t in (
         ('fb', 'Facebook', '#1d4ed8', 20), ('tt', 'TikTok', '#5b21b6', 16), ('ig', 'Instagram', '#be185d', 12), ('yt', 'YouTube', '#b91c1c', 4),
         ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4))),
-        used=_mkt_channel_used, has_color=True, clean_data=_channel_data),
+        used=lambda i: _mkt_channel_used(i) + _in_template('channels', i.code), has_color=True, clean_data=_channel_data),
     'mkt_platform': Kind('Nền tảng quảng cáo', (
         _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['fb']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['tt']),
         _s('gg', 'Google', '#ea8600', cols=['view', 'click'], sources=PLATFORM_SOURCES['gg']), _s('zl', 'Zalo', '#0ea5e9', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['zl']),
@@ -306,16 +358,16 @@ KINDS = {
         _s('cong_cu', 'Phần mềm, công cụ'),
     )),
     'mkt_type': Kind('Loại việc', (
-        _s('video', 'Video ngắn', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2, shoot=True),
+        _s('video', 'Video ngắn', out='video', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2, shoot=True),
                                          _st('dung', 'Dựng', 'video', 2), _st('bia', 'Ảnh bìa, chữ', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
-        _s('anh', 'Bài ảnh', steps=[_st('viet', 'Viết bài', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
-        _s('web', 'Bài website', steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 1), _st('viet', 'Viết bài', 'content', 3), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 1),
+        _s('anh', 'Bài ảnh', out='anh', steps=[_st('viet', 'Viết bài', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
+        _s('web', 'Bài website', out='', steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 1), _st('viet', 'Viết bài', 'content', 3), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 1),
                                         _LEAD, _st('dang', 'Đăng web', 'seo', 1, 'dang')]),
-        _s('qc', 'Mẫu quảng cáo', steps=[_st('de', 'Đề bài', 'ads', 1), _st('viet', 'Viết', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD,
+        _s('qc', 'Mẫu quảng cáo', out='qc', steps=[_st('de', 'Đề bài', 'ads', 1), _st('viet', 'Viết', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD,
                                          _st('dang', 'Đưa vào quảng cáo', 'ads', 1, 'dang')]),
-        _s('live', 'Livestream', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1, shoot=True),
+        _s('live', 'Livestream', out='', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1, shoot=True),
                                         _st('dang', 'Phát trực tiếp', 'social', 1, 'dang')]),
-    ), used=lambda i: _mkt('ContentTask', type=i.code), clean_data=_type_data),
+    ), used=lambda i: _mkt('ContentTask', type=i.code) + _in_template('type', i.code), clean_data=_type_data),
     'mkt_brief': Kind('Mục đề bài', (
         _s('aud', 'Đối tượng'), _s('pain', 'Điều khách lo'), _s('msg', 'Thông điệp chính'), _s('proof', 'Bằng chứng'), _s('cta', 'Lời mời'),
     ), used=lambda i: sum(bool((b or {}).get(i.code)) for b in django_apps.get_model('marketing', 'ContentTask').objects.values_list('brief', flat=True))),
@@ -329,7 +381,7 @@ KINDS = {
     )),
     'mkt_pillar': Kind('Trụ cột nội dung', (
         _s('kt', 'Kiến thức', mix=35), _s('ca', 'Ca thực tế', mix=25), _s('bs', 'Bác sĩ, máy móc', mix=20), _s('ud', 'Ưu đãi', mix=10), _s('ht', 'Hậu trường', mix=10),
-    ), used=lambda i: _mkt('ContentTask', pillar=i.code), clean_data=_mix_data),
+    ), used=lambda i: _mkt('ContentTask', pillar=i.code) + _in_template('pillar', i.code), clean_data=_mix_data),
     'mkt_asset': Kind('Loại tư liệu', (
         _s('anh', 'Ảnh', '', True, text=False, customer=True), _s('video', 'Video', '', True, text=False, customer=False), _s('tl', 'Câu trả lời mẫu', text=True, customer=False),
         _s('th', 'Bộ nhận diện', text=False, customer=False),
@@ -341,8 +393,18 @@ KINDS = {
         _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('spam', 'Quấy rối, quảng cáo'),
     ), used=lambda i: _mkt('SeedChat', reason=i.code)),
     'mkt_stage': Kind('Giai đoạn khách', (
-        _s('biet', 'Biết đến'), _s('qt', 'Quan tâm'), _s('qd', 'Quyết định'), _s('ql', 'Quay lại'),
-    ), used=lambda i: _mkt('ContentTask', stage=i.code)),
+        _s('biet', 'Biết đến', by='view'), _s('qt', 'Quan tâm', by='care'), _s('qd', 'Quyết định', by='msg'), _s('ql', 'Quay lại', by='msg'),
+    ), used=lambda i: _mkt('ContentTask', stage=i.code) + _in_template('stage', i.code), clean_data=_stage_data),
+    'mkt_template': Kind('Bộ nội dung mẫu', (
+        _s('moi', 'Ra khách mới cho một dịch vụ', items=[
+            _it('Hiểu đúng về {dv}', 'video', 'biet', 'kt', 14, 'tt', 'fb'), _it('Bác sĩ giải thích {dv}', 'video', 'qt', 'bs', 20, 'tt', 'fb'),
+            _it('Câu hỏi hay gặp về {dv}', 'anh', 'qt', 'kt', 17), _it('Ca thực tế: {dv}', 'anh', 'qd', 'ca', 22),
+            _it('Mẫu quảng cáo {dv}, góc nỗi lo', 'qc', 'qd', 'kt', 15), _it('Mẫu quảng cáo {dv}, góc bác sĩ', 'qc', 'qd', 'bs', 16)]),
+        _s('mua', 'Ưu đãi theo mùa', items=[
+            _it('Công bố ưu đãi {dv}', 'anh', 'qd', 'ud', 13), _it('Vì sao nên làm {dv} lúc này', 'video', 'qt', 'kt', 17, 'tt', 'fb'),
+            _it('Mẫu quảng cáo ưu đãi {dv}', 'qc', 'qd', 'ud', 14), _it('Livestream tư vấn {dv}', 'live', 'qd', 'bs', 22, 'tt', 'fb')]),
+        _s('cu', 'Kéo khách cũ quay lại', items=[_it('Nhắc kiểm tra da sau {dv}', 'anh', 'ql', 'kt', 13), _it('Chăm sóc tại nhà sau {dv}', 'anh', 'ql', 'kt', 18)]),
+    ), clean_data=_template_data),
 }
 
 
@@ -358,6 +420,7 @@ def make_code(name, taken):
 
 
 SHOOT_KEYS = ('quay', 'may')
+TYPE_OUT = {'video': 'video', 'anh': 'anh', 'qc': 'qc'}
 
 
 def seed_catalogs(sender=None, using='default', **kwargs):
@@ -377,6 +440,11 @@ def seed_catalogs(sender=None, using='default', **kwargs):
         if 'mix' not in i.data:
             i.data = {**i.data, 'mix': next((d['mix'] for c, _, _, _, d in KINDS['mkt_pillar'].seeds if c == i.code), 0)}
             i.save(using=using, update_fields=['data'])
+    for kind, key, of in (('mkt_type', 'out', TYPE_OUT), ('mkt_stage', 'by', STAGE_BY), ('mkt_channel', 'sources', CHANNEL_SOURCES)):     # bản cũ chưa có ô này
+        for i in CatalogItem.objects.using(using).filter(kind=kind):
+            if key not in i.data:
+                i.data = {**i.data, key: of.get(i.code, {'out': '', 'by': 'view', 'sources': []}[key])}
+                i.save(using=using, update_fields=['data'])
     if CatalogItem.objects.using(using).filter(kind='expense').exists() and not CatalogItem.objects.using(using).filter(kind='expense', code='nap_ads').exists():
         CatalogItem.objects.using(using).create(kind='expense', code='nap_ads', name='Nạp tài khoản quảng cáo', is_system=True, order=50, data={})
     for kind, k in KINDS.items():

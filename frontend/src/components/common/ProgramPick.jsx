@@ -8,7 +8,7 @@ const NONE = { need: false, first: true, items: [] }
 export function useProgramChoices(source) {
   const [d, setD] = useState(NONE)
   useEffect(() => { let on = true; getProgramChoices().then(r => on && setD(r.data)).catch(() => {}); return () => { on = false } }, [])
-  return useMemo(() => { const items = d.items.filter(p => p.sources.includes(source)); return { ...d, items, all: d.items, need: d.need && items.length > 0 } }, [d, source])
+  return useMemo(() => { const items = d.items.filter(p => p.sources.includes(source)); return { ...d, items, all: d.items, need: d.need && items.length > 0, origins: (d.origins ?? []).filter(o => o.sources.includes(source)) } }, [d, source])
 }
 
 /** Ô chọn + ưu đãi đang chạy để nói đúng với khách. Nguồn không có chương trình thì không hiện. */
@@ -23,6 +23,21 @@ export default function ProgramPick({ choices, value, name, onChange, disabled, 
       {choices.items.map(x => <option key={x.id} value={x.id}>{x.name}{x.ended ? ' (đã kết thúc)' : ''}</option>)}
     </select>
     {p && (p.offer || p.advice) && <p style={{ fontSize: 12, color: '#475569', marginTop: 4, whiteSpace: 'pre-wrap' }}>{p.offer && <>Ưu đãi: <b>{p.offer}</b>{p.condition && `, ${p.condition}`}. </>}{p.advice}</p>}
+  </div>
+}
+
+/** Khách đến từ mẫu quảng cáo hay bài đăng nào, không bắt buộc. Chọn mẫu thì biết luôn chương trình: onChange(khoá, id chương trình | null). */
+export function OriginPick({ choices, program, value, name, onChange, disabled, className, style, labelClass, labelStyle }) {
+  const fit = choices.origins?.filter(o => !program || !o.program || o.program === Number(program)) ?? [], ads = fit.filter(o => o.program), posts = fit.filter(o => !o.program)
+  if (!fit.length && !value) return null
+  const opt = o => <option key={o.key} value={o.key}>{o.name}</option>
+  return <div>
+    <label className={labelClass} style={labelStyle}>Đến từ bài, mẫu quảng cáo</label>
+    <select aria-label="Đến từ bài, mẫu quảng cáo" className={className} style={style} disabled={disabled} value={value ?? ''} onChange={e => onChange(e.target.value, fit.find(o => o.key === e.target.value)?.program ?? null)}>
+      <option value="">Chưa rõ</option>
+      {value && !fit.some(o => o.key === value) && <option value={value}>{name || 'Bài, mẫu cũ'}</option>}
+      {ads.length > 0 && <optgroup label="Mẫu quảng cáo">{ads.map(opt)}</optgroup>}{posts.length > 0 && <optgroup label="Bài đăng">{posts.map(opt)}</optgroup>}
+    </select>
   </div>
 }
 

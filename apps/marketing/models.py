@@ -36,10 +36,11 @@ class ContentTask(models.Model):
     links = models.JSONField(default=dict, blank=True, help_text='{mã kênh: link bài đã đăng}')
     captions = models.JSONField(default=dict, blank=True, help_text='{mã kênh: chữ đăng riêng}. Không có thì dùng bản chung')
     times = models.JSONField(default=dict, blank=True, help_text='{mã kênh: giờ đăng riêng HH:MM}')
-    results = models.JSONField(default=dict, blank=True, help_text='{mã kênh: {view, react, msg}} nhập tay hoặc tự kéo sau này')
+    results = models.JSONField(default=dict, blank=True, help_text='{mã kênh: {view, react, msg, save, share, comment, hook, full, avg, len}} nhập tay hoặc tự kéo sau này')
     checks = models.JSONField(default=list, blank=True, help_text='Các mục đã xác nhận trước khi đăng')
     finished_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=300, blank=True)
+    ad_parent = models.ForeignKey('marketing.AdCreative', null=True, blank=True, on_delete=models.SET_NULL, related_name='remakes', help_text='Làm bản mới của mẫu quảng cáo nào')
     created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -277,6 +278,74 @@ class AdCost(models.Model):
         verbose_name = 'Chi phí quảng cáo ngày'
         ordering = ['date']
         constraints = [models.UniqueConstraint(fields=['program', 'platform', 'date'], name='mkt_cost_day_uniq')]
+
+
+class AdCreative(models.Model):
+    """Một mẫu quảng cáo đang chạy. Số là cộng dồn từ lúc chạy tới hôm nhập, chép từ trình quản lý quảng cáo; sau này tự kéo theo external_id."""
+    VIDEO, IMAGE = 'video', 'anh'
+    MEDIA = [(VIDEO, 'Video'), (IMAGE, 'Ảnh')]
+
+    program = models.ForeignKey(Program, on_delete=models.PROTECT, related_name='ads')
+    platform = models.CharField(max_length=60, help_text='Mã nền tảng (mkt_platform)')
+    month = models.DateField(help_text='Ngày đầu tháng bắt đầu chạy')
+    angle = models.CharField(max_length=100, help_text='Góc nội dung')
+    media = models.CharField(max_length=5, choices=MEDIA, default=VIDEO)
+    version = models.PositiveSmallIntegerField(default=1)
+    external_id = models.CharField(max_length=60, blank=True, help_text='Mã quảng cáo trên nền tảng')
+    task = models.ForeignKey(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='ads')
+    maker = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Người dựng hoặc thiết kế')
+    cost = models.PositiveBigIntegerField(null=True, blank=True)
+    view = models.PositiveBigIntegerField(null=True, blank=True)
+    click = models.PositiveIntegerField(null=True, blank=True)
+    hook = models.PositiveSmallIntegerField(null=True, blank=True, help_text='% dừng xem 3 giây')
+    hold = models.PositiveSmallIntegerField(null=True, blank=True, help_text='% xem tiếp')
+    freq = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, help_text='Một người gặp lại mấy lần')
+    leads = models.PositiveIntegerField(null=True, blank=True, help_text='Trống thì đếm khách đã gắn mẫu này')
+    counted_at = models.DateField(null=True, blank=True, help_text='Số tính tới ngày')
+    is_off = models.BooleanField(default=False)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Mẫu quảng cáo'
+        ordering = ['-month', '-id']
+        constraints = [models.UniqueConstraint(fields=['program', 'platform', 'angle', 'version'], name='mkt_ad_version_uniq')]
+
+    def __str__(self):
+        return f'{self.angle}, bản {self.version}'
+
+
+class Decision(models.Model):
+    """Việc chốt ở họp tuần: ai làm, trước ngày nào."""
+    text = models.CharField(max_length=300)
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name='mkt_decisions')
+    due = models.DateField()
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Quyết định họp tuần'
+        ordering = ['due', 'id']
+
+    def __str__(self):
+        return self.text[:80]
+
+
+class Lesson(models.Model):
+    """Bài học để lần sau dùng lại. Ngưng chương trình thì bắt buộc ghi."""
+    text = models.CharField(max_length=1000)
+    source = models.CharField(max_length=100, blank=True, help_text='Rút ra từ đâu, khi không thuộc chương trình')
+    program = models.ForeignKey(Program, null=True, blank=True, on_delete=models.SET_NULL, related_name='lessons')
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Bài học'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.text[:80]
 
 
 # ---- kho tư liệu ----

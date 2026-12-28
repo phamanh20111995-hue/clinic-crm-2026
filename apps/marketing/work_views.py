@@ -23,6 +23,7 @@ from apps.quyen.views import needs
 from . import planning as P
 from .flow import Team, fail, step_of, visible_q
 from .models import ContentTask, Shoot, TaskStep
+from .quality import RESULT, outputs
 
 T = ContentTask
 
@@ -40,15 +41,16 @@ def channels_view(request):
     _all_only(request.user)
     month, today = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat()), timezone.localdate()
     tasks = list(T.objects.exclude(status=T.CANCELLED).filter(Q(status__in=T.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps').order_by('due', 'id'))
-    names, out = {u.pk: u.display_name for u in User.objects.all()}, []
+    names, out, out_of = {u.pk: u.display_name for u in User.objects.all()}, [], outputs()
     for i in catalog_items('mkt_channel'):
         mine = [t for t in tasks if i.code in t.channels]
+        mine = [t for t in mine if t.status != T.DONE or out_of.get(t.type) != 'qc']      # mẫu quảng cáo đo ở Mẫu quảng cáo
         if not i.is_active and not mine:
             continue
         queue, posted = [], []
         for t in mine:
             if t.status == T.DONE:
-                posted.append({'id': t.pk, 'title': t.title, 'due': t.due, 'link': t.links.get(i.code, ''), **{k: t.results.get(i.code, {}).get(k) for k in ('view', 'react', 'msg')}})
+                posted.append({'id': t.pk, 'title': t.title, 'due': t.due, 'link': t.links.get(i.code, ''), 'media': out_of.get(t.type, ''), **{k: t.results.get(i.code, {}).get(k) for k in RESULT}})
             else:
                 cur = step_of(t)
                 queue.append({'id': t.pk, 'title': t.title, 'due': t.due, 'time': t.times.get(i.code) or (t.time.strftime('%H:%M') if t.time else ''),

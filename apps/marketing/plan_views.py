@@ -22,8 +22,10 @@ from apps.services.models import Service
 
 from . import planning as P
 from . import results as R
+from .bulk import create_many
 from .flow import Team, fail, need_manage
-from .models import AdCost, ContentTask, MonthClose, Plan, PlanItem, PlanLine, Program
+from .models import AdCost, AdCreative, ContentTask, Lesson, MonthClose, Plan, PlanItem, PlanLine, Program
+from .quality import ad_rows, lesson_row
 
 COLS = {'cost': 'Chi phí', 'msg': 'Tin nhắn', 'view': 'Hiển thị', 'click': 'Bấm'}
 MAX_MONEY, MAX_COUNT = 10_000_000_000, 100_000_000
@@ -106,13 +108,21 @@ def _save_program(p, d, user):
         lack = [i.name for i in items.values() if i.is_active and i.data.get('need') and not p.info.get(i.code)]
         if lack:
             fail(f'Còn thiếu: {", ".join(lack)}.')
-    if p.pk and not p.is_active and before['is_active']:
+    stop = bool(p.pk) and not p.is_active and before['is_active']
+    if stop:
         month = P.first_of(timezone.localdate())
         if any(i.program_id == p.pk for i, *_ in P.running(month)):
             fail('Chương trình đang chạy trong kế hoạch tháng này. Bỏ khỏi kế hoạch trước rồi mới ngưng.')
+        why, lesson = _text(d.get('reason'), 300), str(d.get('lesson') or '').strip()[:1000]
+        if not why or not lesson:
+            fail('Ghi lý do ngưng và bài học rút ra.')
+        Lesson.objects.create(text=lesson, program=p, created_by=user)
+        log(user, 'mkt.program.stop', p, summary=f'Ngưng chương trình {p.name}', changes={'is_active': [True, False]}, reason=why)
     p.save()
     changes = {**diff(before, _snap(p)), **{f'Thông tin: {items[k].name if k in items else k}': [was.get(k, ''), p.info.get(k, '')]
                                             for k in {**was, **p.info} if was.get(k, '') != p.info.get(k, '')}} if before else None
+    if stop and changes:
+        changes.pop('is_active', None)                                # đã ghi ở dòng Ngưng
     if before is None or changes:
         log(user, 'mkt.program.edit' if before else 'mkt.program.create', p, summary=f'Chương trình {p.name}', changes=changes)
 
@@ -158,7 +168,8 @@ def programs_view(request):
             _save_program(p, request.data, request.user)
             if request.data.get('run'):
                 _save_run(p, request.data['run'], request.user)
-        return Response(_program(p), status=201)
+            made = create_many(request.user, p, request.data['tasks']) if request.data.get('tasks') else []
+        return Response({**_program(p), 'made': len(made)}, status=201)
     if scope(request.user, 'mkt.read') == 'mine':
         raise PermissionDenied('Bạn không xem được chương trình quảng cáo.')
     month = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat())
@@ -188,7 +199,7 @@ def programs_view(request):
                              'draft_lines': [{'platform': x.platform, 'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget, 'leads': x.leads} for x in i.lines.all()]}
               for i in draft.items.all() if i.on} if draft else {}
     used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True)) | set(ContentTask.objects.filter(program__isnull=False).values_list('program', flat=True)) \
-        | set(Customer.objects.filter(program__isnull=False).values_list('program', flat=True))
+        | set(Customer.objects.filter(program__isnull=False).values_list('program', flat=True)) | set(AdCreative.objects.values_list('program', flat=True)) | set(Lesson.objects.filter(program__isnull=False).values_list('program', flat=True))
     return Response({
         'common': _common(month, draft) if can(request.user, 'mkt.manage') else None, 'direct': not duyet.build_chain(P.FLOW, request.user.role),
         'plan_draft': {'id': draft.pk, 'budget': sum(x['budget'] for v in inside.values() for x in v['draft_lines']), 'leads': sum(x['leads'] for v in inside.values() for x in v['draft_lines']), 'status': draft.status, 'version': draft.version, 'gaps': [{'at': k, 'text': t} for k, t in P.gaps(draft)] if draft.status != Plan.PENDING else []} if draft else None,
@@ -225,13 +236,14 @@ def _program_detail(p, month, user):
         v['got'], v['booked'], v['arrived'], v['closed'] = (won.get(k, {}).get(x, 0) for x in R.KEYS)
     msg = AdCost.objects.filter(program=p, date__gte=month, date__lt=P.next_month(month)).aggregate(s=Sum('msg'))['s']
     now = rows.get(month, {**none, 'got': 0, 'booked': 0, 'arrived': 0, 'closed': 0})
-    return {**_program(p, int(p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
+    return {**_program(p, int(p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists() or p.ads.exists() or p.lessons.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
             'borrowed': bool(item and hide), 'live': bool(live and not borrowed), 'can_set': manage and p.is_active and month >= P.first_of(timezone.localdate()),
             'result': {'msg': msg, 'cost': now['cost'], **{k: now[k] for k in ('got', 'booked', 'arrived', 'closed')}},
             'months': [{'month': f'{k:%Y-%m}', **v} for k, v in sorted(rows.items(), reverse=True)][:24],
             'tasks': [{'id': t.pk, 'title': t.title, 'type': t.type, 'status': t.status, 'due': t.due, 'step': next((s.name for s in t.steps.all() if s.order == t.current), '') if t.status == t.DOING else t.get_status_display()}
                       for t in p.tasks.exclude(status=ContentTask.CANCELLED).filter(Q(status__in=ContentTask.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps')[:100]],
-            'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'fields': list(x.changes), 'at': x.created_at}
+            'ads': ad_rows(p.ads.all(), user), 'lessons': [lesson_row(x) for x in p.lessons.select_related('program', 'created_by')], 'stages': dict(p.tasks.exclude(status=ContentTask.CANCELLED).order_by().values('stage').annotate(n=Count('pk')).values_list('stage', 'n')),
+            'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'fields': list(x.changes), 'reason': x.reason, 'action': x.action, 'at': x.created_at}
                     for x in ActivityLog.objects.filter(target_type='marketing.program', target_id=p.pk).exclude(action='mkt.cost')[:30]]}
 
 
@@ -252,15 +264,16 @@ def program_view(request, pk):
         if p is None:
             raise NotFound('Chương trình này không còn.')
         if request.method == 'DELETE':
-            if p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists():
-                fail('Chương trình đã có trong kế hoạch, đã có chi phí, việc nội dung hoặc khách, chỉ ngưng được.')
+            if p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists() or p.ads.exists() or p.lessons.exists():
+                fail('Chương trình đã có trong kế hoạch, đã có chi phí, việc nội dung, mẫu quảng cáo, bài học hoặc khách, chỉ ngưng được.')
             log(request.user, 'mkt.program.delete', p, summary=f'Chương trình {p.name}')
             p.delete()
             return Response(status=204)
         _save_program(p, request.data, request.user)
         if request.data.get('run'):
             _save_run(p, request.data['run'], request.user)
-    return Response(_program(p))
+        made = create_many(request.user, p, request.data['tasks']) if request.data.get('tasks') else []
+    return Response({**_program(p), 'made': len(made)})
 
 
 # ---- kế hoạch tháng ----

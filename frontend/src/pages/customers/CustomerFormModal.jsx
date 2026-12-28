@@ -5,7 +5,7 @@ import { getMktUsers, getTeleUsers, getServices, getAllUsers } from '../../api/l
 import { useCan, useCatalog, catalogOptions } from '../../store/configStore'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
-import ProgramPick, { TouchAgain, useProgramChoices } from '../../components/common/ProgramPick'
+import ProgramPick, { OriginPick, TouchAgain, useProgramChoices } from '../../components/common/ProgramPick'
 import toast from 'react-hot-toast'
 
 const DATA_TYPES = [
@@ -58,6 +58,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
     cskh: customer?.cskh ?? '',
     ads: customer?.ads ?? '',
     program: customer?.program ?? '',
+    origin: customer?.origin?.key ?? '',
     services_interest: customer?.services_interest ?? [],
     notes: customer?.notes ?? '',
   })
@@ -122,6 +123,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
         program: form.program || null,
         services_interest: form.services_interest,
       }
+      if (isEdit && form.origin === (customer.origin?.key ?? '')) delete payload.origin
       let res
       if (isEdit) {
         res = await updateCustomer(customer.id, payload)
@@ -199,12 +201,14 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Nguồn</label>
             <select className="input" value={form.source}
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
-              onChange={(e) => setForm(f => ({ ...f, source: e.target.value, ...(!isEdit && { program: '' }) }))}>
+              onChange={(e) => setForm(f => ({ ...f, source: e.target.value, ...(!isEdit && { program: '', origin: '' }) }))}>
               {catalogOptions(sources, form.source).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </div>
-          <ProgramPick choices={choices} value={form.program} name={customer?.program_name} onChange={v => set('program', v)} className="input" labelClass="block text-sm font-medium text-gray-700 mb-1"
+          <ProgramPick choices={choices} value={form.program} name={customer?.program_name} onChange={v => setForm(f => ({ ...f, program: v, ...(f.origin.startsWith('ad:') && { origin: '' }) }))} className="input" labelClass="block text-sm font-medium text-gray-700 mb-1"
             disabled={!canEditInfo || (!!customer?.program && !canAssignAds && !can('mkt.manage'))} style={!canEditInfo || (!!customer?.program && !canAssignAds && !can('mkt.manage')) ? lockStyle : undefined} />
+          {(!isEdit || customer.origin) && <OriginPick choices={choices} program={form.program} value={form.origin} name={customer?.origin?.name} onChange={(v, p) => setForm(f => ({ ...f, origin: v, ...(p && { program: p }) }))} className="input" labelClass="block text-sm font-medium text-gray-700 mb-1"
+            disabled={!canEditInfo || (!!customer?.origin?.key && !canAssignAds && !can('mkt.manage'))} style={!canEditInfo || (!!customer?.origin?.key && !canAssignAds && !can('mkt.manage')) ? lockStyle : undefined} />}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Loại data</label>
             <select className="input" value={form.data_type}

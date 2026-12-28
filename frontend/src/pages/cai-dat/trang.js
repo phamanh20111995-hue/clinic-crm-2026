@@ -32,6 +32,8 @@ export const GROUPS = [
     { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt' },
     { key: 'mkt-bo-phan', perm: MKT, label: 'Bộ phận, kênh', Icon: IconUsersGroup, find: 'content thiết kế quay dựng facebook tiktok người chỉ tiêu bài' },
     { key: 'mkt-noi-dung', perm: MKT, label: 'Đề bài, lỗi, kiểm tra', Icon: IconListCheck, find: 'mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },
+    { key: 'mkt-mau', perm: MKT, label: 'Bộ nội dung mẫu', Icon: IconRoute, find: 'tạo sẵn việc chương trình template bộ mẫu kênh ngày đăng' },
+    { key: 'mkt-cham', perm: MKT, label: 'Chấm mẫu, bài, video', Icon: IconPercentage, find: 'mẫu quảng cáo thắng nhàm gặp lại dừng xem 3 giây mở đầu yếu xem hết bài tốt kém mức giữa điểm sản lượng' },
     { key: 'mkt-kho', perm: MKT, label: 'Loại tư liệu', Icon: IconPhoto, find: 'kho ảnh video câu trả lời mẫu bộ nhận diện' },
     { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải kho tư liệu người viết đăng bài hạn ảnh khách' },
   ] },

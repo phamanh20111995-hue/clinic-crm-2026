@@ -14,6 +14,7 @@ from apps.quyen.views import needs
 from . import planning as P
 from . import results as R
 from .flow import fail
+from .quality import origins
 from .models import Program
 
 
@@ -47,7 +48,7 @@ def choices_view(request):
     if not any(can(request.user, x) for x in ('customers.create', 'customers.update', 'mkt.manage')):
         raise PermissionDenied('Bạn không có quyền tạo khách.')
     return Response({'need': get_setting('mkt.lead_need_program'), 'first': get_setting('mkt.lead_first'),
-                     'items': [{k: v for k, v in x.items() if k != 'runners'} for x in R.choices()]})
+                     'origins': origins(), 'items': [{k: v for k, v in x.items() if k != 'runners'} for x in R.choices()]})
 
 
 @api_view(['POST'])

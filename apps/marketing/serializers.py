@@ -6,7 +6,7 @@ from apps.cauhinh.services import catalog_items, check_catalog_code
 from apps.quyen.services import can
 
 from .flow import brief_count, brief_missing, can_act, step_of
-from .models import ContentTask, FixNote, MktRequest, Program, TaskComment, TaskVersion
+from .models import AdCreative, ContentTask, FixNote, MktRequest, Program, TaskComment, TaskVersion
 
 
 def name_of(u):
@@ -26,6 +26,7 @@ class TaskInput(serializers.Serializer):
     has_customer = serializers.BooleanField(required=False)
     due = serializers.DateField(error_messages={'required': 'Chọn ngày đăng.', 'invalid': 'Ngày đăng không hợp lệ.'})
     time = serializers.TimeField(required=False, allow_null=True)
+    ad_parent = serializers.PrimaryKeyRelatedField(queryset=AdCreative.objects.all(), allow_null=True, required=False, error_messages={'does_not_exist': 'Mẫu quảng cáo này không còn.'})
 
     def _code(self, kind, v, field):
         return check_catalog_code(kind, v, getattr(self.instance, field, None)) if v else v
@@ -99,7 +100,7 @@ def task_full(t, user, team, my_depts, request=None):
     from .assets import asset_brief
     from .hire_views import hire_row
     return {
-        **row, 'assets': [asset_brief(a) for a in t.assets.all()],
+        **row, 'ads': [{'id': a.pk, 'name': str(a)} for a in t.ads.all()], 'ad_parent_name': str(t.ad_parent) if t.ad_parent else '', 'assets': [asset_brief(a) for a in t.assets.all()],
         'hires': [hire_row(h, user) for h in t.hires.exclude(status='huy').select_related('freelancer', 'expense', 'task')],
         'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'captions': t.captions, 'results': t.results, 'can_result': can(user, 'mkt.create'), 'shoots': [{'id': s.pk, 'start': s.start, 'place': s.room.name if s.room else s.place} for s in t.shoots.filter(cancelled=False).select_related('room')], 'checks': t.checks,
         'can_edit': is_open and (manage or t.created_by_id == user.pk or row['can_act']),

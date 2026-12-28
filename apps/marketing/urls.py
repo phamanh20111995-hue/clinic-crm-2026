@@ -1,10 +1,20 @@
 from django.urls import path
 
-from . import assets, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
+from . import assets, bulk, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
 
 urlpatterns = [
     path('team/', views.team_view),
     path('tasks/', views.tasks_view),
+    path('tasks/batch/', bulk.batch_view),
+    path('ads/', quality.ads_view),
+    path('ads/<int:pk>/', quality.ad_view),
+    path('posts/', quality.posts_view),
+    path('media/', quality.media_view),
+    path('meeting/', quality.meeting_view),
+    path('decisions/', quality.decisions_view),
+    path('decisions/<int:pk>/', quality.decision_view),
+    path('lessons/', quality.lessons_view),
+    path('lessons/<int:pk>/', quality.lesson_view),
     path('tasks/preview/', views.preview_view),
     path('tasks/<int:pk>/', views.task_view),
     path('tasks/<int:pk>/<str:action>/', views.task_action),

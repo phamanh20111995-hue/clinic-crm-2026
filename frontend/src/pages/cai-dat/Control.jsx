@@ -18,5 +18,5 @@ export default function Control({ kind, label, value, disabled, onChange }) {
       {Array.from({ length: to - from + 1 }, (_, h) => <option key={h} value={h + from}>{String(h + from).padStart(2, '0')}:00</option>)}</select>
     return <span className="cd-unit">{pick(0, 'Giờ mở cửa', 0, 23)} đến {pick(1, 'Giờ đóng cửa', 1, 24)}</span>
   }
-  return <span className="cd-unit"><input type="number" min={kind.min} max={kind.max} className="cd-in num" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />{kind.unit}</span>
+  return <span className="cd-unit"><input type="number" style={kind.max >= 1e6 ? { width: 130 } : undefined} min={kind.min} max={kind.max} className="cd-in num" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />{kind.unit}</span>
 }

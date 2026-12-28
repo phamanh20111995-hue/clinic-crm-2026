@@ -56,6 +56,26 @@ export const HINH_THUC = [
   ] },
 ]
 
+export const CHAM = [
+  { title: 'Mẫu quảng cáo', Icon: IconSpeakerphone, rows: [
+    ['mkt.ad_min_cost', 'Chi từ bao nhiêu mới kết luận', 'Chưa đủ thì ghi Chưa đủ số. Đắt hay rẻ so với kế hoạch tháng, mức cho phép đặt ở trang Nền tảng, kế hoạch, chi phí.', { min: 0, max: 100000000, unit: 'đ' }],
+    ['mkt.ad_freq', 'Đã nhàm khi một người gặp lại quá', 'Nhiều hơn thì nên làm bản mới.', { min: 1, max: 50, unit: 'lần' }],
+    ['mkt.ad_hook', 'Mở đầu yếu khi dừng xem 3 giây dưới', 'Dùng cho cả video quảng cáo và video đăng trên kênh.', { min: 0, max: 100, unit: '%' }],
+  ] },
+  { title: 'Bài đăng', Icon: IconListCheck, rows: [
+    ['mkt.post_days', 'Chấm khi bài đăng đủ', 'Bài mới đăng số chưa ổn định nên chưa kết luận.', { min: 0, max: 60, unit: 'ngày' }],
+    ['mkt.post_good', 'Tốt khi đạt từ', 'So với mức giữa của các bài cùng kênh, cùng loại. Bài chấm theo lượt xem, quan tâm hay tin nhắn thì đặt ở Đề bài, lỗi, kiểm tra, mục Giai đoạn khách.', { min: 100, max: 1000, unit: '% mức giữa' }],
+    ['mkt.post_bad', 'Kém khi dưới', '', { min: 0, max: 100, unit: '% mức giữa' }],
+    ['mkt.post_min', 'Cần ít nhất', 'Ít bài quá thì ghi Ít bài để so.', { min: 1, max: 50, unit: 'bài khác để so' }],
+    ['mkt.post_window', 'So với các bài đăng trong', '', { min: 30, max: 730, unit: 'ngày gần nhất' }],
+  ] },
+  { title: 'Quay dựng, thiết kế', Icon: IconCalendarStats, rows: [
+    ['mkt.video_keep', 'Tụt giữa video khi xem hết dưới', '', { min: 0, max: 100, unit: '%' }],
+    ['mkt.point_video', 'Điểm sản lượng một video', 'Để so khối lượng làm được. Loại việc nào tính là video, ảnh thì đặt ở Quy trình, kanban.', { min: 0, max: 100, unit: 'điểm' }],
+    ['mkt.point_image', 'Điểm sản lượng một ảnh', '', { min: 0, max: 100, unit: 'điểm' }],
+  ] },
+]
+
 export const MARKETING = [
   { title: 'Việc nội dung', Icon: IconSpeakerphone, rows: [
     ['mkt.brief_min', 'Đề bài cần ít nhất', 'Đủ số mục này mới bắt đầu làm được. Danh sách mục đặt ở trang Đề bài, lỗi, kiểm tra.', { min: 0, max: 20, unit: 'mục' }],

@@ -13,11 +13,11 @@ export function PeopleOptions({ dept }) {
   return <><option value="">Chưa giao</option>{own.length > 0 && <optgroup label={depts[dept].name}>{own.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}{rest.length > 0 && <optgroup label="Bộ phận khác">{rest.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}</>
 }
 
-/** request: tạo việc từ một yêu cầu, xong thì yêu cầu thành Đã nhận. */
-export function NewTask({ request, onClose, onDone }) {
+/** request: tạo việc từ một yêu cầu, xong thì yêu cầu thành Đã nhận. preset: điền sẵn, dùng khi làm bản mới của một mẫu quảng cáo. */
+export function NewTask({ request, preset, onClose, onDone }) {
   const m = useMkt(), briefMin = useSetting('mkt.brief_min', 4)
   const pillars = useCatalog('mkt_pillar'), stages = useCatalog('mkt_stage'), types = active(m.types), channels = active(m.channels), briefs = active(m.briefs)
-  const [f, setF] = useState(() => ({ title: request?.title ?? '', type: '', program: null, channels: [], due: request && request.need_by > addDays(today(), 3) ? request.need_by : addDays(today(), 10), time: '19:00', pillar: '', stage: '', medical: false, has_customer: false, brief: request ? { msg: request.why } : {}, who: {} }))
+  const [f, setF] = useState(() => ({ title: request?.title ?? '', type: '', program: null, channels: [], due: request && request.need_by > addDays(today(), 3) ? request.need_by : addDays(today(), 10), time: '19:00', pillar: '', stage: '', medical: false, has_customer: false, brief: request ? { msg: request.why } : {}, who: {}, ...preset?.values }))
   const type = f.type || types[0]?.code || '', set = v => setF(x => ({ ...x, ...v }))
   const [steps, setSteps] = useState(null), [why, setWhy] = useState('')
   const doctor = f.medical || f.has_customer
@@ -36,6 +36,7 @@ export function NewTask({ request, onClose, onDone }) {
   }
   return (
     <Modal title={request ? `Nhận yêu cầu ${request.code}` : 'Tạo việc'} width={720} submitText="Tạo việc" ready={!!(f.title.trim() && type && f.channels.length && f.due && steps)} onClose={onClose} onSubmit={submit}>
+      {preset?.note && <div className="kh-note">{preset.note}</div>}
       {request && <div className="kh-note">{request.by} cần trước {dm(request.need_by)}. {request.why}</div>}
       <Field label="Tên việc" need><input autoFocus className="kh-in" maxLength={200} value={f.title} onChange={e => set({ title: e.target.value })} /></Field>
       <div className="kh-g2 w">

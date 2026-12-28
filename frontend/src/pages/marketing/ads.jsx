@@ -17,12 +17,12 @@ export function parseNum(raw) {
 /** Chi phí chia số người. max: mức cho phép, thấp hơn thì xanh, cao hơn thì đỏ. */
 export const Per = ({ cost, n, max }) => (n && cost ? <span className={max ? (cost / n > max ? 'kh-bad' : 'kh-good') : ''}>{vnd(cost / n)}</span> : '—')
 
-/** Ô số: gõ được 850k, 1,2tr; rời ô thì hiện có dấu chấm. Trống = 0. */
-export function NumIn({ value, onChange, label, width = 120, max, ...rest }) {
+/** Ô số: gõ được 850k, 1,2tr; rời ô thì hiện có dấu chấm. Trống = 0; nullable: trống là chưa nhập, khác với số 0. */
+export function NumIn({ value, onChange, label, width = 120, max, nullable, ...rest }) {
   const [text, setText] = useState(null), n = text === null ? value : parseNum(text), bad = Number.isNaN(n) || (max != null && n > max)
   return <input className="kh-in n" inputMode="numeric" aria-label={label} aria-invalid={bad || undefined} title={bad ? (max != null ? `Nhập số, tối đa ${nf(max)}` : 'Nhập số, ví dụ 850k hoặc 1,2tr') : undefined}
-    style={{ width, height: 30, textAlign: 'right', ...(bad && { borderColor: 'var(--rd)' }) }} value={text ?? (value ? nf(value) : '')} placeholder="0"
-    onChange={e => { setText(e.target.value); const v = parseNum(e.target.value); if (!Number.isNaN(v) && (max == null || (v ?? 0) <= max)) onChange(v ?? 0) }} onBlur={() => setText(null)} onFocus={e => e.target.select()} {...rest} />
+    style={{ width, height: 30, textAlign: 'right', ...(bad && { borderColor: 'var(--rd)' }) }} value={text ?? ((nullable ? value != null : value) ? nf(value) : '')} placeholder={nullable ? '' : '0'}
+    onChange={e => { setText(e.target.value); const v = parseNum(e.target.value); if (!Number.isNaN(v) && (max == null || (v ?? 0) <= max)) onChange(v ?? (nullable ? null : 0)) }} onBlur={() => setText(null)} onFocus={e => e.target.select()} {...rest} />
 }
 
 export const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }

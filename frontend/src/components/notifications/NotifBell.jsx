@@ -61,6 +61,8 @@ export default function NotifBell() {
       path = `/customers/${n.data.customer_id}?tab=${n.data.tab || 'thanhtoan'}`
     } else if (nType === 'mkt_task') {
       path = `/marketing?tab=toi&viec=${n.data?.task_id}`
+    } else if (nType === 'mkt_decision') {
+      path = '/marketing?tab=toi'
     } else if (nType === 'mkt_shoot') {
       path = '/marketing?tab=lichquay'
     } else if (nType === 'mkt_seed') {

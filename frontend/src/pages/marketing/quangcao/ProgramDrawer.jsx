@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { getLeads, getProgram } from '../../../api/marketing2'
 import { useCatalog } from '../../../store/configStore'
 import { Btn, Card, Drawer, Empty, Failed, Loading, Tag, dm } from '../../../components/khung'
+import BoMau from '../doluong/BoMau'
+import { AdTable } from '../doluong/MauQuangCao'
 import { dmt, useMkt } from '../viec/shared'
 import { Per, Platform, monthName, nf, vnd } from '../ads'
 
@@ -27,9 +29,9 @@ function Leads({ id, month, stamp }) {
 }
 
 export default function ProgramDrawer({ id, month, stamp, onEdit, goPlan, onClose }) {
-  const [p, setP] = useState(null), [failed, setFailed] = useState(false), items = useCatalog('mkt_program_info'), m = useMkt()
+  const [p, setP] = useState(null), [failed, setFailed] = useState(false), items = useCatalog('mkt_program_info'), stages = useCatalog('mkt_stage').filter(s => s.is_active), m = useMkt(), [mau, setMau] = useState(false)
   const load = useCallback(() => getProgram(id, month).then(r => { setP(r.data); setFailed(false) }).catch(() => setFailed(true)), [id, month])
-  useEffect(() => { load() }, [load, stamp])
+  useEffect(() => { load() }, [load, stamp, m.stamp])
   if (!p || p.id !== id) return <Drawer label="Chi tiết chương trình" onClose={onClose} head={<h2 style={{ flex: 1 }}>Chi tiết chương trình</h2>}>{failed ? <Failed onRetry={load} /> : <Loading />}</Drawer>
   const sum = k => p.run.lines.reduce((s, x) => s + x[k], 0), link = v => (/^https?:\/\/\S+$/.test(v ?? '') ? <a className="kh-lnk" style={{ color: 'var(--c1)' }} href={v} target="_blank" rel="noreferrer">{v}</a> : v)
   return <Drawer label={`Chi tiết ${p.name}`} onClose={onClose} head={<><h2>{p.name}</h2><Tag plain>{p.long_term ? 'Lâu dài' : 'Theo mùa'}</Tag>{!p.is_active && <Tag plain>Đã ngưng</Tag>}<span className="kh-r kh-fx">{onEdit && <Btn p onClick={() => onEdit(p)}>Sửa</Btn>}</span></>}>
@@ -45,9 +47,13 @@ export default function ProgramDrawer({ id, month, stamp, onEdit, goPlan, onClos
             <div className="kh-row"><b className="g">Cộng</b><b>{vnd(sum('budget'))}, {nf(sum('leads'))} SĐT</b></div></>}
         </Card>
         <Card title={`Kết quả ${monthName(month)}`}><Result r={p.result} target={p.months.find(x => x.month === month)?.leads} /></Card>
-        <Card title="Nội dung" extra={<Tag plain>{p.tasks.length}</Tag>}>{p.tasks.map(t => <div key={t.id} className="kh-row"><span style={{ flex: '1 1 0', minWidth: 0 }}><button type="button" className="kh-lnk" onClick={() => { onClose(); m.show(t.id) }}>{t.title}</button><div className="kh-mu kh-sm">{m.typeOf[t.type]?.name ?? t.type}</div></span><Tag plain tone={t.status === 'xong' ? 'ok' : ''}>{t.step}</Tag><span className="kh-mu kh-sm">đăng {dm(t.due)}</span></div>)}{!p.tasks.length && <div className="kh-bd kh-mu">Chưa có việc nào gắn chương trình này. Chọn chương trình khi tạo việc hoặc sửa việc.</div>}</Card>
+        <Card title="Nội dung" extra={<><Tag plain>{p.tasks.length}</Tag>{p.is_active && m.can('mkt.create') && <span className="kh-r"><Btn s onClick={() => setMau(true)}>Tạo việc theo bộ mẫu</Btn></span>}</>}>{p.tasks.map(t => <div key={t.id} className="kh-row"><span style={{ flex: '1 1 0', minWidth: 0 }}><button type="button" className="kh-lnk" onClick={() => { onClose(); m.show(t.id) }}>{t.title}</button><div className="kh-mu kh-sm">{m.typeOf[t.type]?.name ?? t.type}</div></span><Tag plain tone={t.status === 'xong' ? 'ok' : ''}>{t.step}</Tag><span className="kh-mu kh-sm">đăng {dm(t.due)}</span></div>)}{!p.tasks.length && <div className="kh-bd kh-mu">Chưa có việc nào gắn chương trình này. Chọn chương trình khi tạo việc hoặc sửa việc.</div>}
+          {Object.keys(p.stages).length > 0 && <div className="kh-bd kh-sm" style={{ borderTop: '1px solid var(--ln2)' }}>Từ trước tới nay: {stages.map((s, i) => <span key={s.code}>{i > 0 && ', '}{s.name.toLowerCase()} {p.stages[s.code] ? <b>{p.stages[s.code]}</b> : <span className="kh-bad">chưa có</span>}</span>)}.</div>}</Card>
         <Card title="Các tháng đã chạy">{!p.months.length ? <div className="kh-bd kh-mu">Chưa có tháng nào chạy.</div> : p.months.map(x => <div key={x.month} className="kh-row" style={{ alignItems: 'flex-start' }}><b style={{ width: 66 }}>{x.month.slice(5)}/{x.month.slice(0, 4)}</b><span style={{ flex: '1 1 0', minWidth: 0 }}>{x.offer || <span className="kh-mu">Không có ưu đãi</span>}{x.condition && <div className="kh-mu kh-sm">{x.condition}</div>}</span><span style={{ textAlign: 'right' }}>{nf(x.got)} SĐT, {nf(x.arrived)} đến, {nf(x.closed)} chốt<div className="kh-mu kh-sm">Chi {vnd(x.cost)}{x.got > 0 && x.cost > 0 && `, ${vnd(x.cost / x.got)} mỗi SĐT`}</div>{x.budget > 0 && <div className="kh-mu kh-sm">Kế hoạch {vnd(x.budget)}, {nf(x.leads)} SĐT</div>}</span></div>)}</Card>
-        <Card title="Lịch sử sửa">{p.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g"><b>{l.by}</b> {l.fields.length ? `sửa ${l.fields.map(k => FIELD[k] ?? k.replace('Thông tin: ', '').toLowerCase()).join(', ')}` : 'thêm chương trình'}</span></div>)}{!p.log.length && <div className="kh-bd kh-mu">Chưa sửa lần nào.</div>}</Card>
+        <Card title="Bài học">{p.lessons.map(x => <div key={x.id} className="kh-row"><span className="td-g" style={{ whiteSpace: 'pre-wrap' }}>{x.text}<div className="kh-mu kh-sm">{x.by}, {day(x.at.slice(0, 10))}</div></span></div>)}{!p.lessons.length && <div className="kh-bd kh-mu">Ghi khi ngưng chương trình, hoặc ở Đo lường, Họp tuần.</div>}</Card>
+        <Card title="Lịch sử sửa">{p.log.map(l => <div key={l.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="kh-mu kh-sm" style={{ width: 82 }}>{dmt(l.at)}</span><span className="g"><b>{l.by}</b> {l.fields.length && l.action !== 'mkt.program.stop' ? `sửa ${l.fields.map(k => FIELD[k] ?? k.replace('Thông tin: ', '').toLowerCase()).join(', ')}` : l.action === 'mkt.program.stop' ? `ngưng chương trình. ${l.reason}` : 'thêm chương trình'}</span></div>)}{!p.log.length && <div className="kh-bd kh-mu">Chưa sửa lần nào.</div>}</Card>
       </div>
-    </div></Drawer>
+    </div>
+    {p.ads.length > 0 && <div style={{ marginTop: 9 }}><Card title="Mẫu quảng cáo" extra={<Tag plain>{p.ads.length}</Tag>}><AdTable rows={p.ads} /></Card></div>}
+    {mau && <BoMau program={p} onClose={() => setMau(false)} />}</Drawer>
 }

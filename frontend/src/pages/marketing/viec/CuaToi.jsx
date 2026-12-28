@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { IconPaperclip } from '@tabler/icons-react'
 import { actAsset, answerSeedAsk, getAssets, getSeedAsks, getTasks } from '../../../api/marketing2'
 import { Avatar, Body, Btn, Card, Failed, Kpis, Loading, Tag, dm, showErr } from '../../../components/khung'
+import { Decision } from '../doluong/HopTuan'
 import { Channels, Clock, NextBtn, StepTag, curStep, dmt, today, useMkt } from './shared'
 
 const useTasks = params => {
@@ -14,12 +15,13 @@ const Title = ({ t, children }) => { const { show, typeOf } = useMkt(); return <
 const byDue = (a, b) => b.late - a.late || curStep(a).due.localeCompare(curStep(b).due)
 
 export default function CuaToi() {
-  const { show, team, manage } = useMkt(), m0 = `${today().slice(0, 8)}01`, { rows, state } = useTasks({ from: m0, to: '2999-12-31' })
+  const { show, team, manage, refresh } = useMkt(), m0 = `${today().slice(0, 8)}01`, { rows, state } = useTasks({ from: m0, to: '2999-12-31' })
   const { now, next, did } = useMemo(() => ({ now: (rows ?? []).filter(t => t.mine === 'now').sort(byDue), next: (rows ?? []).filter(t => t.mine === 'next').sort(byDue), did: (rows ?? []).filter(t => t.status === 'xong' && t.i_did) }), [rows])
   if (state) return <Body>{state}</Body>
   return <Body>
     <Kpis items={[{ label: 'Đến lượt tôi', value: now.length, tone: now.length ? 'bl' : '' }, { label: 'Đang trễ', value: now.filter(t => t.late).length, tone: now.some(t => t.late) ? 'rd' : '' }, { label: 'Sắp tới lượt', value: next.length }, { label: 'Tôi tham gia, đã đăng tháng này', value: did.length, tone: 'ok' }]} />
     {!manage && !team.mine.length && team.depts.length > 0 && <div className="kh-note wa">Bạn chưa thuộc bộ phận nào của Marketing nên chưa được giao việc. Lead thêm bạn ở Cài đặt, Marketing, Bộ phận và kênh.</div>}
+    {team.decisions?.length > 0 && <Card title="Việc từ họp tuần" extra={<Tag plain tone="wa">{team.decisions.length}</Tag>}>{team.decisions.map(x => <Decision key={x.id} x={x} onDone={refresh} />)}</Card>}
     <div className="kh-two">
       <Card title="Đến lượt tôi">{now.map(t => { const s = curStep(t), review = t.status === 'lam' && s.kind === 'duyet'; return <div key={t.id} className="kh-row"><Clock t={t} /><Title t={t} /><span className="kh-sm"><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />hạn {dm(s.due)}</span>{review ? <Btn s p onClick={() => show(t.id)}>Xem và duyệt</Btn> : t.status === 'cho' && t.brief_missing ? <Btn s p onClick={() => show(t.id)}>Bổ sung đề bài</Btn> : <NextBtn t={t} p />}</div> })}{!now.length && <div className="kh-bd kh-mu">Không có việc nào đang chờ bạn.</div>}</Card>
       <Card title="Sắp tới lượt" extra={<span className="kh-mu kh-sm">Đang ở người trước</span>}>{next.map(t => { const s = curStep(t); return <div key={t.id} className="kh-row"><Avatar name={s.assignee_name} /><Title t={t} /><span className="kh-sm">Đang ở: <b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />{t.my_step ? `Bạn làm: ${t.my_step.name}, hạn ${dm(t.my_step.due)}` : `hạn ${dm(s.due)}`}</span></div> })}{!next.length && <div className="kh-bd kh-mu">Chưa có việc nào sắp tới.</div>}</Card>

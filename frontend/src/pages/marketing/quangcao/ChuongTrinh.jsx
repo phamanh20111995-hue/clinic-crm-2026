@@ -3,12 +3,13 @@ import toast from 'react-hot-toast'
 import { IconPlus } from '@tabler/icons-react'
 import { actPlan, deleteProgram, getPrograms, updateProgram } from '../../../api/marketing2'
 import { useCan, useSetting } from '../../../store/configStore'
-import { Bar, Body, Btn, HeadActions, Check, Empty, Failed, Loading, Menu, Modal, Tag, showErr, useUrlState } from '../../../components/khung'
+import { Bar, Body, Btn, HeadActions, Check, Empty, Failed, Field, Loading, Menu, Modal, Tag, showErr, useUrlState } from '../../../components/khung'
 import { Month, Per, Platform, monthName, nf, short, thisMonth, vnd } from '../ads'
 import { useMkt } from '../viec/shared'
 import { ProgramForm, SendPlan } from './ProgramForm'
 import ProgramDrawer from './ProgramDrawer'
 import GanKhach from './GanKhach'
+import BoMau from '../doluong/BoMau'
 import './theodoi.css'
 
 const HEALTH = { ok: 'Tốt', wa: 'Cần để ý', rd: 'Có vấn đề' }
@@ -16,7 +17,7 @@ const HEALTH = { ok: 'Tốt', wa: 'Cần để ý', rd: 'Có vấn đề' }
 export default function ChuongTrinh({ adding, setAdding, goPlan }) {
   const can = useCan(), { refresh } = useMkt(), manage = can('mkt.manage'), over = useSetting('mkt.over_pct', 100), dear = useSetting('mkt.cpl_over_pct', 10)
   const [f, set] = useUrlState({ thang: thisMonth(), het: '', ct: '', gan: '' })
-  const [d, setD] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null), [del, setDel] = useState(null), [stamp, setStamp] = useState(0)
+  const [d, setD] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null), [del, setDel] = useState(null), [stop, setStop] = useState(null), [mau, setMau] = useState(null), [stamp, setStamp] = useState(0)
   const load = useCallback(() => getPrograms(f.thang).then(r => { setD(r.data); setFailed(false) }).catch(() => setFailed(true)), [f.thang])
   useEffect(() => { load() }, [load])
   const done = () => { setStamp(n => n + 1); refresh(); return load() }
@@ -47,7 +48,7 @@ export default function ChuongTrinh({ adding, setAdding, goPlan }) {
         <tbody>{rows.map(p => { const on = p.lines.some(x => x.on); return <Fragment key={p.id}>
           <tr style={{ background: '#fafbfd' }}><td style={{ minWidth: 190 }}><button type="button" className="kh-lnk" onClick={() => set({ ct: String(p.id) })}>{p.name}</button><div className="kh-mu kh-sm">{[p.long_term ? 'Lâu dài' : 'Theo mùa', p.service_name, p.doctor_name, p.clinic_name].filter(Boolean).join(', ')}</div></td><td style={{ minWidth: 180 }}>{p.offer || '—'}{p.condition && <div className="kh-mu kh-sm">{p.condition}</div>}<Faint show={diff(p, p.offer + p.condition, (p.draft_offer ?? '') + (p.draft_condition ?? ''))}>{[p.draft_offer, p.draft_condition].filter(Boolean).join('. ') || 'chưa ghi ưu đãi'}</Faint></td><Nums x={whole(p)} b="b" note={<Faint show={diff(p, sum(p, 'leads'), dl(p).leads)}>{nf(dl(p).leads)}</Faint>} /><td>{p.lines.length ? <Money cost={sum(p, 'cost')} budget={sum(p, 'budget')} /> : '—'}<Faint show={diff(p, sum(p, 'budget'), dl(p).budget)}>{vnd(dl(p).budget)}</Faint></td><td style={{ whiteSpace: 'nowrap' }}>{p.tasks.n ? `${p.tasks.done}/${p.tasks.n} đã đăng` : '—'}</td>
             <td>{!p.is_active ? <Tag plain>Đã ngưng</Tag> : on ? (f.thang > thisMonth() ? <Tag tone="ok">Đã duyệt, chưa chạy</Tag> : <Tag tone="bl">Đang chạy</Tag>) : !p.draft && <Tag plain>Chưa có kế hoạch</Tag>} {p.is_active && p.draft && <Tag tone="wa">{p.draft === 'pending' ? 'Chờ duyệt' : 'Bản nháp'}</Tag>}</td>
-            {manage && <td className="act"><Menu label={`Thao tác ${p.name}`} items={[['Sửa', () => setAsk(p)], [p.is_active ? 'Ngưng dùng' : 'Dùng lại', () => act(() => updateProgram(p.id, { is_active: !p.is_active }), p.is_active ? 'Đã ngưng, số cũ vẫn còn' : 'Đã dùng lại')], !p.used && ['Xoá', () => setDel(p)]]} /></td>}</tr>
+            {manage && <td className="act"><Menu label={`Thao tác ${p.name}`} items={[['Sửa', () => setAsk(p)], p.is_active && can('mkt.create') && ['Tạo việc theo bộ mẫu', () => setMau(p)], p.is_active ? ['Ngưng, ghi bài học', () => setStop(p)] : ['Dùng lại', () => act(() => updateProgram(p.id, { is_active: true }), 'Đã dùng lại')], !p.used && ['Xoá', () => setDel(p)]]} /></td>}</tr>
           {p.lines.map(x => <tr key={x.platform}><td style={{ paddingLeft: 28 }}><Platform code={x.platform} /> {x.on && (x.runner_name ? <span className="kh-mu kh-sm">{x.runner_name}</span> : <span className="kh-bad kh-sm">Chưa giao người chạy</span>)}</td><td>{x.on ? x.health && <><Tag tone={x.health.level}>{HEALTH[x.health.level]}</Tag> <span className="kh-mu kh-sm">{x.health.text}</span></> : <span className="kh-mu">Không có trong kế hoạch tháng này</span>}</td><Nums x={x} /><td><Money cost={x.cost} budget={x.budget} /></td><td /><td />{manage && <td className="act" />}</tr>)}
           {p.draft && !on && p.draft_lines.map(x => <tr key={`n${x.platform}`} className="ct-nh"><td style={{ paddingLeft: 28 }}><Platform code={x.platform} /> <span className="kh-mu kh-sm">{x.runner_name || 'chưa giao người chạy'}</span></td><td className="kh-mu kh-sm">{draftName}, chưa chạy</td><td className="n kh-mu">{nf(x.leads)}</td><td className="n kh-mu">{x.leads ? vnd(x.budget / x.leads) : '—'}</td><td /><td /><td className="kh-mu">{vnd(x.budget)}</td><td /><td />{manage && <td className="act" />}</tr>)}
         </Fragment> })}</tbody>
@@ -56,6 +57,15 @@ export default function ChuongTrinh({ adding, setAdding, goPlan }) {
     {sending && <SendPlan month={f.thang} budget={plan.budget} leads={plan.leads} onClose={() => setSending(false)} onSend={send} />}
     {f.ct && <ProgramDrawer id={+f.ct} month={f.thang} stamp={stamp} onEdit={manage ? setAsk : undefined} goPlan={can('mkt.plan') ? goPlan : undefined} onClose={() => set({ ct: '' })} />}
     {f.gan && <GanKhach month={f.thang} onClose={() => set({ gan: '' })} onDone={done} />}
+    {mau && <BoMau program={mau} onClose={() => setMau(null)} />}
+    {stop && <StopForm p={stop} onClose={() => setStop(null)} onDone={done} />}
     {del && <Modal title="Xoá chương trình?" submitText="Xoá" danger onClose={() => setDel(null)} onSubmit={async () => { await deleteProgram(del.id); toast.success('Đã xoá'); done() }}><div>Xoá hẳn "{del.name}". Chương trình này chưa có trong kế hoạch nào và chưa có chi phí.</div></Modal>}
   </Body>
+}
+
+function StopForm({ p, onClose, onDone }) {
+  const [f, setF] = useState({ reason: '', lesson: '' })
+  return <Modal title={`Ngưng chương trình: ${p.name}`} submitText="Ngưng" ready={!!(f.reason.trim() && f.lesson.trim())} onClose={onClose} onSubmit={async () => { await updateProgram(p.id, { is_active: false, ...f }); toast.success('Đã ngưng, số cũ vẫn còn, bài học đã lưu'); await onDone() }}>
+    <Field label="Lý do ngưng" need><input autoFocus className="kh-in" maxLength={300} placeholder="Ví dụ: Hết mùa, chuyển ngân sách sang trị nám" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} /></Field>
+    <Field label="Bài học rút ra" need help="Lưu ở Đo lường, Họp tuần, để chương trình sau dùng lại."><textarea rows={3} maxLength={1000} className="kh-in" placeholder="Điều gì ra khách tốt, điều gì lần sau không làm nữa" value={f.lesson} onChange={e => setF({ ...f, lesson: e.target.value })} /></Field></Modal>
 }
