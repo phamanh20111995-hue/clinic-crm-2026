@@ -34,4 +34,12 @@ const useAuthStore = create(
   )
 )
 
+/** Vào phiên mới từ câu trả lời của máy chủ: đăng nhập, đặt mật khẩu qua link, đổi mật khẩu. */
+export function startSession(data) {
+  const u = data.user
+  localStorage.setItem('access_token', data.access)
+  localStorage.setItem('refresh_token', data.refresh)
+  useAuthStore.getState().setAuth({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, role_display: u.role_display, avatar: u.avatar }, data.access, data.refresh)
+}
+
 export default useAuthStore

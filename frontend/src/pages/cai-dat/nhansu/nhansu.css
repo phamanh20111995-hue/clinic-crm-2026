@@ -1,0 +1,14 @@
+/* Trang Nhân viên, tài khoản (bản mẫu crm_tai_khoan_demo.html) */
+.cd { --c1: #6d28d9; --c1s: #f1ebfd; --c1h: #5b21b6; --mu: #5b6780; --ln: #dfe4ee; --ln2: #edf0f6; --ok: #15803d; --okb: #e2f6e9; --wa: #92400e; --wab: #fdefd9; --rd: #b91c1c; --rdb: #fde8e8; --bl: #1d4ed8; --blb: #e3eeff; --grb: #eff2f7 }
+.tk-n { display: flex; gap: 10px; align-items: center } .cd-tw .tk-n { min-width: 205px } .tk-n .kh-av { width: 32px; height: 32px; font-size: 12px }
+.cd .tk-l { font-weight: 600; color: #0f2044; padding: 0 } .cd .tk-l:hover { color: #6d28d9; text-decoration: underline }
+.tk-t { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; max-width: 210px } .cd-main .kh-tag { font-size: 12px }
+.tk-miss { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 11px 16px } .tk-miss b { font-weight: 600 } .tk-miss .cd-chips { flex-basis: 100% }
+.cd h3.tk-h { margin: 4px 0 -4px; font-size: 13px; font-weight: 600; color: #5b21b6; border-bottom: 1px solid #e3e8f1; padding-bottom: 6px }
+.cd .cd-chip.tk-c { border: 1px solid #cfd7e5; background: #fff } .cd .cd-chip.tk-c.on { background: #ede9fe; border-color: #6d28d9; color: #5b21b6; font-weight: 600 }
+.tk-r { color: #b91c1c; font-style: normal }
+.tk-ck { display: flex; gap: 8px; align-items: center; cursor: pointer } .tk-ck input { accent-color: #6d28d9; width: 16px; height: 16px; flex: none }
+.tk-h2 { display: grid; grid-template-columns: 1fr 250px; gap: 14px; align-items: center; border-top: 1px solid #e3e8f1; padding: 9px 0 }
+.tk-pr { overflow-x: auto } .cd .tk-pr table { width: 100%; border-collapse: collapse; min-width: 760px } .cd .tk-pr th { position: static } .cd .tk-pr th, .cd .tk-pr td { padding: 7px 8px; vertical-align: top } .tk-pr td:nth-child(4) { min-width: 120px }
+.cd-dl .cd-two { align-items: start } .cd-dl .cd-note { margin: 0 }
+@media (max-width: 820px) { .tk-h2 { grid-template-columns: 1fr } .tk-tw { flex: none } .tk-tw table { min-width: 900px } }

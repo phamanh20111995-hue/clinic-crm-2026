@@ -1,7 +1,9 @@
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from django.contrib.auth.password_validation import validate_password
-from .models import User, Clinic, ROLE_CHOICES
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from django.contrib.auth.models import update_last_login
+from rest_framework.exceptions import AuthenticationFailed
+from . import security
+from .models import User, Clinic
 from .scoping import sees_all_clinics
 
 
@@ -14,40 +16,46 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         token['email'] = user.email
         token['display_name'] = user.display_name
         token['role'] = user.role
+        token['sn'] = user.session_no
         return token
 
+    @classmethod
+    def session_for(cls, user):
+        """Phiên đăng nhập mới. Dùng cho đăng nhập, đặt mật khẩu qua link, đổi mật khẩu."""
+        refresh = cls.get_token(user)
+        update_last_login(None, user)
+        return {'refresh': str(refresh), 'access': str(refresh.access_token), 'user': {
+            'id': user.id,
+            'email': user.email,
+            'display_name': user.display_name,
+            'role': user.role,
+            'custom_role': user.custom_role,
+            'role_display': user.get_role_display(),
+            'avatar': user.avatar.url if user.avatar else None,
+        }}
+
     def validate(self, attrs):
-        data = super().validate(attrs)
-        data['user'] = {
-            'id': self.user.id,
-            'email': self.user.email,
-            'display_name': self.user.display_name,
-            'role': self.user.role,
-            'custom_role': self.user.custom_role,
-            'role_display': self.user.get_role_display(),
-            'avatar': self.user.avatar.url if self.user.avatar else None,
-        }
-        return data
+        """Ô email nhận email, số điện thoại hoặc tên đăng nhập."""
+        user, raw = security.find_login(attrs['email']), attrs['password']
+        if user is None:
+            User().set_password(raw)        # tốn thời gian như khi có tài khoản, để không dò được ai có tài khoản
+            ok = False
+        else:
+            ok = security.guarded_check(user, 'login', lambda: user.check_password(raw))
+        if not ok:
+            raise AuthenticationFailed('Tài khoản hoặc mật khẩu không đúng.')
+        if not user.is_active:
+            raise AuthenticationFailed('Tài khoản đã bị khoá. Liên hệ quản lý.')
+        return self.session_for(user)
 
 
-class UserListSerializer(serializers.ModelSerializer):
-    role_display = serializers.CharField(source='get_role_display', read_only=True)
-    role_key = serializers.CharField(read_only=True)
-    display_name = serializers.CharField(read_only=True)
-    home_clinic = serializers.PrimaryKeyRelatedField(read_only=True)
-    assigned_clinics = serializers.SerializerMethodField()
-
-    def get_assigned_clinics(self, obj):
-        return [{'id': a.clinic_id, 'name': a.clinic.name}
-                for a in obj.clinic_access.select_related('clinic').all()]
-
-    class Meta:
-        model = User
-        fields = [
-            'id', 'email', 'display_name', 'first_name', 'last_name',
-            'phone', 'role', 'role_key', 'role_display', 'avatar', 'is_active', 'created_at',
-            'home_clinic', 'assigned_clinics',
-        ]
+class SessionRefreshSerializer(TokenRefreshSerializer):
+    def validate(self, attrs):
+        token = self.token_class(attrs['refresh'])
+        user = User.objects.filter(pk=token.get('user_id')).first()
+        if user is None or not security.session_ok(user, token):
+            raise AuthenticationFailed('Phiên đăng nhập đã hết hiệu lực. Đăng nhập lại.')
+        return super().validate(attrs)
 
 
 class UserDetailSerializer(serializers.ModelSerializer):
@@ -87,90 +95,13 @@ class MeUpdateSerializer(serializers.ModelSerializer):
         fields = ['first_name', 'last_name', 'phone', 'avatar',
                   'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact']
 
-
-def _guard_owner(serializer, attrs):
-    """Chi Chu DN moi tao, sua hoac phong ai do thanh Chu DN (chan tu nang quyen)."""
-    me = getattr(serializer.context.get('request'), 'user', None)
-    target = getattr(serializer.instance, 'role', None)
-    if 'CHU_DN' in (attrs.get('role'), target) and getattr(me, 'role', None) != 'CHU_DN':
-        raise serializers.ValidationError({'detail': 'Chỉ Chủ doanh nghiệp mới sửa được tài khoản Chủ doanh nghiệp.'})
-
-
-class RoleKeyMixin:
-    """Ô role nhận cả mã vai tự tạo: tách thành role (vai gốc) + custom_role."""
-    def to_internal_value(self, data):
-        from apps.quyen.services import clear_cache, custom_roles
-        clear_cache()
-        picked = custom_roles().get(data.get('role'))
-        if picked:
-            data = {**{k: data[k] for k in data}, 'role': picked.base}
-        value = super().to_internal_value(data)
-        if 'role' in value:
-            value['custom_role'] = picked.code if picked else ''
-        return value
-
-
-class UserCreateSerializer(RoleKeyMixin, serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, validators=[validate_password])
-    password_confirm = serializers.CharField(write_only=True)
-
-    class Meta:
-        model = User
-        fields = [
-            'email', 'username', 'first_name', 'last_name',
-            'phone', 'role', 'password', 'password_confirm',
-        ]
-
     def validate(self, attrs):
-        if attrs['password'] != attrs.pop('password_confirm'):
-            raise serializers.ValidationError({'password_confirm': 'Mật khẩu không khớp.'})
-        _guard_owner(self, attrs)
-        return attrs
-
-    def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
-
-
-class UserUpdateSerializer(RoleKeyMixin, serializers.ModelSerializer):
-    clinic_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False)
-
-    class Meta:
-        model = User
-        fields = ['first_name', 'last_name', 'phone', 'avatar', 'role', 'is_active',
-                  'home_clinic', 'clinic_ids']
-
-    def validate(self, attrs):
-        clinic_ids = attrs.get('clinic_ids')
-        home = attrs.get('home_clinic', getattr(self.instance, 'home_clinic', None))
-        if clinic_ids is not None and home is not None and home.id not in clinic_ids:
-            raise serializers.ValidationError({'home_clinic': 'Co so chinh phai nam trong cac co so da gan.'})
-        _guard_owner(self, attrs)
-        return attrs
-
-    def update(self, instance, validated_data):
-        clinic_ids = validated_data.pop('clinic_ids', None)
-        user = super().update(instance, validated_data)
-        if clinic_ids is not None:
-            from .models import UserClinicAccess
-            UserClinicAccess.objects.filter(user=user).exclude(clinic_id__in=clinic_ids).delete()
-            for cid in clinic_ids:
-                UserClinicAccess.objects.get_or_create(user=user, clinic_id=cid)
-        return user
-
-
-class ChangePasswordSerializer(serializers.Serializer):
-    old_password = serializers.CharField(write_only=True)
-    new_password = serializers.CharField(write_only=True, validators=[validate_password])
-    new_password_confirm = serializers.CharField(write_only=True)
-
-    def validate_old_password(self, value):
-        if not self.context['request'].user.check_password(value):
-            raise serializers.ValidationError('Mật khẩu cũ không đúng.')
-        return value
-
-    def validate(self, attrs):
-        if attrs['new_password'] != attrs['new_password_confirm']:
-            raise serializers.ValidationError({'new_password_confirm': 'Mật khẩu mới không khớp.'})
+        """Số điện thoại, email dùng để đăng nhập và lấy lại mật khẩu: đổi thì phải nhập mật khẩu."""
+        me = self.instance
+        if 'phone' in attrs:
+            attrs['phone'] = security.clean_phone(attrs['phone'], me, required=bool(me.phone)) if security.digits(attrs['phone']) != security.digits(me.phone) else me.phone
+            if attrs['phone'] != me.phone:
+                security.need_password(me, self.initial_data.get('password'))
         return attrs
 
 

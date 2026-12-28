@@ -247,8 +247,8 @@ class RoleScreenTests(Base):
 
     def test_manager_cannot_become_or_touch_owner(self):
         url = lambda r: f"/api/auth/users/{self.u[r].id}/"
-        self.assertEqual(self.call('QUAN_LY', 'patch', url('SALE'), {'role': 'CHU_DN'}).status_code, 400)
-        self.assertEqual(self.call('QUAN_LY', 'patch', url('CHU_DN'), {'role': 'SALE'}).status_code, 400)
+        self.assertEqual(self.call('QUAN_LY', 'patch', url('SALE'), {'role': 'CHU_DN'}).status_code, 403)
+        self.assertEqual(self.call('QUAN_LY', 'patch', url('CHU_DN'), {'role': 'SALE'}).status_code, 403)
         self.assertEqual(self.call('QUAN_LY', 'delete', url('CHU_DN')).status_code, 403)
         self.assertEqual(self.call('QUAN_LY', 'patch', url('SALE'), {'first_name': 'A'}).status_code, 200)
         self.assertEqual(self.call('CHU_DN', 'patch', url('SALE'), {'role': 'CHU_DN'}).status_code, 200)

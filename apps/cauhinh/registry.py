@@ -184,6 +184,13 @@ SETTINGS = {
     'mkt.close_when': Def('approved', _choice('submitted', 'approved', 'paid'), 'Thế nào là khách chốt', per_clinic=False),
     'mkt.event_month': Def('cutoff', _choice('cutoff', 'lead', 'event'), 'Khách đến, chốt tính vào tháng nào', per_clinic=False),
     'mkt.cutoff_day': Def(10, _int(1, 28), 'Ngày chốt của tháng sau', per_clinic=False),
+    # Tài khoản (apps/accounts/security.py). Nới lỏng là giảm bảo mật nên chỉ Chủ DN đổi được
+    'auth.invite_days': Def(7, _int(1, 30), 'Hạn của link mời', per_clinic=False, owner_only=True),
+    'auth.min_password': Def(8, _int(8, 30), 'Mật khẩu tối thiểu', per_clinic=False, owner_only=True),
+    'auth.tries': Def(5, _int(3, 20), 'Nhập sai mật khẩu liên tiếp', per_clinic=False, owner_only=True),
+    'auth.forgot': Def(True, _bool, 'Nhân viên tự lấy lại mật khẩu', per_clinic=False, owner_only=True),
+    'auth.code_minutes': Def(10, _int(3, 30), 'Mã xác thực dùng được trong', per_clinic=False, owner_only=True),
+    'auth.need_handover': Def(True, _bool, 'Bắt buộc chọn người nhận việc khi khoá', per_clinic=False, owner_only=True),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)

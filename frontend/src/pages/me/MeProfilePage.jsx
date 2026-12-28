@@ -6,7 +6,7 @@ import {
   IconUserCircle, IconChartBar, IconFingerprint, IconCalendarTime,
   IconCoin, IconCalendarOff, IconDeviceLaptop, IconId, IconCalendarStats,
 } from '@tabler/icons-react'
-import useAuthStore from '../../store/authStore'
+import useAuthStore, { startSession } from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
 import AppLayout from '../../components/layout/AppLayout'
 import { getSalaryMonthly } from '../../api/ketoan'
@@ -14,8 +14,8 @@ import { getMe, updateMe, changePassword } from '../../api/auth'
 import ChiTietCongModal from '../ketoan/modals/ChiTietCongModal'
 import toast from 'react-hot-toast'
 
-const EDITABLE = ['first_name', 'last_name', 'phone', 'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact']
-const editableFrom = (d) => Object.fromEntries(EDITABLE.map(k => [k, d?.[k] ?? '']))
+const EDITABLE = ['phone', 'dob', 'address', 'bank_account', 'bank_name', 'emergency_contact']
+const editableFrom = (d) => ({ ...Object.fromEntries(EDITABLE.map(k => [k, d?.[k] || (k === 'dob' ? null : '')])), name: d?.display_name ?? '', password: '' })
 
 const ACCENT = '#6d28d9'
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
@@ -118,18 +118,22 @@ export default function MeProfilePage() {
 
   useEffect(() => { getMe().then(r => { setProfile(r.data); setForm(editableFrom(r.data)) }).catch(() => {}) }, [])
 
+  const phoneChanged = (form.phone ?? '').replace(/\D/g, '') !== (profile?.phone ?? '').replace(/\D/g, '')
   const saveProfile = () => {
+    const { name, password, ...rest } = form
+    if (!name.trim()) return toast.error('Nhập họ và tên')
+    if (phoneChanged && !password) return toast.error('Nhập mật khẩu của bạn để đổi số điện thoại')
     setSaving(true)
-    updateMe(form).then(r => { setProfile(r.data); setForm(editableFrom(r.data)); setEditing(false); toast.success('Đã cập nhật hồ sơ') })
-      .catch(e => toast.error(e.response?.data?.detail || 'Lỗi lưu hồ sơ'))
+    updateMe({ ...rest, dob: rest.dob || null, ...(name.trim() !== profile?.display_name ? { first_name: name.trim().replace(/\s+/g, ' '), last_name: '' } : {}), ...(phoneChanged ? { password } : {}) }).then(r => { setProfile(r.data); setForm(editableFrom(r.data)); setEditing(false); toast.success('Đã cập nhật hồ sơ') })
+      .catch(e => toast.error([e.response?.data?.detail].flat()[0] || 'Không lưu được hồ sơ, kiểm tra lại các ô'))
       .finally(() => setSaving(false))
   }
   const savePw = () => {
     if (!pw.old_password || !pw.new_password) return toast.error('Nhập đủ mật khẩu')
     if (pw.new_password !== pw.new_password_confirm) return toast.error('Mật khẩu mới không khớp')
     setSavingPw(true)
-    changePassword(pw).then(() => { toast.success('Đổi mật khẩu thành công'); setPwOpen(false); setPw({ old_password: '', new_password: '', new_password_confirm: '' }) })
-      .catch(e => { const d = e.response?.data; toast.error(d?.detail || d?.old_password?.[0] || d?.new_password?.[0] || 'Lỗi đổi mật khẩu') })
+    changePassword(pw).then(r => { startSession(r.data); toast.success('Đã đổi mật khẩu, các máy khác bị thoát ra'); setPwOpen(false); setPw({ old_password: '', new_password: '', new_password_confirm: '' }) })
+      .catch(e => { toast.error([e.response?.data?.detail].flat()[0] || 'Không đổi được mật khẩu') })
       .finally(() => setSavingPw(false))
   }
 
@@ -154,7 +158,7 @@ export default function MeProfilePage() {
       {editing
         ? <input type={type} value={form[key] ?? ''} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
             style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 10px', fontSize: 13, fontFamily: 'inherit', textAlign: 'right', width: 240, maxWidth: '60%', outline: 'none' }} />
-        : <span style={{ fontWeight: 600, color: '#0f2044', textAlign: 'right' }}>{profile?.[key] || '—'}</span>}
+        : <span style={{ fontWeight: 600, color: '#0f2044', textAlign: 'right' }}>{profile?.[key === 'name' ? 'display_name' : key] || '—'}</span>}
     </div>
   )
 
@@ -231,9 +235,9 @@ export default function MeProfilePage() {
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.4px', color: '#64748b', textTransform: 'uppercase', margin: '16px 0 4px', display: 'flex', alignItems: 'center', gap: 7 }}>
               Thông tin cá nhân <span style={{ fontSize: 10, fontWeight: 600, background: '#ede9fe', color: '#6d28d9', borderRadius: 99, padding: '1px 7px', textTransform: 'none' }}>bạn tự cập nhật</span>
             </div>
-            {efield('Họ', 'last_name')}
-            {efield('Tên', 'first_name')}
+            {efield('Họ và tên', 'name')}
             {efield('Số điện thoại', 'phone')}
+            {editing && phoneChanged && efield('Mật khẩu của bạn, để đổi số đăng nhập', 'password', 'password')}
             {efield('Ngày sinh', 'dob', 'date')}
             {efield('Địa chỉ', 'address')}
             {efield('STK nhận lương', 'bank_account')}

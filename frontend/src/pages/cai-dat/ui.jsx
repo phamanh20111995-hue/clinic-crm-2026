@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { IconX } from '@tabler/icons-react'
 
@@ -22,22 +22,25 @@ export function Field({ label, help, children }) {
   return <label className="cd-f"><span>{label}</span>{children}{help && <small>{help}</small>}</label>
 }
 
-/** Hộp thoại. Enter trong ô nhập = lưu, Esc = đóng. */
-export function Dialog({ title, onClose, onSubmit, submitText = 'Lưu', danger, busy, children }) {
+/** Hộp thoại. Enter trong ô nhập = lưu, Esc = đóng. error: lỗi hiện ngay trong hộp · left: phần bên trái chân hộp · keep: bấm ra ngoài không đóng · actions: thay cả hai nút. */
+export function Dialog({ title, onClose, onSubmit, submitText = 'Lưu', danger, busy, disabled, width, error, left, keep, actions, children }) {
+  const alert = useRef(null)
+  useEffect(() => { if (error) alert.current?.scrollIntoView({ block: 'nearest' }) }, [error])
   useEffect(() => {
     const esc = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [onClose])
   return (
-    <div className="cd-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <form className="cd-dl" role="dialog" aria-modal="true" aria-label={title} noValidate
-        onSubmit={e => { e.preventDefault(); if (!busy) onSubmit() }}>
+    <div className="cd-ov" onMouseDown={e => e.target === e.currentTarget && !keep && onClose()}>
+      <form className="cd-dl" style={width ? { width } : undefined} role="dialog" aria-modal="true" aria-label={title} noValidate
+        onSubmit={e => { e.preventDefault(); if (!busy && !disabled) onSubmit?.() }}>
         <header>{title}<button type="button" className="cd-ib cd-r" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header>
-        <div className="bd">{children}</div>
+        <div className="bd">{children}{error && <div ref={alert} role="alert" className="cd-err">{error}</div>}</div>
         <footer>
-          <button type="button" className="cd-btn" onClick={onClose}>Huỷ</button>
-          <button className={`cd-btn ${danger ? 'd' : 'p'}`} disabled={busy}>{busy ? 'Đang lưu…' : submitText}</button>
+          {left && <div className="cd-left">{left}</div>}
+          {actions ?? <><button type="button" className="cd-btn" onClick={onClose}>Huỷ</button>
+          <button className={`cd-btn ${danger ? 'd' : 'p'}`} disabled={busy || disabled}>{busy ? 'Đang lưu…' : submitText}</button></>}
         </footer>
       </form>
     </div>

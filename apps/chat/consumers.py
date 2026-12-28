@@ -4,7 +4,22 @@ from channels.db import database_sync_to_async
 from django.utils import timezone
 
 
-class NotificationConsumer(AsyncWebsocketConsumer):
+class AccountConsumer(AsyncWebsocketConsumer):
+    """Khoá tài khoản hoặc đổi mật khẩu thì ngắt ngay kết nối đang mở (apps/accounts/security.kick)."""
+
+    async def join_account(self):
+        self.account_group = f"account_{self.scope['user'].id}"
+        await self.channel_layer.group_add(self.account_group, self.channel_name)
+
+    async def leave_account(self):
+        if hasattr(self, 'account_group'):
+            await self.channel_layer.group_discard(self.account_group, self.channel_name)
+
+    async def account_closed(self, event):
+        await self.close(code=4001)
+
+
+class NotificationConsumer(AccountConsumer):
     """
     ws/notifications/ — personal notification stream for authenticated user.
     Client connects with ?token=<jwt>
@@ -18,9 +33,11 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         self.user_id = self.scope['user'].id
         self.group_name = f'notifications_{self.user_id}'
         await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.join_account()
         await self.accept()
 
     async def disconnect(self, code):
+        await self.leave_account()
         if hasattr(self, 'group_name'):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
@@ -58,7 +75,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         Notification.objects.filter(recipient_id=self.user_id, is_read=False).update(is_read=True)
 
 
-class ChatConsumer(AsyncWebsocketConsumer):
+class ChatConsumer(AccountConsumer):
     """
     ws/chat/{channel_id}/ — real-time chat for a channel.
     Client sends: {"type": "message", "content": "...", "message_type": "text"}
@@ -77,9 +94,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
             return
         self.group_name = f'chat_{self.channel_id}'
         await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.join_account()
         await self.accept()
 
     async def disconnect(self, code):
+        await self.leave_account()
         if hasattr(self, 'group_name'):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 

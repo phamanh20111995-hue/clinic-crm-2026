@@ -99,3 +99,7 @@ textarea.cd-in{height:auto;min-height:70px;padding:8px 10px;resize:vertical}
 .cd-checks input { accent-color: #6d28d9; width: 16px; height: 16px; }
 .cd .cd-pr .add { color: #5b21b6; font-weight: 500; }
 .cd-row.col { flex-direction: column; align-items: stretch; grid-template-columns: 1fr; gap: 9px }
+.cd-ov { grid-template-columns: minmax(0, 1fr); justify-items: center }
+.cd-err { background: #fde8e8; color: #b91c1c; border-radius: 8px; padding: 9px 13px }
+.cd-left { margin-right: auto; align-self: center }
+@media (max-width: 820px) { .cd-dl footer { flex-wrap: wrap } }

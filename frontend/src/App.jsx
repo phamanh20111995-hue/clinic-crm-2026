@@ -6,6 +6,8 @@ import { getUserRole, getHomeRoute, getNavItems, SETTINGS_PERMS } from './utils/
 import useConfigStore, { useCan } from './store/configStore'
 import RequirePerm      from './components/common/RequirePerm'
 import LoginPage        from './pages/auth/LoginPage'
+import ForgotPage       from './pages/auth/ForgotPage'
+import InvitePage       from './pages/auth/InvitePage'
 import LayoutDemoPage   from './pages/demo/LayoutDemoPage'
 import TelePage         from './pages/tele/TelePage'
 import DashboardPage    from './pages/DashboardPage'
@@ -76,6 +78,8 @@ export default function App() {
       <LockProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/quen-mat-khau" element={<ForgotPage />} />
+        <Route path="/moi/:token" element={<InvitePage />} />
 
         {/* Trang khách tự khai — CÔNG KHAI, không cần đăng nhập */}
         <Route path="/intake" element={<IntakePage />} />

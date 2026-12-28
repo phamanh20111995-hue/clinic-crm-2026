@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { IconChevronRight, IconInfoCircle, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
@@ -7,6 +7,7 @@ import { GROUPS, ALL_PAGES, canOpen } from './trang'
 import { Dialog, Head } from './ui'
 import CoSoTab from './CoSoTab'
 import PhanQuyenPage from './PhanQuyenPage'
+import NhanVienPage from './nhansu/NhanVienPage'
 import DanhMucPage from './DanhMucPage'
 import QuyDinhPage from './QuyDinhPage'
 import LyDoPage from './LyDoPage'
@@ -30,6 +31,7 @@ const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(
 const VIEWS = {
   'co-so': () => <div className="cd-card"><CoSoTab /></div>,
   'luong-duyet': (p) => <LuongDuyetPage {...p} />,
+  'nhan-vien': (p) => <NhanVienPage {...p} />,
   'phan-quyen': (p) => <PhanQuyenPage {...p} />,
   'danh-ma': () => <DanhMaPage />,
   'quy-dinh-lich': (p) => <QuyDinhPage key="lich" title="Quy định lịch hẹn" blocks={LICH_HEN} {...p} />,
@@ -76,6 +78,7 @@ export default function CaiDatPage() {
   const [params, setParams] = useSearchParams()
   const page = pages.find(p => p.key === params.get('trang'))
   const key = page?.key ?? null
+  useEffect(() => { if (params.get('tab') === 'nguoi-dung') setParams({ trang: 'nhan-vien' }, { replace: true }) }, [params, setParams])     // địa chỉ cũ
   const [open, setOpen] = useState(() => new Set())
   const [q, setQ] = useState('')
   const [askLeave, setAskLeave] = useState(null)       // trang định sang khi còn thay đổi chưa lưu

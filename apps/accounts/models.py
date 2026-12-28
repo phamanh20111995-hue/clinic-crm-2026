@@ -15,7 +15,7 @@ MANAGEMENT_ROLES = frozenset(['QUAN_LY','CHU_DN'])
 LEAD_ROLES = frozenset(['LEAD_SALE','LEAD_TELE','LEAD_CSKH','QUAN_LY','CHU_DN'])
 
 class User(AbstractUser):
-    email = models.EmailField(unique=True)
+    email = models.EmailField(unique=True, null=True, blank=True, help_text='Khong bat buoc: khong co thi dang nhap bang so dien thoai')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     custom_role = models.CharField(max_length=20, blank=True, default='', help_text='Ma vai tu tao (quyen.CustomRole). Co thi dung ten va bo quyen cua vai do, con lai theo role')
     phone = models.CharField(max_length=15, blank=True)
@@ -32,6 +32,14 @@ class User(AbstractUser):
     lock_pin_hash = models.CharField(max_length=255, blank=True, default='', help_text='Hash ma khoa man hinh (khong phai mat khau)')
     # Tuy chon giao dien luu THEO TAI KHOAN (doi may/trinh duyet van giu): cot bang, tu dong lam moi...
     ui_prefs = models.JSONField(default=dict, blank=True, help_text='Tuy chon UI theo tai khoan (vd: letan_board = {cols, refresh_sec})')
+    # Tai khoan (apps/accounts/people.py, security.py)
+    is_slot = models.BooleanField(default=False, help_text='Vi tri tao san, chua co nguoi that')
+    locked_at = models.DateTimeField(null=True, blank=True, help_text='Luc khoa tai khoan')
+    session_no = models.PositiveIntegerField(default=0, help_text='Tang mot thi moi phien dang nhap cu het hieu luc')
+    login_fails = models.PositiveSmallIntegerField(default=0)
+    login_until = models.DateTimeField(null=True, blank=True, help_text='Nhap sai nhieu lan: tam chan dang nhap toi luc nay')
+    pin_fails = models.PositiveSmallIntegerField(default=0)
+    pin_until = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     home_clinic = models.ForeignKey('Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='home_users', help_text='Co so chinh cua user')
     USERNAME_FIELD = 'email'
@@ -40,6 +48,16 @@ class User(AbstractUser):
         verbose_name='Người dùng'; verbose_name_plural='Người dùng'; ordering=['-created_at']
     def __str__(self):
         return f'{self.get_full_name() or self.email} [{self.get_role_display()}]'
+    def save(self, *args, **kwargs):
+        self.email = self.email or None                 # o trong khong duoc trung nhau
+        fields = kwargs.get('update_fields')
+        # Doi mat khau o bat ky dau (ca trang quan tri) thi moi may dang dang nhap deu bi thoat
+        if self.pk and self._password is not None and (fields is None or 'password' in fields):
+            self.session_no += 1
+            if fields is not None:
+                kwargs['update_fields'] = {*fields, 'session_no'}
+        super().save(*args, **kwargs)
+
     @property
     def role_key(self):
         """Mã vai dùng để tra quyền: vai tự tạo nếu có, không thì role."""
@@ -52,11 +70,26 @@ class User(AbstractUser):
         return custom.name if custom else dict(ROLE_CHOICES).get(self.role, self.role)
 
     @property
-    def display_name(self): return self.get_full_name() or self.email
+    def display_name(self): return self.get_full_name() or self.email or self.username
     @property
     def has_full_customer_access(self): return self.role in FULL_ACCESS_ROLES
     @property
     def is_management(self): return self.role in MANAGEMENT_ROLES
+
+class AccountToken(models.Model):
+    """Link moi, link dat lai mat khau, ma xac thuc. Khong luu link va ma: chi luu phan de tinh lai hoac so khop."""
+    INVITE, RESET, CODE = 'moi', 'dat_lai', 'ma'
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='account_tokens')
+    kind = models.CharField(max_length=10, choices=[(INVITE, 'Link mời'), (RESET, 'Đặt lại mật khẩu'), (CODE, 'Mã xác thực')])
+    secret = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    tries = models.PositiveSmallIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        verbose_name = 'Link và mã tài khoản'; ordering = ['-id']
+    def __str__(self): return f'{self.get_kind_display()} {self.user_id}'
 
 class Clinic(models.Model):
     name = models.CharField(max_length=200)

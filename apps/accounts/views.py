@@ -4,17 +4,18 @@ from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 
+from . import people, security
 from .models import User, Clinic, Organization, ROLE_CHOICES
 from .serializers import (
     CustomTokenObtainPairSerializer,
-    UserListSerializer, UserDetailSerializer,
-    UserCreateSerializer, UserUpdateSerializer,
-    ChangePasswordSerializer, ClinicSerializer, ClinicWriteSerializer, MeUpdateSerializer,
+    UserDetailSerializer,
+    ClinicSerializer, ClinicWriteSerializer, MeUpdateSerializer, SessionRefreshSerializer,
 )
+from apps.audit.services import log
 from apps.quyen.views import needs
 
 
@@ -22,6 +23,11 @@ class LoginView(TokenObtainPairView):
     """POST /api/auth/login/"""
     serializer_class = CustomTokenObtainPairSerializer
     permission_classes = [AllowAny]
+
+
+class SessionRefreshView(TokenRefreshView):
+    """POST /api/auth/refresh/ - phien da bi ket thuc thi khong doi duoc nua."""
+    serializer_class = SessionRefreshSerializer
 
 
 @api_view(['POST'])
@@ -81,8 +87,8 @@ def ui_prefs_view(request):
 def roles_view(request):
     """GET /api/auth/roles/ — danh sách roles."""
     from apps.quyen.services import custom_roles
-    return Response([{'value': v, 'label': l} for v, l in ROLE_CHOICES]
-                    + [{'value': c, 'label': x.name, 'base': x.base} for c, x in custom_roles().items()])
+    return Response([{'value': v, 'label': l, 'base': v, 'owner_only': people.owner_only(v)} for v, l in ROLE_CHOICES]
+                    + [{'value': c, 'label': x.name, 'base': x.base, 'owner_only': people.owner_only(c)} for c, x in custom_roles().items()])
 
 
 @api_view(['GET'])
@@ -98,58 +104,18 @@ def users_lite(request):
     return Response(MemberSerializer(qs, many=True).data)
 
 
-class UserListCreateView(generics.ListCreateAPIView):
-    """GET/POST /api/auth/users/ — Chỉ Management."""
-    permission_classes = [IsAuthenticated, needs('users.manage')]
-
-    def get_queryset(self):
-        qs = User.objects.all()
-        role = self.request.query_params.get('role')
-        if role:
-            qs = qs.filter(role=role)
-        is_active = self.request.query_params.get('is_active')
-        if is_active is not None:
-            qs = qs.filter(is_active=is_active.lower() == 'true')
-        return qs
-
-    def get_serializer_class(self):
-        return UserCreateSerializer if self.request.method == 'POST' else UserListSerializer
-
-
-class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PUT/PATCH/DELETE /api/auth/users/{id}/"""
-    queryset = User.objects.all()
-    permission_classes = [IsAuthenticated, needs('users.manage')]
-
-    def get_serializer_class(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return UserUpdateSerializer
-        return UserDetailSerializer
-
-    def destroy(self, request, *args, **kwargs):
-        user = self.get_object()
-        if user.role == 'CHU_DN' and request.user.role != 'CHU_DN':
-            return Response({'detail': 'Chỉ Chủ doanh nghiệp mới khoá được tài khoản Chủ doanh nghiệp.'}, status=403)
-        if user == request.user:
-            return Response(
-                {'detail': 'Không thể vô hiệu hoá chính mình.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        # Soft delete — chỉ vô hiệu hoá, không xóa cứng
-        user.is_active = False
-        user.save()
-        return Response({'detail': 'Đã vô hiệu hoá tài khoản.'})
-
-
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):
-    """POST /api/auth/change-password/"""
-    serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
-    serializer.is_valid(raise_exception=True)
-    request.user.set_password(serializer.validated_data['new_password'])
-    request.user.save()
-    return Response({'detail': 'Đổi mật khẩu thành công.'})
+    """POST /api/auth/change-password/ - doi xong thi may khac bi thoat, may nay nhan phien moi."""
+    user, raw = request.user, request.data.get('new_password')
+    if not security.guarded_check(user, 'login', lambda: user.check_password(str(request.data.get('old_password') or ''))):
+        security.fail('Mật khẩu hiện tại không đúng.')
+    if raw != request.data.get('new_password_confirm'):
+        security.fail('Hai lần nhập mật khẩu mới chưa giống nhau.')
+    security.set_password(user, raw)
+    log(user, 'user.password', user, summary=f'{user.display_name}: tự đổi mật khẩu', clinic_id=user.home_clinic_id)
+    return Response({'detail': 'Đổi mật khẩu thành công.', **CustomTokenObtainPairSerializer.session_for(user)})
 
 
 PIN_RE = re.compile(r'^\d{4,6}$')
@@ -178,8 +144,8 @@ def lock_pin_view(request):
     if user.lock_pin_hash:
         current_pin = str(request.data.get('current_pin', '')).strip()
         account_password = request.data.get('account_password', '')
-        ok = (current_pin and check_password(current_pin, user.lock_pin_hash)) \
-            or (account_password and user.check_password(account_password))
+        ok = (current_pin and security.guarded_check(user, 'pin', lambda: check_password(current_pin, user.lock_pin_hash))) \
+            or (account_password and security.guarded_check(user, 'login', lambda: user.check_password(account_password)))
         if not ok:
             return Response(
                 {'detail': 'Cần nhập đúng mã khóa hiện tại hoặc mật khẩu tài khoản.'},
@@ -199,7 +165,7 @@ def lock_pin_verify_view(request):
     pin = str(request.data.get('pin', '')).strip()
     if not user.lock_pin_hash:
         return Response({'detail': 'Chưa đặt mã khóa.'}, status=status.HTTP_400_BAD_REQUEST)
-    if check_password(pin, user.lock_pin_hash):
+    if security.guarded_check(user, 'pin', lambda: check_password(pin, user.lock_pin_hash)):
         return Response({'ok': True})
     return Response({'ok': False, 'detail': 'Mã khóa không đúng.'}, status=status.HTTP_400_BAD_REQUEST)
 

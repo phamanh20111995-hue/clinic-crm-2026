@@ -12,7 +12,8 @@ def get_user_from_token(token_str):
     User = get_user_model()
     try:
         token = AccessToken(token_str)
-        return User.objects.get(id=token['user_id'])
+        user = User.objects.get(id=token['user_id'], is_active=True)
+        return user if token.get('sn', 0) == user.session_no else AnonymousUser()
     except (TokenError, User.DoesNotExist, KeyError):
         return AnonymousUser()
 

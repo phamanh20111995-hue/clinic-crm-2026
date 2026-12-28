@@ -8,10 +8,13 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+// Trang chưa đăng nhập: không gắn phiên, 401 là lỗi của chính yêu cầu đó chứ không phải hết phiên
+const OPEN = /\/api\/auth\/(login|link|forgot)\//
+
 // Attach access token to every request
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (token && !OPEN.test(config.url)) config.headers.Authorization = `Bearer ${token}`
   const clinic = localStorage.getItem('active_clinic')
   if (clinic) config.headers['X-Active-Clinic'] = clinic
   return config
@@ -22,7 +25,7 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config
-    if (err.response?.status === 401 && original && !original._retry) {
+    if (err.response?.status === 401 && original && !original._retry && !OPEN.test(original.url)) {
       original._retry = true
       const now = localStorage.getItem('access_token')
       const used = String(original.headers?.Authorization ?? '').replace('Bearer ', '')

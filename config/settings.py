@@ -48,7 +48,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800
 DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
 AUTH_USER_MODEL='accounts.User'
-REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES':('rest_framework_simplejwt.authentication.JWTAuthentication',),'DEFAULT_PERMISSION_CLASSES':('rest_framework.permissions.IsAuthenticated',),'DEFAULT_PAGINATION_CLASS':'rest_framework.pagination.PageNumberPagination','PAGE_SIZE':20}
+REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES':('apps.accounts.security.SessionJWTAuthentication',),'DEFAULT_PERMISSION_CLASSES':('rest_framework.permissions.IsAuthenticated',),'DEFAULT_PAGINATION_CLASS':'rest_framework.pagination.PageNumberPagination','PAGE_SIZE':20}
 SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(minutes=config('ACCESS_TOKEN_LIFETIME_MINUTES',default=60,cast=int)),'REFRESH_TOKEN_LIFETIME':timedelta(days=config('REFRESH_TOKEN_LIFETIME_DAYS',default=7,cast=int)),'ROTATE_REFRESH_TOKENS':True,'BLACKLIST_AFTER_ROTATION':True,'UPDATE_LAST_LOGIN':True,'ALGORITHM':'HS256','AUTH_HEADER_TYPES':('Bearer',),'USER_ID_FIELD':'id','USER_ID_CLAIM':'user_id','TOKEN_OBTAIN_SERIALIZER':'apps.accounts.serializers.CustomTokenObtainPairSerializer'}
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
@@ -63,3 +63,12 @@ CORS_ALLOW_HEADERS = list(_cors_default_headers) + ['x-active-clinic']
 ZALO_APP_ID=config('ZALO_APP_ID',default='')
 ZALO_APP_SECRET=config('ZALO_APP_SECRET',default='')
 FRONTEND_URL=config('FRONTEND_URL',default='http://localhost:3000')
+
+# Hop thu gui ma quen mat khau. Dien trong file .env, khong ghi o day
+EMAIL_HOST=config('EMAIL_HOST',default='smtp.gmail.com')
+EMAIL_PORT=config('EMAIL_PORT',default=587,cast=int)
+EMAIL_USE_TLS=config('EMAIL_USE_TLS',default=True,cast=bool)
+EMAIL_HOST_USER=config('EMAIL_HOST_USER',default='')
+EMAIL_HOST_PASSWORD=config('EMAIL_HOST_PASSWORD',default='')
+EMAIL_TIMEOUT=15
+DEFAULT_FROM_EMAIL=config('DEFAULT_FROM_EMAIL',default=EMAIL_HOST_USER)

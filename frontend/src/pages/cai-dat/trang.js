@@ -1,7 +1,7 @@
 import {
   IconArrowBackUp,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
-  IconBuilding, IconHash, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
+  IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconAdjustments, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
 } from '@tabler/icons-react'
 
@@ -48,7 +48,8 @@ export const GROUPS = [
     { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
-    { key: 'phan-quyen', perm: ['roles.update', 'users.manage'], label: 'Phân quyền', Icon: IconUserShield, find: 'cột bảng khách thêm vai mới vai trò tài khoản nhân viên phạm vi cơ sở người dùng' },
+    { key: 'nhan-vien', perm: ['users.manage'], label: 'Nhân viên, tài khoản', Icon: IconUserCog, find: 'thêm người dùng tạo tài khoản mật khẩu link mời khoá nghỉ việc quên email cơ sở được phép nhân sự' },
+    { key: 'phan-quyen', perm: ['roles.update'], label: 'Phân quyền', Icon: IconUserShield, find: 'cột bảng khách thêm vai mới vai trò quyền' },
     { key: 'thong-bao', label: 'Thông báo', Icon: IconBell, find: 'chuông báo cho ai vai nhận tin' },
     { key: 'nhat-ky', perm: ['audit.read'], label: 'Nhật ký thao tác', Icon: IconHistory, find: 'lịch sử ai sửa tiền' },
   ] },
