@@ -1,4 +1,4 @@
-import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconReceiptRefund, IconWalk } from '@tabler/icons-react'
+import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconListCheck, IconReceiptRefund, IconSpeakerphone, IconWalk } from '@tabler/icons-react'
 
 export const LICH_HEN = [
   { title: 'Giờ mở cửa', Icon: IconClock, rows: [
@@ -53,5 +53,18 @@ export const HINH_THUC = [
   { title: 'Hình thức thanh toán', Icon: IconCreditCard, rows: [
     ['pay.methods', 'Đang nhận tiền bằng', 'Hình thức tắt thì không chọn được khi tạo hợp đồng, thu nợ và nhận cọc. Hợp đồng cũ không đổi.',
       { many: [['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản'], ['card', 'Thẻ, QR'], ['installment', 'Trả góp']] }],
+  ] },
+]
+
+export const MARKETING = [
+  { title: 'Việc nội dung', Icon: IconSpeakerphone, rows: [
+    ['mkt.brief_min', 'Đề bài cần ít nhất', 'Đủ số mục này mới bắt đầu làm được. Danh sách mục đặt ở trang Đề bài, lỗi, kiểm tra.', { min: 0, max: 20, unit: 'mục' }],
+    ['mkt.need_version', 'Phải nộp bản làm mới được gửi duyệt', 'Bật thì việc chưa có file hoặc link nào sẽ không sang bước duyệt được.'],
+    ['mkt.fix_block', 'Còn ghi chú sửa chưa xong thì không chuyển bước', 'Người làm đánh dấu xong từng ghi chú trước khi gửi lại.'],
+    ['mkt.need_consent', 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', 'Nên để bật. Dùng ảnh khách khi chưa có đồng ý là vi phạm quyền hình ảnh.'],
+  ] },
+  { title: 'Điểm ưu tiên của yêu cầu', Icon: IconListCheck, rows: [
+    ['mkt.w_impact', 'Hệ số tác động', 'Điểm = (tác động × hệ số + độ gấp × hệ số) chia (công sức + 1).', { min: 0, max: 10 }],
+    ['mkt.w_urgent', 'Hệ số độ gấp', 'Để 0 thì độ gấp không ảnh hưởng tới điểm.', { min: 0, max: 10 }],
   ] },
 ]

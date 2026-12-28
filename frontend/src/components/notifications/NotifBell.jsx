@@ -59,6 +59,10 @@ export default function NotifBell() {
       path = '/ketoan?tab=hoantien'
     } else if (['refund', 'session_adjust', 'order_changed', 'hd_rejected'].includes(nType) && n.data?.customer_id) {
       path = `/customers/${n.data.customer_id}?tab=${n.data.tab || 'thanhtoan'}`
+    } else if (nType === 'mkt_task') {
+      path = `/marketing?tab=toi&viec=${n.data?.task_id}`
+    } else if (nType === 'mkt_request') {
+      path = can('mkt.manage') ? '/marketing?tab=yeucau' : '/lich-lam-viec?tab=yeucau'
     } else if (nType === 'general') {
       path = n.data?.kind === 'message_new' ? '/chat' : '/lich-lam-viec'
     }

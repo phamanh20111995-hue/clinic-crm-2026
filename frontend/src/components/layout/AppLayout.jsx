@@ -26,6 +26,7 @@ export default function AppLayout({
   onTabChange,
   noPadding = false,
   bare = false,
+  full = false,   // cùng bare: nội dung cao đúng tới đáy màn hình (khung V2)
   children,
 }) {
   const hasSubnav = tabs && tabs.length > 0
@@ -65,7 +66,8 @@ export default function AppLayout({
         <div style={{
           marginLeft: 'var(--sidebar-w)',
           paddingTop: contentPaddingTop,
-          height: 'calc(100vh - (' + contentPaddingTop + '))',
+          height: full ? '100vh' : 'calc(100vh - (' + contentPaddingTop + '))',
+          boxSizing: 'border-box',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',

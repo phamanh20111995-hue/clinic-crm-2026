@@ -1,112 +1,63 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { IconChartBar, IconEdit, IconSpeakerphone, IconFileAnalytics, IconLayoutKanban, IconCalendarMonth, IconChecks, IconUsers, IconChartPie, IconCalendar } from '@tabler/icons-react'
-import AppLayout from '../../components/layout/AppLayout'
-import useAuthStore from '../../store/authStore'
-import SampleNote       from '../../components/common/SampleNote'
-import TongQuanTab      from './tabs/TongQuanTab'
-import NhapChiPhiTab    from './tabs/NhapChiPhiTab'
-import ChienDichTab     from './tabs/ChienDichTab'
-import BaoCaoTab        from './tabs/BaoCaoTab'
-import KanbanTab        from './tabs/KanbanTab'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { IconPlus, IconSettings } from '@tabler/icons-react'
+import { Btn, Page } from '../../components/khung'
+import SampleNote from '../../components/common/SampleNote'
+import { useCan, useScope } from '../../store/configStore'
+import AppointmentsTab from '../shared/AppointmentsTab'
+import BaoCaoTab from './tabs/BaoCaoTab'
+import ChienDichTab from './tabs/ChienDichTab'
 import ContentCalendarTab from './tabs/ContentCalendarTab'
-import VongDuyetTab     from './tabs/VongDuyetTab'
-import FreelancerTab    from './tabs/FreelancerTab'
-import TongQuanContentTab from './tabs/TongQuanContentTab'
-import AppointmentsTab    from '../shared/AppointmentsTab'
+import FreelancerTab from './tabs/FreelancerTab'
+import NhapChiPhiTab from './tabs/NhapChiPhiTab'
+import TongQuanTab from './tabs/TongQuanTab'
+import CongViec from './viec/CongViec'
+import CuaToi, { VongDuyet } from './viec/CuaToi'
+import { NewTask } from './viec/dialogs'
+import { MktProvider, useMkt } from './viec/shared'
+import TaskDrawer from './viec/TaskDrawer'
+import YeuCau from './viec/YeuCau'
 
-const ACCENT  = '#0284c7'
+// sample: màn còn số mẫu, thay dần ở phần B, C
+const SAMPLE = {
+  cd: m => <ChienDichTab month={m} />, calendar: () => <ContentCalendarTab />, tq: (m, go) => <TongQuanTab month={m} onGoNhap={go} />,
+  nhap: (m, _, pf) => <NhapChiPhiTab month={m} initPlatform={pf} />, baocao: () => <BaoCaoTab />, freelancer: () => <FreelancerTab />,
+}
+const SETTING = { viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh' }
 
-const TABS = [
-  { k: 'tq',       l: 'Tổng quan',         icon: IconChartBar },
-  { k: 'nhap',     l: 'Nhập chi phí ngày', icon: IconEdit },
-  { k: 'cd',       l: 'Chiến dịch',        icon: IconSpeakerphone },
-  { k: 'baocao',   l: 'Báo cáo tổng hợp', icon: IconFileAnalytics },
-  null,
-  { k: 'kanban',   l: 'Kanban',            icon: IconLayoutKanban },
-  { k: 'calendar', l: 'Content Calendar',  icon: IconCalendarMonth },
-  { k: 'vongduyet',l: 'Vòng duyệt',        icon: IconChecks, badge: 3 },
-  { k: 'freelancer',l: 'Freelancer',       icon: IconUsers },
-  { k: 'tqcontent',l: 'Tổng quan Content', icon: IconChartPie },
-  null,
-  { k: 'appt',     l: 'Lịch hẹn',         icon: IconCalendar },
-]
-
-export default function MarketingPage() {
-  const user = useAuthStore(s => s.user)
-  const [nhapPlatform, setNhapPlatform] = useState('fb')
-  const VALID_TABS = TABS.filter(Boolean).map(t => t.k)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tab = VALID_TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'tq'
-  const setTab = (k) => setSearchParams({ tab: k }, { replace: true })
-
-  const now = new Date()
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-
-  const handleGoNhap = (platform) => {
-    setNhapPlatform(platform)
-    setTab('nhap')
-  }
-
-  const isContentTab = ['kanban', 'calendar', 'vongduyet', 'freelancer', 'tqcontent', 'appt'].includes(tab)
-
+function Screen() {
+  const m = useMkt(), can = useCan(), navigate = useNavigate(), all = ['all', 'team'].includes(useScope('mkt.read')), c = m.team.counts
+  const [params, setParams] = useSearchParams(), [form, setForm] = useState(null), [platform, setPlatform] = useState('fb')
+  const groups = [
+    { key: 'ban', label: 'Bàn làm việc', tabs: [{ key: 'toi', label: 'Việc của tôi', badge: c.my }] },
+    all && { key: 'kh', label: 'Kế hoạch', tabs: [can('mkt.request') && { key: 'yeucau', label: 'Yêu cầu', badge: c.requests }, { key: 'cd', label: 'Chiến dịch' }].filter(Boolean) },
+    { key: 'sx', label: 'Sản xuất', tabs: [all && { key: 'viec', label: 'Công việc' }, { key: 'duyet', label: 'Vòng duyệt', badge: c.review }].filter(Boolean) },
+    all && { key: 'pp', label: 'Phân phối', tabs: [{ key: 'calendar', label: 'Lịch đăng' }, { key: 'nhap', label: 'Nhập chi phí' }] },
+    all && { key: 'do', label: 'Đo lường', tabs: [{ key: 'tq', label: 'Tổng quan' }, { key: 'baocao', label: 'Báo cáo' }] },
+    all && { key: 'dn', label: 'Đội ngũ', tabs: [{ key: 'freelancer', label: 'Freelancer' }] },
+    all && { key: 'lich', label: 'Lịch hẹn', tabs: [{ key: 'appt', label: 'Lịch hẹn' }] },
+  ].filter(Boolean)
+  const keys = groups.flatMap(g => g.tabs.map(t => t.key)), want = { kanban: 'viec', vongduyet: 'duyet' }[params.get('tab')] ?? params.get('tab')
+  const tab = keys.includes(want) ? want : 'toi', setTab = k => setParams({ tab: k })
+  const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const actions = <>
+    {SETTING[tab] && can('settings.update', 'mkt.settings') && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => navigate(`/cai-dat?trang=${SETTING[tab]}`)}><IconSettings size={16} />Cài đặt</Btn>}
+    {tab === 'yeucau' && <Btn p onClick={() => setForm('yeucau')}><IconPlus size={16} />Gửi yêu cầu</Btn>}
+    {(tab === 'viec' || (tab === 'toi' && all)) && can('mkt.create') && <Btn p onClick={() => setForm('viec')}><IconPlus size={16} />Tạo việc</Btn>}
+  </>
+  const accepting = form && typeof form === 'object'
   return (
-    <AppLayout title="Marketing" bare>
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Subnav */}
-      <div style={{ height: 40, background: '#fff', borderBottom: '1px solid #dde3ef', display: 'flex', alignItems: 'center', paddingLeft: 8, paddingRight: 8, gap: 2, flexShrink: 0, overflowX: 'auto' }}>
-        {TABS.map((t, idx) => {
-          if (t === null) return <div key={`sep-${idx}`} style={{ width: 1, height: 20, background: '#dde3ef', flexShrink: 0, margin: '0 4px' }} />
-          const Icon = t.icon
-          const active = tab === t.k
-          return (
-            <button key={t.k} onClick={() => setTab(t.k)}
-              style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', border: 'none', borderBottom: `2px solid ${active ? ACCENT : 'transparent'}`, background: 'transparent', color: active ? ACCENT : '#64748b', fontWeight: active ? 700 : 400, fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all .12s', flexShrink: 0, fontFamily: 'inherit', height: 40, position: 'relative' }}>
-              <Icon size={13} />
-              {t.l}
-              {t.badge && (
-                <span style={{ background: '#dc2626', color: '#fff', borderRadius: 20, padding: '0 5px', fontSize: 8, fontWeight: 700, lineHeight: '14px' }}>{t.badge}</span>
-              )}
-            </button>
-          )
-        })}
-
-        {/* Month selector + user label — hide on content tabs that don't need it */}
-        {!isContentTab && (
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <select style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '3px 8px', fontSize: 10, fontFamily: 'inherit', outline: 'none', background: '#fff', cursor: 'pointer' }}>
-              <option>Tháng {String(now.getMonth() + 1).padStart(2, '0')}/{now.getFullYear()}</option>
-              <option>Tháng {String(now.getMonth()).padStart(2, '0') || '12'}/{now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()}</option>
-            </select>
-            <span style={{ fontSize: 10, color: ACCENT, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 6, padding: '3px 9px', fontWeight: 600 }}>
-              {user?.display_name ?? user?.email}
-            </span>
-          </div>
-        )}
-        {isContentTab && (
-          <div style={{ marginLeft: 'auto', flexShrink: 0 }}>
-            <span style={{ fontSize: 10, color: ACCENT, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 6, padding: '3px 9px', fontWeight: 600 }}>
-              {user?.display_name ?? user?.email}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {tab !== 'appt' && <SampleNote />}
-      {/* Tab content */}
-      <div style={{ flex: 1, overflowY: tab === 'kanban' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
-        {tab === 'tq'        && <TongQuanTab  onGoNhap={handleGoNhap} month={month} />}
-        {tab === 'nhap'      && <NhapChiPhiTab initPlatform={nhapPlatform} month={month} />}
-        {tab === 'cd'        && <ChienDichTab  month={month} />}
-        {tab === 'baocao'    && <BaoCaoTab />}
-        {tab === 'kanban'    && <KanbanTab />}
-        {tab === 'calendar'  && <ContentCalendarTab />}
-        {tab === 'vongduyet' && <VongDuyetTab />}
-        {tab === 'freelancer'&& <FreelancerTab />}
-        {tab === 'tqcontent' && <TongQuanContentTab />}
-        {tab === 'appt'      && <AppointmentsTab accent={ACCENT} />}
-      </div>
-    </div>
-    </AppLayout>
+    <Page title="Marketing" groups={groups} tab={tab} onTab={setTab} actions={actions} note={SAMPLE[tab] && <div style={{ marginTop: 8 }}><SampleNote /></div>}>
+      {tab === 'toi' && <CuaToi />}
+      {tab === 'viec' && <CongViec onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}
+      {tab === 'duyet' && <VongDuyet />}
+      {tab === 'yeucau' && <YeuCau stamp={m.stamp} onOpenTask={m.show} onAccept={setForm} onChanged={m.refresh} creating={form === 'yeucau'} setCreating={v => setForm(v ? 'yeucau' : null)} />}
+      {tab === 'appt' && <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}><AppointmentsTab accent="#6d28d9" /></div>}
+      {SAMPLE[tab] && <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>{SAMPLE[tab](month, p => { setPlatform(p); setTab('nhap') }, platform)}</div>}
+      {(form === 'viec' || accepting) && <NewTask request={accepting ? form : undefined} onClose={() => setForm(null)} />}
+      {m.openId && <TaskDrawer key={m.openId} id={m.openId} onClose={() => m.show(null)} />}
+    </Page>
   )
 }
+
+export default function MarketingPage() { return <MktProvider><Screen /></MktProvider> }

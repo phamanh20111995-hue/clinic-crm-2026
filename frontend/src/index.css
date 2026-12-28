@@ -15,6 +15,9 @@
   --subnav-h:   40px;
 }
 
+/* Điện thoại: thanh bên ẩn nên không chừa chỗ */
+@media (max-width: 767px) { :root { --sidebar-w: 0px } }
+
 /* ── Base ────────────────────────────────────────────────────────── */
 @layer base {
   * { box-sizing: border-box; }

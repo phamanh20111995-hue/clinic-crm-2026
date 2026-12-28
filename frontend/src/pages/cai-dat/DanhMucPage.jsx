@@ -4,6 +4,9 @@ import { IconPencil, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react
 import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } from '../../api/cauhinh'
 import { getClinics } from '../../api/clinics'
 import useConfigStore from '../../store/configStore'
+import { getUsersLite } from '../../api/cauhinh'
+import { getRoleLabel } from '../../utils/rolesV2'
+import ChonNguoi from './ChonNguoi'
 import { ALERT_COLOR } from '../../utils/waitAlert'
 import Control, { DAYS } from './Control'
 import { Dialog, Field, Head, Loading, LoadError, Switch, showErr } from './ui'
@@ -33,9 +36,27 @@ const KINDS = {
     { key: 'skip', label: 'Ngày không chuyển tiền', kind: 'weekdays', init: [4, 5, 6], when: d => d.type === 'vay_tieu_dung' },
   ] },
 }
+Object.assign(KINDS, {
+  mkt_dept: { title: 'Bộ phận Marketing', add: 'Thêm bộ phận', ph: 'Ví dụ: Chạy quảng cáo', used: 'Đang dùng', color: true, fields: [
+    { key: 'members', label: 'Người trong bộ phận', kind: 'users', init: [], help: 'Bác sĩ, cộng tác viên cũng chọn được. Bỏ trống thì lấy mọi người có vai tương ứng.' },
+    { key: 'default', label: 'Giao mặc định cho', kind: 'user', from: 'members', init: null, help: 'Việc mới tự giao cho người này. Bộ phận chỉ có một người thì khỏi chọn.' },
+  ] },
+  mkt_channel: { title: 'Kênh', add: 'Thêm kênh', ph: 'Ví dụ: Threads', used: 'Số việc', color: true, fields: [
+    { key: 'owner', label: 'Phụ trách', kind: 'user', init: null },
+    { key: 'target', label: 'Chỉ tiêu bài mỗi tháng', kind: { min: 0, max: 999 }, init: 0 },
+  ] },
+  mkt_brief: { title: 'Mục đề bài', add: 'Thêm mục', ph: 'Ví dụ: Từ khoá chính', used: 'Số việc' },
+  mkt_error: { title: 'Loại lỗi khi trả lại', add: 'Thêm loại lỗi', ph: 'Ví dụ: Âm thanh nhỏ', used: 'Số lần' },
+  mkt_check: { title: 'Kiểm tra trước khi đăng', add: 'Thêm mục', ph: 'Ví dụ: Đã tắt bình luận xấu' },
+  mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc' },
+  mkt_stage: { title: 'Giai đoạn khách', add: 'Thêm giai đoạn', ph: 'Ví dụ: So sánh', used: 'Số việc' },
+})
 const NEW_RULE = { from: 'cho', minutes: 15, level: 'do', message: '', clinic: null }
 
-const cell = (f, d) => {
+const cell = (f, d, users) => {
+  const who = id => users.find(u => u.id === id)?.display_name ?? 'Tài khoản đã khoá'
+  if (f.kind === 'users') return d[f.key]?.length ? d[f.key].map(who).join(', ') : <span className="cd-mut">{d.roles?.length ? `Mọi người vai ${d.roles.map(getRoleLabel).join(', ')}` : 'Chưa có ai'}</span>
+  if (f.kind === 'user') return d[f.key] ? who(d[f.key]) : '—'
   if (f.when && !f.when(d)) return '—'
   const v = d[f.key]
   if (Array.isArray(f.kind)) return f.kind.find(([x]) => x === v)?.[1]
@@ -48,6 +69,8 @@ export default function DanhMucPage({ kind, embedded }) {
   const [rows, setRows] = useState(null)
   const [failed, setFailed] = useState(false)
   const [clinics, setClinics] = useState([])
+  const [users, setUsers] = useState([])
+  const needUsers = k.fields?.some(f => f.kind === 'users' || f.kind === 'user')
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
   const [form, setForm] = useState(null)
@@ -61,6 +84,8 @@ export default function DanhMucPage({ kind, embedded }) {
   }, [kind])
   useEffect(() => { setRows(null); setQ(''); setState(''); load() }, [load])
   useEffect(() => { if (k.rule) getClinics().then(r => setClinics(r.data.results ?? r.data)) }, [k.rule])
+
+  useEffect(() => { if (needUsers) getUsersLite().then(r => setUsers(r.data)).catch(() => {}) }, [needUsers])
 
   // Sửa xong: tải lại bảng + cấu hình chung để các màn khác thấy ngay
   const run = async (fn, msg) => {
@@ -120,7 +145,7 @@ export default function DanhMucPage({ kind, embedded }) {
                     {k.rule && r.data.message && <div className="cd-mut cd-sm">{r.data.message}</div>}</td>
                   {k.rule && <><td>{FROM[r.data.from]}</td><td className="n">{r.data.minutes}</td>
                     <td style={{ color: ALERT_COLOR[r.data.level], fontWeight: 600 }}>{LEVEL[r.data.level]}</td><td>{clinicName(r.data.clinic)}</td></>}
-                  {k.fields?.map(f => <td key={f.key} className={f.kind?.max ? 'n' : ''}>{cell(f, r.data)}</td>)}
+                  {k.fields?.map(f => <td key={f.key} className={f.kind?.max ? 'n' : ''}>{cell(f, r.data, users)}</td>)}
                   {k.used && <td className="n">{r.used}</td>}
                   <td className="n">{r.order}</td>
                   <td className="keep"><Switch checked={r.is_active} disabled={busy || r.is_system} label={`Dùng ${r.name}`}
@@ -166,7 +191,7 @@ export default function DanhMucPage({ kind, embedded }) {
           </>}
           {k.fields?.filter(f => !f.when || f.when(form.data)).map(f => (
             <div key={f.key} className="cd-f"><span>{f.label}</span>
-              <div><Control kind={f.kind} label={f.label} value={form.data[f.key]} disabled={f.lock?.includes(form.code)} onChange={v => { setErr(''); setData({ [f.key]: v }) }} /></div>
+              <div>{f.kind === 'users' || f.kind === 'user' ? <ChonNguoi f={f} users={users} data={form.data} setData={v => { setErr(''); setData(v) }} /> : <Control kind={f.kind} label={f.label} value={form.data[f.key]} disabled={f.lock?.includes(form.code)} onChange={v => { setErr(''); setData({ [f.key]: v }) }} />}</div>
               {f.help && <small>{f.help}{f.lock?.includes(form.code) && ' Mục này hệ thống cần nên không đổi được.'}</small>}</div>
           ))}
           <Field label="Thứ tự" help="Số nhỏ hiện trước."><input type="number" min={0} className="cd-in num" value={form.order} onChange={e => setForm({ ...form, order: e.target.value })} /></Field>

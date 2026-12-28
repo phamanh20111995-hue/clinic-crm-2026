@@ -74,6 +74,84 @@ def _wait_data(d, item):
     return {'from': d['from'], 'minutes': minutes, 'level': d['level'], 'message': str(d.get('message') or '')[:120], 'clinic': clinic}
 
 
+def _mkt(name, **f):
+    return django_apps.get_model('marketing', name).objects.filter(**f).count()
+
+
+def _mkt_types(test):
+    """Số loại việc có bước thoả điều kiện, gồm cả loại đã ngưng."""
+    from .models import CatalogItem
+    return sum(any(test(x) for x in i.data.get('steps', [])) for i in CatalogItem.objects.filter(kind='mkt_type'))
+
+
+def _mkt_channel_used(item):
+    model = django_apps.get_model('marketing', 'ContentTask')
+    return sum(item.code in (c or []) for c in model.objects.values_list('channels', flat=True))
+
+
+def _dept_data(d, item):
+    """members: ai thuộc bộ phận (trống thì lấy mọi người có vai trong roles) · default: người nhận việc mặc định."""
+    from apps.accounts.models import ROLE_CHOICES
+    members, default, roles = d.get('members', []), d.get('default'), d.get('roles', [])
+    if not isinstance(members, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in members):
+        raise ValueError('Danh sách người không hợp lệ.')
+    known = set(django_apps.get_model('accounts', 'User').objects.filter(pk__in=members).values_list('pk', flat=True))
+    if set(members) - known:
+        raise ValueError('Có người không còn trong hệ thống.')
+    if not isinstance(roles, list) or any(r not in dict(ROLE_CHOICES) for r in roles):
+        raise ValueError('Có vai không tồn tại.')
+    if default is not None and (isinstance(default, bool) or not isinstance(default, int)
+                                or not (default in members if members else
+                                        django_apps.get_model('accounts', 'User').objects.filter(pk=default, role__in=roles).exists())):
+        raise ValueError('Người nhận việc mặc định phải thuộc bộ phận.')
+    return {'members': sorted(set(members)), 'default': default, 'roles': roles}
+
+
+STEP_KINDS = ('lam', 'duyet', 'dang')
+
+
+def _type_data(d, item):
+    """steps: quy trình của loại việc. key giữ nguyên khi đổi tên để kanban và thống kê không lẫn bước."""
+    from .models import CatalogItem
+    steps = d.get('steps')
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 15:
+        raise ValueError('Quy trình cần từ 1 đến 15 bước.')
+    depts = set(CatalogItem.objects.filter(kind='mkt_dept').values_list('code', flat=True))
+    out, keys, names = [], set(), set()
+    for n, x in enumerate(steps, 1):
+        if not isinstance(x, dict):
+            raise ValueError('Quy trình không hợp lệ.')
+        name = ' '.join(str(x.get('name') or '').split())[:60]
+        if not name:
+            raise ValueError(f'Bước {n} chưa có tên.')
+        if name.lower() in names:
+            raise ValueError(f'Có hai bước cùng tên "{name}".')
+        if x.get('dept') not in depts or x.get('kind') not in STEP_KINDS or x.get('cond', '') not in ('', 'med'):
+            raise ValueError(f'Bước "{name}": chọn bộ phận và kiểu.')
+        key = str(x.get('key') or '')[:20]
+        if not key or key in keys:
+            key = next(f's{i}' for i in range(1, 99) if f's{i}' not in keys and all(f's{i}' != y.get('key') for y in steps if isinstance(y, dict)))
+        keys.add(key)
+        names.add(name.lower())
+        out.append({'key': key, 'name': name, 'dept': x['dept'], 'kind': x['kind'], 'cond': x.get('cond', ''),
+                    'days': _whole(x, 'days', 1, 60, f'Số ngày của bước "{name}"'), 'strict': _flag(x, 'strict')})
+    if out[0]['kind'] != 'lam' or out[0]['cond']:
+        raise ValueError('Bước đầu tiên phải là kiểu Làm và luôn có.')
+    if any(x['kind'] == 'dang' for x in out[:-1]):
+        raise ValueError('Kiểu Đăng chỉ dùng cho bước cuối.')
+    if out[-1]['cond']:
+        raise ValueError('Bước cuối phải luôn có.')
+    return {'steps': out}
+
+
+def _channel_data(d, item):
+    owner = d.get('owner')
+    if owner is not None and (isinstance(owner, bool) or not isinstance(owner, int)
+                              or not django_apps.get_model('accounts', 'User').objects.filter(pk=owner).exists()):
+        raise ValueError('Người phụ trách không còn trong hệ thống.')
+    return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
+
+
 @dataclass(frozen=True)
 class Kind:
     label: str
@@ -87,6 +165,12 @@ class Kind:
 def _s(code, name, color='', system=False, **data):
     return (code, name, color, system, data)
 
+
+def _st(key, name, dept, days, kind='lam', cond='', strict=False):
+    return {'key': key, 'name': name, 'dept': dept, 'days': days, 'kind': kind, 'cond': cond, 'strict': strict}
+
+
+_BS, _LEAD = _st('bs', 'Bác sĩ duyệt', 'bs', 1, 'duyet', 'med', True), _st('lead', 'Lead duyệt', 'lead', 1, 'duyet')
 
 KINDS = {
     'source': Kind('Nguồn khách', (
@@ -140,6 +224,50 @@ KINDS = {
     ) + (_s('vnpay', 'VNPAY', type='the_tin_dung', days=0, skip=[]),),
         used=lambda i: django_apps.get_model('contracts', 'Installment').objects.filter(provider=i.name).count(),
         clean_data=_partner_data, on_rename=_rename_partner),
+    # ---- Marketing ----
+    'mkt_dept': Kind('Bộ phận Marketing', (
+        _s('lead', 'Lead', '#a16207', True, members=[], default=None, roles=['LEAD_MKT']),
+        _s('content', 'Content', '#1d4ed8', members=[], default=None, roles=['MKT']),
+        _s('design', 'Thiết kế', '#7e22ce', members=[], default=None, roles=['MKT']),
+        _s('video', 'Quay dựng', '#c2410c', members=[], default=None, roles=['MKT']),
+        _s('social', 'Kênh, đăng bài', '#0e7490', members=[], default=None, roles=['MKT']),
+        _s('ads', 'Ads', '#4338ca', members=[], default=None, roles=['MKT']),
+        _s('seo', 'Website, SEO', '#0f766e', members=[], default=None, roles=['MKT']),
+        _s('bs', 'Bác sĩ', '#9d174d', members=[], default=None, roles=['BS']),
+        _s('ctv', 'Cộng tác viên', '#15803d', members=[], default=None, roles=['KHAC']),
+    ), used=lambda i: _mkt('TaskStep', dept=i.code) + _mkt_types(lambda x: x['dept'] == i.code), has_color=True, clean_data=_dept_data),
+    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t) for c, n, k, t in (
+        ('fb', 'Facebook', '#1d4ed8', 20), ('tt', 'TikTok', '#5b21b6', 16), ('ig', 'Instagram', '#be185d', 12), ('yt', 'YouTube', '#b91c1c', 4),
+        ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4))),
+        used=_mkt_channel_used, has_color=True, clean_data=_channel_data),
+    'mkt_type': Kind('Loại việc', (
+        _s('video', 'Video ngắn', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2),
+                                         _st('dung', 'Dựng', 'video', 2), _st('bia', 'Ảnh bìa, chữ', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
+        _s('anh', 'Bài ảnh', steps=[_st('viet', 'Viết bài', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
+        _s('web', 'Bài website', steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 1), _st('viet', 'Viết bài', 'content', 3), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 1),
+                                        _LEAD, _st('dang', 'Đăng web', 'seo', 1, 'dang')]),
+        _s('qc', 'Mẫu quảng cáo', steps=[_st('de', 'Đề bài', 'ads', 1), _st('viet', 'Viết', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD,
+                                         _st('dang', 'Đưa vào quảng cáo', 'ads', 1, 'dang')]),
+        _s('live', 'Livestream', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1),
+                                        _st('dang', 'Phát trực tiếp', 'social', 1, 'dang')]),
+    ), used=lambda i: _mkt('ContentTask', type=i.code), clean_data=_type_data),
+    'mkt_brief': Kind('Mục đề bài', (
+        _s('aud', 'Đối tượng'), _s('pain', 'Điều khách lo'), _s('msg', 'Thông điệp chính'), _s('proof', 'Bằng chứng'), _s('cta', 'Lời mời'),
+    ), used=lambda i: sum(bool((b or {}).get(i.code)) for b in django_apps.get_model('marketing', 'ContentTask').objects.values_list('brief', flat=True))),
+    'mkt_error': Kind('Loại lỗi khi trả lại', (
+        _s('thong_diep', 'Sai thông điệp'), _s('chuyen_mon', 'Sai chuyên môn'), _s('hinh_anh', 'Hình ảnh chưa đạt'), _s('chinh_ta', 'Chữ, chính tả'),
+        _s('thieu', 'Thiếu thông tin bắt buộc'), _s('loi_moi', 'Lời mời chưa rõ'),
+    ), used=lambda i: _mkt('FixNote', error=i.code)),
+    'mkt_check': Kind('Kiểm tra trước khi đăng', (
+        _s('ten', 'Có tên, địa chỉ, số giấy phép và thời gian hoạt động của cơ sở'), _s('pham_vi', 'Chỉ nói dịch vụ trong phạm vi chuyên môn được duyệt'),
+        _s('cam_ket', 'Không cam kết khỏi hẳn, không so sánh nơi khác'),
+    )),
+    'mkt_pillar': Kind('Trụ cột nội dung', (
+        _s('kt', 'Kiến thức'), _s('ca', 'Ca thực tế'), _s('bs', 'Bác sĩ, máy móc'), _s('ud', 'Ưu đãi'), _s('ht', 'Hậu trường'),
+    ), used=lambda i: _mkt('ContentTask', pillar=i.code)),
+    'mkt_stage': Kind('Giai đoạn khách', (
+        _s('biet', 'Biết đến'), _s('qt', 'Quan tâm'), _s('qd', 'Quyết định'), _s('ql', 'Quay lại'),
+    ), used=lambda i: _mkt('ContentTask', stage=i.code)),
 }
 
 

@@ -1,0 +1,129 @@
+from django.utils import timezone
+from rest_framework import serializers
+
+from apps.audit.models import ActivityLog
+from apps.cauhinh.services import catalog_items, check_catalog_code
+from apps.quyen.services import can
+
+from .flow import brief_count, brief_missing, can_act, step_of
+from .models import ContentTask, FixNote, MktRequest, TaskComment, TaskVersion
+
+
+def name_of(u):
+    return u.display_name if u else ''
+
+
+class TaskInput(serializers.Serializer):
+    """Tạo và sửa việc. Sửa chỉ đụng ô có gửi lên."""
+    title = serializers.CharField(max_length=200, error_messages={'blank': 'Nhập tên việc.', 'required': 'Nhập tên việc.'})
+    type = serializers.CharField(max_length=60)
+    channels = serializers.ListField(child=serializers.CharField(), allow_empty=False, error_messages={'empty': 'Chọn ít nhất một kênh.', 'required': 'Chọn ít nhất một kênh.'})
+    pillar = serializers.CharField(max_length=60, allow_blank=True, required=False)
+    stage = serializers.CharField(max_length=60, allow_blank=True, required=False)
+    brief = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=1000), required=False)
+    medical = serializers.BooleanField(required=False)
+    has_customer = serializers.BooleanField(required=False)
+    due = serializers.DateField(error_messages={'required': 'Chọn ngày đăng.', 'invalid': 'Ngày đăng không hợp lệ.'})
+    time = serializers.TimeField(required=False, allow_null=True)
+
+    def _code(self, kind, v, field):
+        return check_catalog_code(kind, v, getattr(self.instance, field, None)) if v else v
+
+    def validate_type(self, v):
+        return self._code('mkt_type', v, 'type')
+
+    def validate_pillar(self, v):
+        return self._code('mkt_pillar', v, 'pillar')
+
+    def validate_stage(self, v):
+        return self._code('mkt_stage', v, 'stage')
+
+    def validate_channels(self, v):
+        have = set(self.instance.channels) if self.instance else set()
+        live = {i.code for i in catalog_items('mkt_channel') if i.is_active} | have
+        if any(c not in live for c in v):
+            raise serializers.ValidationError('Có kênh đã ngưng dùng.')
+        return list(dict.fromkeys(v))
+
+    def validate_brief(self, v):
+        known = {i.code for i in catalog_items('mkt_brief')}
+        return {k: x.strip() for k, x in v.items() if k in known}
+
+
+def step_row(s):
+    return {'id': s.pk, 'order': s.order, 'key': s.key, 'name': s.name, 'dept': s.dept, 'kind': s.kind, 'days': s.days, 'strict': s.strict,
+            'assignee': s.assignee_id, 'assignee_name': name_of(s.assignee), 'due': s.due, 'done_at': s.done_at}
+
+
+def task_row(t, user, team, my_depts):
+    """Một dòng của bảng, một thẻ của kanban. mine: now = tới lượt mình, next = mình làm ở bước sau."""
+    steps = list(t.steps.all())
+    cur = step_of(t) if t.status in t.OPEN else None
+
+    def is_mine(s):
+        return s.assignee_id == user.pk or (s.assignee_id is None and s.dept in my_depts)
+    mine = ''
+    if cur and is_mine(cur):
+        mine = 'now'
+    elif cur and any(s.order > cur.order and is_mine(s) for s in steps):
+        mine = 'next'
+    today = timezone.localdate()
+    return {
+        'id': t.pk, 'code': t.code, 'title': t.title, 'type': t.type, 'channels': t.channels, 'pillar': t.pillar, 'stage': t.stage,
+        'due': t.due, 'time': t.time.strftime('%H:%M') if t.time else '', 'status': t.status, 'current': t.current,
+        'steps': [step_row(s) for s in steps], 'step_since': t.step_since, 'back_count': t.back_count,
+        'late': max(0, (today - cur.due).days) if cur else 0, 'in_step': (today - timezone.localtime(t.step_since).date()).days if cur else 0,
+        'medical': t.medical, 'has_customer': t.has_customer, 'consent': t.consent, 'open_fixes': sum(not f.is_done for f in t.fixes.all()),
+        'brief_missing': brief_missing(t) if t.status == t.WAIT else 0, 'mine': mine,
+        'i_did': any(s.done_by_id == user.pk for s in steps), 'can_act': can_act(user, t, team, cur) if cur else False,
+        'finished_at': t.finished_at, 'cancel_reason': t.cancel_reason, 'created_by_name': name_of(t.created_by), 'created_at': t.created_at,
+    }
+
+
+def task_full(t, user, team, my_depts, request=None):
+    ask = MktRequest.objects.filter(task=t).select_related('created_by').first()
+    manage = can(user, 'mkt.manage')
+    row = task_row(t, user, team, my_depts)
+    is_open = t.status in t.OPEN
+    return {
+        **row, 'brief': t.brief, 'brief_have': brief_count(t)[0], 'links': t.links, 'checks': t.checks,
+        'can_edit': is_open and (manage or t.created_by_id == user.pk or row['can_act']),
+        'can_rebuild': is_open and t.current == 0 and (manage or t.created_by_id == user.pk),
+        'request': {'id': ask.pk, 'code': ask.code, 'title': ask.title, 'why': ask.why, 'by': name_of(ask.created_by)} if ask else None,
+        'versions': [{'id': v.pk, 'no': v.no, 'name': v.file_name or v.link, 'note': v.note, 'by': name_of(v.created_by), 'at': v.created_at,
+                      'url': (request.build_absolute_uri(v.file.url) if request else v.file.url) if v.file else v.link}
+                     for v in TaskVersion.objects.filter(task=t).select_related('created_by')],
+        'fixes': [{'id': f.pk, 'error': f.error, 'at': f.at, 'text': f.text, 'from_step': f.from_step, 'is_done': f.is_done, 'by': name_of(f.created_by)}
+                  for f in FixNote.objects.filter(task=t).select_related('created_by')],
+        'comments': [{'id': c.pk, 'text': c.text, 'by': name_of(c.author), 'at': c.created_at}
+                     for c in TaskComment.objects.filter(task=t).select_related('author')],
+        'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'reason': x.reason, 'at': x.created_at}
+                for x in ActivityLog.objects.filter(target_type='marketing.contenttask', target_id=t.pk)],
+    }
+
+
+class RequestInput(serializers.ModelSerializer):
+    impact = serializers.IntegerField(min_value=1, max_value=5, required=False)
+    urgent = serializers.IntegerField(min_value=1, max_value=5, required=False)
+
+    class Meta:
+        model = MktRequest
+        fields = ['title', 'why', 'need_by', 'impact', 'urgent']
+        extra_kwargs = {
+            'title': {'error_messages': {'blank': 'Nhập việc cần làm.', 'required': 'Nhập việc cần làm.'}},
+            'why': {'error_messages': {'blank': 'Ghi vì sao cần.', 'required': 'Ghi vì sao cần.'}},
+            'need_by': {'error_messages': {'required': 'Chọn ngày cần.', 'invalid': 'Ngày cần không hợp lệ.'}},
+        }
+
+
+def request_row(r, user):
+    from apps.cauhinh.services import get_setting
+    t = r.task
+    done = r.status == r.ACCEPTED and t is not None and t.status == ContentTask.DONE
+    score = None
+    if r.effort:
+        score = round((r.impact * get_setting('mkt.w_impact') + r.urgent * get_setting('mkt.w_urgent')) / (r.effort + 1), 1)
+    return {'id': r.pk, 'code': r.code, 'title': r.title, 'why': r.why, 'need_by': r.need_by, 'impact': r.impact, 'urgent': r.urgent, 'effort': r.effort,
+            'score': score, 'status': 'xong' if done else r.status, 'answer': r.answer, 'created_at': r.created_at,
+            'by': name_of(r.created_by), 'by_role': r.created_by.get_role_display() if r.created_by else '', 'mine': r.created_by_id == user.pk,
+            'task': {'id': t.pk, 'code': t.code, 'status': t.status, 'step': (step_of(t).name if t.status in t.OPEN and step_of(t) else t.get_status_display())} if t else None}

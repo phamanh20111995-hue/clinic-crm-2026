@@ -16,6 +16,7 @@ INSTALLED_APPS = [
     'apps.accounts','apps.clinics','apps.services','apps.customers',
     'apps.appointments','apps.contracts','apps.attendance','apps.salary','apps.chat','apps.kpi',
     'apps.integrations','apps.inventory','apps.support','apps.charts','apps.audit','apps.cauhinh','apps.quyen','apps.duyet',
+    'apps.marketing',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware','corsheaders.middleware.CorsMiddleware',

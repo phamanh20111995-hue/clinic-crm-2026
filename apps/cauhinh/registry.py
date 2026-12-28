@@ -125,6 +125,13 @@ SETTINGS = {
     'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    # Marketing
+    'mkt.brief_min': Def(4, _int(0, 20), 'Đề bài cần ít nhất mấy mục mới bắt đầu làm', per_clinic=False),
+    'mkt.need_version': Def(False, _bool, 'Phải nộp bản làm mới được gửi duyệt', per_clinic=False),
+    'mkt.need_consent': Def(True, _bool, 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', per_clinic=False),
+    'mkt.fix_block': Def(True, _bool, 'Còn ghi chú sửa chưa xong thì không chuyển bước', per_clinic=False),
+    'mkt.w_impact': Def(2, _int(0, 10), 'Điểm yêu cầu: hệ số tác động', per_clinic=False),
+    'mkt.w_urgent': Def(1, _int(0, 10), 'Điểm yêu cầu: hệ số độ gấp', per_clinic=False),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)
@@ -141,6 +148,8 @@ SETTINGS = {
     'code.deposit': Def(_c('DC', '', 'none', 4), _code, 'Mã phiếu cọc'),
     'code.refund': Def(_c('HT', '', 'none', 4), _code, 'Mã phiếu hoàn tiền'),
     'code.expense': Def(_c('DXC', '', 'none', 4), _code, 'Mã đề xuất chi'),
+    'code.mkt_task': Def(_c('ND', '', 'none', 4), _code, 'Mã việc Marketing', per_clinic=False),
+    'code.mkt_request': Def(_c('YC', '', 'none', 4), _code, 'Mã yêu cầu Marketing', per_clinic=False),
     'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
 }
 

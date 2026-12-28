@@ -1,7 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
@@ -12,7 +12,7 @@ from apps.chat.events import EVENTS
 from apps.customers.models import CareRule
 from apps.duyet.registry import FLOWS
 from apps.duyet.services import is_approver
-from apps.quyen.services import role_perms
+from apps.quyen.services import can, role_perms
 from apps.services.models import Service
 
 from .catalog import KINDS, make_code
@@ -27,6 +27,21 @@ class CanEditSettings(BasePermission):
 
     def has_permission(self, request, view):
         return can_edit_settings(request.user)
+
+
+# Người có quyền này sửa được riêng phần Marketing mà không cần quyền sửa cả Cài đặt
+def _marketing_only(user):
+    return not can_edit_settings(user) and can(user, 'mkt.settings')
+
+
+class CanEditCatalog(CanEditSettings):
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) or (view.kwargs.get('kind', '').startswith('mkt_') and can(request.user, 'mkt.settings'))
+
+
+class CanEditAnySettings(CanEditSettings):
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) or can(request.user, 'mkt.settings')
 
 
 def _clinic_param(request, raw):
@@ -67,21 +82,24 @@ def bootstrap(request):
 
 
 @api_view(['GET', 'PATCH'])
-@permission_classes([IsAuthenticated, CanEditSettings])
+@permission_classes([IsAuthenticated, CanEditAnySettings])
 def settings_view(request):
     """GET ?clinic= · PATCH {clinic, values: {key: giá trị | null}}"""
+    mkt = _marketing_only(request.user)
     if request.method == 'PATCH':
         clinic = _clinic_param(request, request.data.get('clinic'))
         values = request.data.get('values')
         if not isinstance(values, dict) or not values:
             raise ValidationError({'detail': 'Không có gì để lưu.'})
+        if mkt and any(not k.startswith('mkt.') for k in values):
+            raise PermissionDenied(CanEditSettings.message)
         save_settings(request.user, values, clinic)
     else:
         clinic = _clinic_param(request, request.query_params.get('clinic'))
     return Response({k: {
         'label': d.label, 'value': get_setting(k, clinic), 'default': d.default, 'per_clinic': d.per_clinic, 'owner_only': d.owner_only,
         'overridden': clinic is not None and is_overridden(k, clinic),
-    } for k, d in SETTINGS.items()})
+    } for k, d in SETTINGS.items() if not mkt or k.startswith('mkt.')})
 
 
 @api_view(['GET'])
@@ -149,7 +167,7 @@ FIELDS = ('name', 'color', 'order', 'is_active', 'data')
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated, CanEditSettings])
+@permission_classes([IsAuthenticated, CanEditCatalog])
 def catalog_list(request, kind):
     k = _kind(kind)
     if request.method == 'POST':
@@ -166,7 +184,7 @@ def catalog_list(request, kind):
 
 
 @api_view(['PATCH', 'DELETE'])
-@permission_classes([IsAuthenticated, CanEditSettings])
+@permission_classes([IsAuthenticated, CanEditCatalog])
 def catalog_detail(request, kind, pk):
     k = _kind(kind)
     with transaction.atomic():

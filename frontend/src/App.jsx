@@ -64,7 +64,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <Toaster
-        position="top-right"
+        position="bottom-center"
+        containerStyle={{ bottom: 58 }}
         toastOptions={{
           duration: 3000,
           style: { fontSize: '14px', maxWidth: '380px' },

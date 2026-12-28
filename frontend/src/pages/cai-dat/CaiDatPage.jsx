@@ -18,8 +18,10 @@ import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, TINH_CONG } from './quyDinh'
+import { DI_MUON, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, MARKETING, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
+import QuyTrinhPage from './QuyTrinhPage'
+import NhieuDanhMuc from './NhieuDanhMuc'
 import './caidat.css'
 
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
@@ -55,6 +57,10 @@ const VIEWS = {
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,
   'cham-soc': (p) => <ChamSocPage {...p} />,
+  'mkt-quy-trinh': (p) => <QuyTrinhPage {...p} />,
+  'mkt-bo-phan': () => <NhieuDanhMuc key="bp" title="Bộ phận, kênh" tabs={[['mkt_dept', 'Bộ phận'], ['mkt_channel', 'Kênh']]} />,
+  'mkt-noi-dung': () => <NhieuDanhMuc key="nd" title="Đề bài, lỗi, kiểm tra" tabs={[['mkt_brief', 'Mục đề bài'], ['mkt_error', 'Loại lỗi khi trả lại'], ['mkt_check', 'Kiểm tra trước khi đăng'], ['mkt_pillar', 'Trụ cột nội dung'], ['mkt_stage', 'Giai đoạn khách']]} />,
+  'mkt-quy-dinh': (p) => <QuyDinhPage key="mkt" title="Quy định Marketing" blocks={MARKETING} {...p} />,
   'nhat-ky': () => <NhatKyPage />,
 }
 

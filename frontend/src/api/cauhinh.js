@@ -32,3 +32,5 @@ export const previewFlow = (params) => api.get('/api/duyet/preview/', { params }
 export const getSalaryRules = ({ salary, dependents }) => api.get('/api/salary/rules/', { params: { salary, dependents } })
 
 export const getAuditLog = (params) => api.get('/api/audit/', { params })
+
+export const getUsersLite = () => api.get('/api/auth/users-lite/')

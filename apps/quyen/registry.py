@@ -40,7 +40,7 @@ GROUPS = [
         P('screen.data', 'Data', _on(QL, LTE, T, TP)),
         P('screen.tele', 'Tele', _on(QL, LTE, T)),
         P('screen.truc', 'Trực page (nhập data)', _on(QL, LTE, TP)),
-        P('screen.marketing', 'Marketing', _on(QL, LM, M)),
+        P('screen.marketing', 'Marketing', _on(QL, LM, M, BS), help='Bác sĩ vào để duyệt nội dung chuyên môn.'),
         P('screen.cskh', 'CSKH', _on(QL, LC, C)),
         P('screen.sale', 'Sale', _on(QL, LS, S)),
         P('screen.letan', 'Lễ tân', _on(QL, LT)),
@@ -111,6 +111,14 @@ GROUPS = [
     ('Data, cuộc gọi', 'leads', [
         P('leads.call', 'Gọi và ghi kết quả', _sc(all=(QL, LTE), mine=(T,)), True),
         P('leads.return', 'Duyệt hoàn số', _on(QL, LTE)),
+    ]),
+    ('Marketing', 'marketing', [
+        P('mkt.read', 'Xem việc nội dung', _sc(all=(QL, LM, M), mine=(BS,)), True, 'Của mình: việc mình có một bước phải làm hoặc do mình tạo.'),
+        P('mkt.create', 'Tạo việc', _on(QL, LM, M)),
+        P('mkt.manage', 'Giao người, đổi hạn, huỷ, làm thay bước, xét yêu cầu', _on(QL, LM),
+          help='Bước đánh dấu "chỉ bộ phận này" trong Quy trình thì không làm thay được.'),
+        P('mkt.settings', 'Sửa Cài đặt phần Marketing', _on(QL, LM)),
+        P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
     ]),
     ('Hợp đồng', 'contracts', [
         P('contracts.read', 'Xem', _MONEY, True),

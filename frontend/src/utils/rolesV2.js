@@ -98,7 +98,7 @@ export const getHomeRoute = (role) => {
 // ── Sidebar nav — CẤU TRÚC NHÓM (Phase A) ────────────────────
 // perm: null = mọi người; mã quyền (hoặc mảng, có một là đủ) khai ở apps/quyen/registry.py.
 // st: 'ok' = route thật đang chạy; 'new' = shell mới.
-export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read']
+export const SETTINGS_PERMS = ['settings.update', 'branches.manage', 'users.manage', 'roles.update', 'audit.read', 'mkt.settings']
 
 export const NAV_GROUPS = [
   {

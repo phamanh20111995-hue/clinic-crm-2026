@@ -30,6 +30,11 @@ EVENTS = {
     'tua_changed': Event('Tua bị thu hồi hoặc chia lại', 'Người bị thu hồi', ('QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'tua_rejected': Event('Tua bị từ chối', 'Người chia tua', ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'expense_ready': Event('Đề xuất chi duyệt xong, chờ ghi chi', 'Người đề xuất', ('KE_TOAN',)),
+    'mkt_step': Event('Marketing: tới lượt làm hoặc duyệt', 'Người làm bước đó', type='mkt_task'),
+    'mkt_back': Event('Marketing: bài bị trả lại', 'Người phải sửa', type='mkt_task'),
+    'mkt_comment': Event('Marketing: có trao đổi mới trong việc', 'Người đang làm, người tạo', type='mkt_task'),
+    'mkt_request': Event('Marketing: có yêu cầu mới', roles=('LEAD_MKT',), type='mkt_request'),
+    'mkt_answer': Event('Marketing: yêu cầu được trả lời hoặc làm xong', 'Người gửi yêu cầu', type='mkt_request'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
 }
 

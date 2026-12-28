@@ -2,14 +2,14 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
 import {
   IconSearch, IconLock, IconChevronRight, IconCalendarEvent, IconUsers, IconUserCheck, IconPhone, IconFileText, IconCash,
-  IconBuildingBank, IconCoin, IconColumns3, IconNotes, IconPackage, IconPencil, IconPlus, IconTrash, IconChartBar, IconShieldLock, IconLayoutDashboard,
-} from '@tabler/icons-react'
+  IconBuildingBank, IconCoin, IconColumns3, IconNotes, IconPackage, IconPencil, IconPlus, IconTrash, IconChartBar, IconShieldLock, IconLayoutDashboard, IconSpeakerphone } from '@tabler/icons-react'
 import { createRole, deleteRole, getRolePerms, renameRole, resetRolePerms, saveRolePerms } from '../../api/cauhinh'
 import useConfigStore from '../../store/configStore'
 import { Dialog, Field, Loading, LoadError, Switch, showErr } from './ui'
 import SaveBar from './SaveBar'
 
 const ICONS = {
+  marketing: IconSpeakerphone,
   screen: IconLayoutDashboard, appointments: IconCalendarEvent, customers: IconUsers, assign: IconUserCheck, leads: IconPhone, contracts: IconFileText,
   columns: IconColumns3, payments: IconCash, cashbook: IconBuildingBank, hr: IconCoin, clinical: IconNotes, inventory: IconPackage, reports: IconChartBar, admin: IconShieldLock,
 }
