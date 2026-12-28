@@ -32,7 +32,7 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
           {b.rows.map(([key, label, help, kind]) => {
             const locked = clinic != null && !f.info[key].per_clinic
             return (
-              <div key={key} className="cd-row">
+              <div key={key} className={`cd-row${kind?.many?.length > 7 ? ' col' : ''}`}>
                 <div><b>{label}</b> {f.info[key].overridden && <>
                   <span className="cd-tag vi">Cài riêng</span> <button className="cd-btn s" disabled={f.busy || f.dirty} onClick={() => f.reset(key)}>Dùng lại cài đặt chung</button></>}
                   <div className="cd-mut cd-sm">{help}{locked && ' Chỉ cài chung toàn hệ.'}</div></div>

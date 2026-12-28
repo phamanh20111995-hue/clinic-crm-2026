@@ -229,6 +229,19 @@ class PlanTests(MarketingTests):
         self.assertIn('chờ duyệt', self.call('lead', 'patch', f'programs/{pid}/', {'name': 'Đổi tên', 'run': run}, 400)['detail'])
         self.assertEqual(Program.objects.get(pk=pid).name, 'Trẻ hoá')                                 # hỏng phần tháng thì không lưu nửa vời
 
+    def test_program_form_fills_month_goal(self):
+        run = {'month': self.key, 'offer': '', 'condition': '', 'lines': [{'platform': 'fb', 'runner': None, 'budget': 5000000, 'leads': 9}]}
+        self.call('lead', 'patch', f'programs/{self.seo}/', {'run': run})
+        d = self.call('lead', 'get', f'programs/?month={self.key}')
+        self.assertEqual({g['at'] for g in d['plan_draft']['gaps']}, {'focus', 'goal'})
+        self.call('lead', 'patch', f'programs/{self.seo}/', {'run': {**run, 'common': {'focus': 'Đẩy sẹo', 'goal': {'arrive': 40, 'close': 50, 'aov': 8000000}}}})
+        d = self.call('lead', 'get', f'programs/?month={self.key}')
+        self.assertEqual((d['plan_draft']['gaps'], d['common']['focus'], d['common']['goal']['aov'], d['plan_draft']['leads'], d['direct']), ([], 'Đẩy sẹo', 8000000, 9, False))
+        self.call('lead', 'patch', f'programs/{self.seo}/', {'run': run})                              # không gửi phần chung thì giữ nguyên
+        self.assertEqual(self.call('lead', 'get', f'programs/?month={self.key}')['common']['focus'], 'Đẩy sẹo')
+        self.assertTrue(self.call('chu', 'get', f'plans/?month={self.key}')['direct'])
+        self.assertIsNone(self.call('viet', 'get', f'programs/?month={self.key}')['common'])
+
     def test_program_change_after_approved(self):
         self.approve()
         run = {'month': self.key, 'offer': 'Quà khác', 'condition': '', 'lines': [{'platform': 'fb', 'runner': None, 'budget': 1000000, 'leads': 2}]}

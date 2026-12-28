@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { createCustomer, getServices } from '../../../api/letan'
 import { DAN_TOC, QUOC_TICH, TINH_TP } from '../../../utils/vnData'
+import ProgramPick, { useProgramChoices } from '../../../components/common/ProgramPick'
 import toast from 'react-hot-toast'
 
 // + Khach moi day du (y het Qub-X). Nguon mac dinh = walkin (khach vang lai).
@@ -24,8 +25,9 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
   const [f, setF] = useState({
     full_name: '', phone: prefillPhone || '', gender: '', dob: '', email: '', source: 'walkin',
     quoc_tich: '', dan_toc: '', loai_giay_to: '', so_giay_to: '', nghe_nghiep: '', noi_lam_viec: '',
-    province: '', phuong_xa: '', so_nha: '', duong: '', services_interest: [],
+    province: '', phuong_xa: '', so_nha: '', duong: '', services_interest: [], program: '',
   })
+  const choices = useProgramChoices(f.source)
   const [services, setServices] = useState([])
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
@@ -44,6 +46,7 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
   const submit = async () => {
     if (!f.full_name.trim()) { toast.error('Nhập họ tên'); return }
     if (!f.phone.trim()) { toast.error('Nhập số điện thoại'); return }
+    if (choices.need && !f.program) { toast.error('Chọn chương trình quảng cáo khách để lại số.'); return }
     setSaving(true)
     try {
       const payload = { ...f }
@@ -86,10 +89,12 @@ export default function AddCustomerModal({ prefillPhone = '', onClose, onCreated
             <Field label="Ngày sinh"><input type="date" style={inp} value={f.dob} onChange={e => set('dob', e.target.value)} /></Field>
           </div>
           <Field label="Nguồn khách">
-            <select style={inp} value={f.source} onChange={e => set('source', e.target.value)}>
+            <select style={inp} value={f.source} onChange={e => setF(s => ({ ...s, source: e.target.value, program: '' }))}>
               {catalogOptions(sources, f.source).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </Field>
+
+          <ProgramPick choices={choices} value={f.program} onChange={v => set('program', v)} style={inp} labelStyle={lbl} />
 
           <Field label="Dịch vụ quan tâm">
             <div ref={svcRef} style={{ position: 'relative' }}>

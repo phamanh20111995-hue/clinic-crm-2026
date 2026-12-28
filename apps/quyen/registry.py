@@ -77,6 +77,7 @@ GROUPS = [
     ('Cột trong bảng khách', 'columns', [
         P('col.phone', 'Số điện thoại', _on(*_STAFF)),
         P('col.source', 'Nguồn', _on(*_STAFF)),
+        P('col.program_name', 'Chương trình', _on(*_DESK, LM, M)),
         P('col.customer_group', 'Nhóm khách', _on(*_STAFF)),
         P('col.province', 'Tỉnh, thành', _on(*_STAFF)),
         P('col.gender', 'Giới tính', _on(*_STAFF)),
@@ -119,6 +120,8 @@ GROUPS = [
           help='Bước đánh dấu "chỉ bộ phận này" trong Quy trình thì không làm thay được.'),
         P('mkt.plan', 'Xem kế hoạch tháng', _on(QL, LM), help='Lập và sửa cần quyền quản lý ở trên. Ai duyệt thì đặt ở Luồng duyệt.'),
         P('mkt.cost', 'Nhập chi phí quảng cáo', _sc(all=(QL, LM), mine=(M,)), True, 'Của mình: chương trình mình là người chạy.'),
+        P('mkt.money', 'Xem tổng tiền thu của quảng cáo', _sc(all=(QL, LM), mine=(M,)), True, 'Của mình: chương trình mình là người chạy. Tiền của từng khách không hiện ở màn Marketing.'),
+        P('mkt.close', 'Chốt tháng, mở lại tháng đã chốt', _on(QL, LM)),
         P('mkt.settings', 'Sửa Cài đặt phần Marketing', _on(QL, LM)),
         P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
     ]),

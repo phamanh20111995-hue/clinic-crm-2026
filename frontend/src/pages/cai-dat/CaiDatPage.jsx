@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { IconChevronRight, IconInfoCircle, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
-import { useCan } from '../../store/configStore'
+import { useCan, useCatalog } from '../../store/configStore'
 import { GROUPS, ALL_PAGES, canOpen } from './trang'
 import { Dialog, Head } from './ui'
 import CoSoTab from './CoSoTab'
@@ -18,7 +18,7 @@ import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, MARKETING, TINH_CONG } from './quyDinh'
+import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, MARKETING, TINH_CONG } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import NhieuDanhMuc from './NhieuDanhMuc'
@@ -58,6 +58,7 @@ const VIEWS = {
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,
   'cham-soc': (p) => <ChamSocPage {...p} />,
+  'khach-chuong-trinh': (p) => <KhachChuongTrinh {...p} />,
   'mkt-quang-cao': (p) => <QuangCaoPage {...p} />,
   'mkt-quy-trinh': (p) => <QuyTrinhPage {...p} />,
   'mkt-bo-phan': () => <NhieuDanhMuc key="bp" title="Bộ phận, kênh" tabs={[['mkt_dept', 'Bộ phận'], ['mkt_channel', 'Kênh']]} />,
@@ -65,6 +66,8 @@ const VIEWS = {
   'mkt-quy-dinh': (p) => <QuyDinhPage key="mkt" title="Quy định Marketing" blocks={MARKETING} {...p} />,
   'nhat-ky': () => <NhatKyPage />,
 }
+
+function KhachChuongTrinh(p) { return <QuyDinhPage title="Khách và chương trình" blocks={KHACH_CT(useCatalog('lead_status'))} {...p} /> }
 
 export default function CaiDatPage() {
   const can = useCan()

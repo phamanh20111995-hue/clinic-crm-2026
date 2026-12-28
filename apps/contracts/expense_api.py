@@ -31,6 +31,11 @@ def _category(code, current=None):
         raise ValidationError({'detail': 'Loại chi này không có trong danh mục hoặc đã ngưng dùng.'})
 
 
+def _program(v):
+    from apps.marketing.models import Program
+    return Program.objects.filter(pk=v).first() if str(v or '').isdigit() else None
+
+
 def _num(v):
     try:
         return int(round(float(v or 0)))
@@ -153,6 +158,8 @@ def _expense_row(e, user=None):
         'clinic_name': e.clinic.name if e.clinic_id else '(Chung)',
         'category': e.category,
         'category_label': e.get_category_display(),
+        'program': e.program_id,
+        'program_name': e.program.name if e.program_id else '',
         'title': e.title,
         'reason': e.reason,
         'amount': int(e.amount),
@@ -220,6 +227,7 @@ def expense_list_create(request):
                 code=next_code('expense', _num(d.get('clinic_id')) or None),
                 clinic_id=d.get('clinic_id') or None,
                 category=category,
+                program=_program(d.get('program')),
                 title=title,
                 reason=d.get('reason', ''),
                 amount=amount,
@@ -249,7 +257,7 @@ def expense_list_create(request):
         return Response(_expense_row(e, request.user), status=201)
 
     # GET
-    qs = ExpenseRequest.objects.select_related('clinic', 'requested_by', 'paid_by', 'advance_for').prefetch_related('approvals__approver', 'payouts__paid_by').filter(is_deleted=False)
+    qs = ExpenseRequest.objects.select_related('clinic', 'requested_by', 'paid_by', 'advance_for', 'program').prefetch_related('approvals__approver', 'payouts__paid_by').filter(is_deleted=False)
     status = request.query_params.get('status')
     category = request.query_params.get('category')
     clinic_id = request.query_params.get('clinic_id')
@@ -399,6 +407,8 @@ def expense_edit(request, pk):
         e.reason = d.get('reason', e.reason)
         e.amount = amount
         e.category = category
+        if 'program' in d:
+            e.program = _program(d.get('program'))
         e.payment_method = d.get('payment_method', e.payment_method)
         e.co_hoa_don_vat = bool(d.get('co_hoa_don_vat', e.co_hoa_don_vat))
         if category == 'luong_ung':

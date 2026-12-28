@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 import { IconPencil, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
 import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } from '../../api/cauhinh'
 import { getClinics } from '../../api/clinics'
-import useConfigStore from '../../store/configStore'
+import useConfigStore, { useCatalog } from '../../store/configStore'
 import { getUsersLite } from '../../api/cauhinh'
 import { getRoleLabel } from '../../utils/rolesV2'
 import ChonNguoi from './ChonNguoi'
@@ -43,6 +43,7 @@ Object.assign(KINDS, {
   ] },
   mkt_platform: { title: 'Nền tảng quảng cáo', add: 'Thêm nền tảng', ph: 'Ví dụ: Instagram', used: 'Đang dùng', color: true, fields: [
     { key: 'cols', label: 'Cột phải nhập', kind: { many: [['msg', 'Tin nhắn'], ['view', 'Hiển thị'], ['click', 'Bấm']] }, init: ['msg', 'view', 'click'], help: 'Chi phí luôn có. Thêm xong thì vào Kế hoạch tháng chọn chương trình chạy trên nền tảng này.' },
+    { key: 'sources', label: 'Nguồn khách', kind: 'sources', init: [], help: 'Khách có nguồn này thì tính SĐT cho nền tảng. Mỗi nguồn chỉ thuộc một nền tảng.' },
   ] },
   mkt_program_info: { title: 'Mục thông tin chương trình', add: 'Thêm mục', ph: 'Ví dụ: Giá đang công bố', used: 'Số chương trình', fields: [
     { key: 'need', label: 'Bắt buộc điền', help: 'Bật thì thêm hoặc sửa chương trình phải điền mục này mới lưu được.', init: false },
@@ -55,7 +56,9 @@ Object.assign(KINDS, {
   mkt_brief: { title: 'Mục đề bài', add: 'Thêm mục', ph: 'Ví dụ: Từ khoá chính', used: 'Số việc' },
   mkt_error: { title: 'Loại lỗi khi trả lại', add: 'Thêm loại lỗi', ph: 'Ví dụ: Âm thanh nhỏ', used: 'Số lần' },
   mkt_check: { title: 'Kiểm tra trước khi đăng', add: 'Thêm mục', ph: 'Ví dụ: Đã tắt bình luận xấu' },
-  mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc' },
+  mkt_pillar: { title: 'Trụ cột nội dung', add: 'Thêm trụ cột', ph: 'Ví dụ: Hỏi đáp', used: 'Số việc', fields: [
+    { key: 'mix', label: 'Muốn chiếm (%)', kind: { min: 0, max: 100 }, init: 0, help: 'Trên tổng số bài của tháng. Màn Mục tiêu tháng so với số bài thật. Để 0 thì không so.' },
+  ] },
   mkt_stage: { title: 'Giai đoạn khách', add: 'Thêm giai đoạn', ph: 'Ví dụ: So sánh', used: 'Số việc' },
 })
 const NEW_RULE = { from: 'cho', minutes: 15, level: 'do', message: '', clinic: null }
@@ -68,12 +71,14 @@ const cell = (f, d, users) => {
   const v = d[f.key]
   if (Array.isArray(f.kind)) return f.kind.find(([x]) => x === v)?.[1]
   if (f.key === 'cols') return ['Chi phí', ...f.kind.many.filter(([x]) => v?.includes(x)).map(([, l]) => l)].join(', ')
+  if (f.kind?.many) return f.kind.many.filter(([x]) => v?.includes(x)).map(([, l]) => l).join(', ') || '—'
   if (f.kind === 'weekdays') return v.length ? v.map(i => DAYS[i]).join(', ') : 'Không có'
   return f.kind ? v : v ? 'Có' : 'Không'
 }
 
 export default function DanhMucPage({ kind, embedded }) {
-  const k = KINDS[kind]
+  const sources = useCatalog('source')
+  const k = useMemo(() => { const x = KINDS[kind]; return x.fields?.some(f => f.kind === 'sources') ? { ...x, fields: x.fields.map(f => (f.kind === 'sources' ? { ...f, kind: { many: sources.map(s => [s.code, s.name]) } } : f)) } : x }, [kind, sources])
   const [rows, setRows] = useState(null)
   const [failed, setFailed] = useState(false)
   const [clinics, setClinics] = useState([])

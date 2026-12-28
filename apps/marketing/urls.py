@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import plan_views, views
+from . import lead_views, plan_views, report_views, views
 
 urlpatterns = [
     path('team/', views.team_view),
@@ -13,6 +13,14 @@ urlpatterns = [
     path('plans/', plan_views.plans_view),
     path('plans/<int:pk>/', plan_views.plan_view),
     path('plans/<int:pk>/<str:action>/', plan_views.plan_action),
+    path('choices/', lead_views.choices_view),
+    path('touches/', lead_views.touch_view),
+    path('leads/', lead_views.leads_view),
+    path('leads/assign/', lead_views.assign_view),
+    path('month/', report_views.month_view),
+    path('month/close/', report_views.close_view),
+    path('ads-report/', report_views.ads_view),
+    path('expenses/', report_views.expenses_view),
     path('costs/', plan_views.costs_view),
     path('requests/', views.requests_view),
     path('requests/<int:pk>/', views.request_view),

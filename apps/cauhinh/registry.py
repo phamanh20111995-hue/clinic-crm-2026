@@ -86,6 +86,22 @@ def _code(v):
     return {'prefix': prefix, 'date': date, 'reset': reset, 'digits': digits}
 
 
+def _expense_codes(v):
+    from .services import catalog_items
+    known = [i.code for i in catalog_items('expense')]
+    if not isinstance(v, list) or any(x not in known for x in v):
+        raise ValueError('Có loại chi không còn trong danh mục.')
+    return [c for c in known if c in v]
+
+
+def _lead_codes(v):
+    from .services import catalog_items
+    known = [i.code for i in catalog_items('lead_status')]
+    if not isinstance(v, list) or any(x not in known for x in v):
+        raise ValueError('Có trạng thái không còn trong danh mục.')
+    return [c for c in known if c in v]
+
+
 @dataclass(frozen=True)
 class Def:
     default: object
@@ -138,6 +154,26 @@ SETTINGS = {
     'mkt.cost_lock_days': Def(3, _int(0, 60), 'Nhân viên tự sửa được chi phí trong mấy ngày', per_clinic=False),
     'mkt.warn_times': Def(3, _int(0, 20), 'Hỏi lại khi chi phí ngày lệch mức thường mấy lần', per_clinic=False),
     'mkt.over_pct': Def(100, _int(50, 200), 'Báo vượt ngân sách khi chi đến (%)', per_clinic=False),
+    'mkt.cpl_over_pct': Def(10, _int(0, 200), 'Báo SĐT đắt khi cao hơn kế hoạch (%)', per_clinic=False),
+    'mkt.lead_low_pct': Def(60, _int(0, 100), 'Báo thiếu SĐT khi dưới mấy % nhịp', per_clinic=False),
+    'mkt.lead_slow_pct': Def(85, _int(0, 100), 'Báo chậm hơn nhịp khi dưới mấy % nhịp', per_clinic=False),
+    'mkt.do_pct': Def(80, _int(0, 100), 'Thẻ số tô đỏ khi dưới mấy % nhịp', per_clinic=False),
+    'mkt.min_sample': Def(10, _int(1, 200), 'Đủ bao nhiêu người mới kết luận điểm nghẽn', per_clinic=False),
+    'mkt.mix_gap': Def(8, _int(0, 50), 'Trụ cột nội dung lệch quá mấy % thì báo', per_clinic=False),
+    'mkt.money_refund': Def(True, _bool, 'Tiền thu trừ tiền đã hoàn', per_clinic=False),
+    'mkt.money_orders': Def('all', _choice('all', 'first'), 'Tiền thu tính những đơn nào', per_clinic=False),
+    'mkt.cost_scope': Def('ads', _choice('ads', 'all'), 'Thu trên chi phí tính trên chi phí nào', per_clinic=False),
+    'mkt.expense_ads': Def(['nap_ads'], _expense_codes, 'Loại chi là nạp tài khoản quảng cáo', per_clinic=False),
+    'mkt.expense_other': Def(['mkt'], _expense_codes, 'Loại chi là chi phí khác của Marketing', per_clinic=False),
+    # Khách và chương trình (cách tính: apps/marketing/results.py)
+    'mkt.lead_need_program': Def(False, _bool, 'Bắt buộc chọn chương trình khi tạo khách', per_clinic=False),
+    'mkt.lead_first': Def(True, _bool, 'Khách cũ nhắn lại vẫn tính cho chương trình đầu tiên', per_clinic=False),
+    'mkt.program_after_days': Def(7, _int(0, 60), 'Chương trình đã kết thúc vẫn chọn được thêm mấy ngày', per_clinic=False),
+    'mkt.lead_skip': Def(['hoan_so'], _lead_codes, 'Trạng thái không tính là SĐT', per_clinic=False),
+    'mkt.arrive_when': Def('arrived', _choice('arrived', 'consult', 'done'), 'Thế nào là khách đến', per_clinic=False),
+    'mkt.close_when': Def('approved', _choice('submitted', 'approved', 'paid'), 'Thế nào là khách chốt', per_clinic=False),
+    'mkt.event_month': Def('cutoff', _choice('cutoff', 'lead', 'event'), 'Khách đến, chốt tính vào tháng nào', per_clinic=False),
+    'mkt.cutoff_day': Def(10, _int(1, 28), 'Ngày chốt của tháng sau', per_clinic=False),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)

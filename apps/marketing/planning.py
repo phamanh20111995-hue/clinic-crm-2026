@@ -15,6 +15,8 @@ from .models import Plan, PlanItem, PlanLine
 FLOW = 'mkt_plan'
 GOALS = {'arrive': ('Có số thì đến', '%'), 'close': ('Đến thì mua', '%'), 'aov': ('Trung bình mỗi đơn', 'đ')}
 
+EXTRA = {'msg': ('Nhắn tin thì để lại số', '%'), 'book': ('Có số thì đặt lịch', '%')}          # không bắt buộc, dùng cho phễu
+
 
 def first_of(d):
     return d.replace(day=1)
@@ -90,31 +92,37 @@ def create_draft(month, user):
     return p
 
 
-def missing(plan):
-    """Những gì còn thiếu, có thì chưa gửi duyệt được."""
+def gaps(plan):
+    """[(mục trên màn Kế hoạch, còn thiếu gì)], có thì chưa gửi duyệt được."""
     out, items = [], [i for i in plan.items.all() if i.on]
     live = {i.code for i in catalog_items('mkt_platform') if i.is_active}
     if not plan.focus.strip():
-        out.append('Chưa ghi trọng tâm tháng.')
+        out.append(('focus', 'Chưa ghi trọng tâm tháng.'))
     if not items:
-        out.append('Chưa có chương trình nào chạy.')
+        out.append(('items', 'Chưa có chương trình nào chạy.'))
     for i in items:
         lines, name = list(i.lines.all()), i.program.name
         if not lines:
-            out.append(f'{name}: chưa chọn nền tảng.')
+            out.append(('items', f'{name}: chưa chọn nền tảng.'))
         if not i.program.is_active:
-            out.append(f'{name}: chương trình đã ngưng.')
+            out.append(('items', f'{name}: chương trình đã ngưng.'))
         if (i.program.start and i.program.start >= next_month(plan.month)) or (i.program.end and i.program.end < plan.month):
-            out.append(f'{name}: thời gian chạy của chương trình không nằm trong tháng này.')
+            out.append(('items', f'{name}: thời gian chạy của chương trình không nằm trong tháng này.'))
         for x in lines:
             where = f'{name}, {catalog_name("mkt_platform", x.platform)}'
             if x.platform not in live:
-                out.append(f'{where}: nền tảng đã ngưng dùng.')
+                out.append(('items', f'{where}: nền tảng đã ngưng dùng.'))
             if not x.budget or not x.leads:
-                out.append(f'{where}: thiếu ngân sách hoặc số SĐT.')
+                out.append(('items', f'{where}: thiếu ngân sách hoặc số SĐT.'))
     if not all(plan.goal.get(k) for k in GOALS):
-        out.append('Chưa điền đủ tỷ lệ và giá trị trung bình mỗi đơn.')
+        out.append(('goal', 'Chưa điền đủ tỷ lệ và giá trị trung bình mỗi đơn.'))
+    if plan.goal.get('book') and plan.goal['book'] < plan.goal.get('arrive', 0):
+        out.append(('goal', 'Tỷ lệ có số thì đặt lịch phải từ tỷ lệ có số thì đến trở lên.'))
     return out
+
+
+def missing(plan):
+    return [text for _, text in gaps(plan)]
 
 
 def changes(new, old):
@@ -155,7 +163,7 @@ def changes(new, old):
     for k in dict.fromkeys([*new.content, *old.content]):
         if new.content.get(k, 0) != old.content.get(k, 0):
             out.append(f'{catalog_name("mkt_type", k)}: {old.content.get(k, 0)} sang {new.content.get(k, 0)} bài')
-    for k, (label, unit) in GOALS.items():
+    for k, (label, unit) in {**GOALS, **EXTRA}.items():
         x, y = old.goal.get(k, 0), new.goal.get(k, 0)
         if x != y:
             out.append(f'{label}: {money(x) if unit == "đ" else f"{x}%"} sang {money(y) if unit == "đ" else f"{y}%"}')

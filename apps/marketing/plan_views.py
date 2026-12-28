@@ -14,14 +14,16 @@ from apps.accounts.models import Clinic, User
 from apps.audit.models import ActivityLog
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.services import catalog_items, catalog_name, get_setting
+from apps.customers.models import Customer
 from apps.duyet import services as duyet
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 from apps.services.models import Service
 
 from . import planning as P
+from . import results as R
 from .flow import Team, fail, need_manage
-from .models import AdCost, ContentTask, Plan, PlanItem, PlanLine, Program
+from .models import AdCost, ContentTask, MonthClose, Plan, PlanItem, PlanLine, Program
 
 COLS = {'cost': 'Chi phí', 'msg': 'Tin nhắn', 'view': 'Hiển thị', 'click': 'Bấm'}
 MAX_MONEY, MAX_COUNT = 10_000_000_000, 100_000_000
@@ -63,6 +65,11 @@ def _day(v):
         return date.fromisoformat(str(v))
     except ValueError:
         fail('Ngày không hợp lệ.')
+
+
+def _got(got, pid, pf):
+    r = got.get((pid, pf), {})
+    return {'got': r.get('leads', 0), 'booked': r.get('booked', 0), 'arrived': r.get('arrived', 0), 'closed': r.get('closed', 0)}
 
 
 def _save_program(p, d, user):
@@ -110,6 +117,12 @@ def _save_program(p, d, user):
         log(user, 'mkt.program.edit' if before else 'mkt.program.create', p, summary=f'Chương trình {p.name}', changes=changes)
 
 
+def _common(month, draft):
+    """Trọng tâm, tỷ lệ đang có của tháng, hoặc sẽ được chép sang khi lập bản mới."""
+    live, borrowed = (draft, False) if draft else P.live_plan(month)
+    return {'focus': live.focus if live and not borrowed else '', 'goal': live.goal if live else {}, 'locked': bool(draft and draft.status == Plan.PENDING)}
+
+
 def _save_run(p, d, user):
     """Ưu đãi, nền tảng, người chạy, ngân sách của một tháng. Ghi vào bản nháp kế hoạch tháng đó nên vẫn phải duyệt mới chạy."""
     if not isinstance(d, dict) or not isinstance(d.get('lines'), list):
@@ -127,6 +140,8 @@ def _save_run(p, d, user):
     starts = {x.platform: x.start for x in item.lines.all()}
     item.lines.all().delete()
     _write_lines(item, d['lines'], Team(), starts)
+    if isinstance(d.get('common'), dict):
+        _write_common(plan, d['common'])
     plan.save()
     log(user, 'mkt.plan.edit', plan, summary=f'Đặt ưu đãi, ngân sách cho {p.name} trong bản nháp {month:%m/%Y}')
     return plan
@@ -150,6 +165,7 @@ def programs_view(request):
     plan, borrowed = P.live_plan(month)
     spent = {(r['program'], r['platform']): r for r in AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month))
              .values('program', 'platform').annotate(cost=Sum('cost'), msg=Sum('msg'))}
+    got, _ = R.tally(month)
     lines, seen = defaultdict(list), set()
     offers = {}
     for item, x, offer in P.running(month):
@@ -157,19 +173,29 @@ def programs_view(request):
         seen.add((item.program_id, x.platform))
         offers[item.program_id] = {'offer': offer, 'condition': '' if borrowed else item.condition}
         lines[item.program_id].append({'platform': x.platform, 'runner': x.runner_id, 'runner_name': x.runner.display_name if x.runner else '',
-                                       'budget': x.budget, 'leads': x.leads, 'cost': r.get('cost') or 0, 'msg': r.get('msg'), 'on': True})
-    for (pid, pf), r in spent.items():
+                                       'budget': x.budget, 'leads': x.leads, 'cost': r.get('cost') or 0, 'msg': r.get('msg'), 'on': True,
+                                       **_got(got, item.program_id, x.platform),
+                                       'health': R.health(x.budget, x.leads, r.get('cost') or 0, got.get((item.program_id, x.platform), {}).get('leads', 0),
+                                                          max(d for d in (month, x.start, item.program.start) if d), item.program.end, month)})
+    for pid, pf in dict.fromkeys([*spent, *got]):
         if (pid, pf) not in seen:
-            lines[pid].append({'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'leads': 0, 'cost': r['cost'] or 0, 'msg': r['msg'], 'on': False})
+            r = spent.get((pid, pf), {})
+            lines[pid].append({'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'leads': 0, 'cost': r.get('cost') or 0, 'msg': r.get('msg'), 'on': False, **_got(got, pid, pf), 'health': None})
     made = {r['program']: r for r in ContentTask.objects.filter(program__isnull=False, due__gte=month, due__lt=P.next_month(month)).exclude(status=ContentTask.CANCELLED)
             .order_by().values('program').annotate(n=Count('pk'), done=Count('pk', filter=Q(status=ContentTask.DONE)))}
-    draft = Plan.objects.filter(month=month, status__in=Plan.OPEN).first() if can(request.user, 'mkt.manage') else None
-    inside = set(draft.items.filter(on=True).values_list('program', flat=True)) if draft else set()
-    used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True)) | set(ContentTask.objects.filter(program__isnull=False).values_list('program', flat=True))
+    draft = P.full(Plan.objects.filter(month=month, status__in=Plan.OPEN)).first() if can(request.user, 'mkt.manage') else None
+    inside = {i.program_id: {'draft': draft.status, 'draft_offer': i.offer, 'draft_condition': i.condition,
+                             'draft_lines': [{'platform': x.platform, 'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget, 'leads': x.leads} for x in i.lines.all()]}
+              for i in draft.items.all() if i.on} if draft else {}
+    used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True)) | set(ContentTask.objects.filter(program__isnull=False).values_list('program', flat=True)) \
+        | set(Customer.objects.filter(program__isnull=False).values_list('program', flat=True))
     return Response({
-        'month': f'{month:%Y-%m}', 'borrowed': bool(plan and borrowed and lines), 'from': f'{plan.month:%Y-%m}' if plan else None,
+        'common': _common(month, draft) if can(request.user, 'mkt.manage') else None, 'direct': not duyet.build_chain(P.FLOW, request.user.role),
+        'plan_draft': {'id': draft.pk, 'budget': sum(x['budget'] for v in inside.values() for x in v['draft_lines']), 'leads': sum(x['leads'] for v in inside.values() for x in v['draft_lines']), 'status': draft.status, 'version': draft.version, 'gaps': [{'at': k, 'text': t} for k, t in P.gaps(draft)] if draft.status != Plan.PENDING else []} if draft else None,
+        'closed': MonthClose.objects.filter(month=month).exists(),
+        'month': f'{month:%Y-%m}', 'arrive': plan.goal.get('arrive', 0) if plan else 0, 'unassigned': R.unassigned(month).count() if can(request.user, 'mkt.manage') else 0, 'borrowed': bool(plan and borrowed and P.running(month)), 'from': f'{plan.month:%Y-%m}' if plan else None,
         'results': [{**_program(p, int(p.pk in used)), **offers.get(p.pk, {'offer': '', 'condition': ''}), 'lines': lines.get(p.pk, []),
-                     'tasks': {k: made.get(p.pk, {}).get(k, 0) for k in ('n', 'done')}, 'draft': draft.status if p.pk in inside else None}
+                     'tasks': {k: made.get(p.pk, {}).get(k, 0) for k in ('n', 'done')}, **inside.get(p.pk, {'draft': None})}
                     for p in Program.objects.select_related('service', 'doctor', 'clinic')]})
 
 
@@ -192,8 +218,16 @@ def _program_detail(p, month, user):
         rows[i.plan.month] = {'offer': i.offer, 'condition': i.condition, 'budget': sum(x.budget for x in i.lines.all()), 'leads': sum(x.leads for x in i.lines.all()), 'cost': 0}
     for day, cost in AdCost.objects.filter(program=p, cost__isnull=False).values_list('date', 'cost'):
         rows.setdefault(P.first_of(day), {'offer': '', 'condition': '', 'budget': 0, 'leads': 0, 'cost': 0})['cost'] += cost
-    return {**_program(p, int(p.plan_items.exists() or p.costs.exists() or p.tasks.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
+    none, won = {'offer': '', 'condition': '', 'budget': 0, 'leads': 0, 'cost': 0}, R.by_month(p.pk)
+    for k in won:
+        rows.setdefault(k, dict(none))
+    for k, v in rows.items():
+        v['got'], v['booked'], v['arrived'], v['closed'] = (won.get(k, {}).get(x, 0) for x in R.KEYS)
+    msg = AdCost.objects.filter(program=p, date__gte=month, date__lt=P.next_month(month)).aggregate(s=Sum('msg'))['s']
+    now = rows.get(month, {**none, 'got': 0, 'booked': 0, 'arrived': 0, 'closed': 0})
+    return {**_program(p, int(p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists())), 'month': f'{month:%Y-%m}', 'run': run, 'plan': draft.status if draft else None,
             'borrowed': bool(item and hide), 'live': bool(live and not borrowed), 'can_set': manage and p.is_active and month >= P.first_of(timezone.localdate()),
+            'result': {'msg': msg, 'cost': now['cost'], **{k: now[k] for k in ('got', 'booked', 'arrived', 'closed')}},
             'months': [{'month': f'{k:%Y-%m}', **v} for k, v in sorted(rows.items(), reverse=True)][:24],
             'tasks': [{'id': t.pk, 'title': t.title, 'type': t.type, 'status': t.status, 'due': t.due, 'step': next((s.name for s in t.steps.all() if s.order == t.current), '') if t.status == t.DOING else t.get_status_display()}
                       for t in p.tasks.exclude(status=ContentTask.CANCELLED).filter(Q(status__in=ContentTask.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps')[:100]],
@@ -218,8 +252,8 @@ def program_view(request, pk):
         if p is None:
             raise NotFound('Chương trình này không còn.')
         if request.method == 'DELETE':
-            if p.plan_items.exists() or p.costs.exists() or p.tasks.exists():
-                fail('Chương trình đã có trong kế hoạch, đã có chi phí hoặc việc nội dung, chỉ ngưng được.')
+            if p.plan_items.exists() or p.costs.exists() or p.tasks.exists() or p.customers.exists():
+                fail('Chương trình đã có trong kế hoạch, đã có chi phí, việc nội dung hoặc khách, chỉ ngưng được.')
             log(request.user, 'mkt.program.delete', p, summary=f'Chương trình {p.name}')
             p.delete()
             return Response(status=204)
@@ -269,6 +303,7 @@ def _month_payload(month, user):
     return {
         'month': f'{month:%Y-%m}', 'plan': _plan(plan) if plan else None, 'base': _plan(base) if base else None, 'base_month': f'{base.month:%Y-%m}' if base else None,
         'changes': P.changes(plan, base) if plan and base else [], 'missing': P.missing(plan) if editable else [], 'made': made,
+        'direct': not duyet.build_chain(P.FLOW, user.role),
         'live': {'month': f'{live.month:%Y-%m}', 'borrowed': borrowed, 'version': live.version} if live else None,
         'can': {'create': manage and mine is None and month >= P.first_of(today), 'edit': editable, 'approve': approver,
                 'pull': bool(mine) and mine.status == Plan.PENDING and manage and not any(s['status'] == 'duyet' for s in mine.steps)},
@@ -317,10 +352,16 @@ def plan_view(request, pk):
     return Response(_month_payload(month, user))
 
 
-def _write(p, d):
+def _write_common(p, d):
+    """Phần chung của cả tháng: trọng tâm, các tỷ lệ mục tiêu."""
     p.focus = str(d.get('focus') or '').strip()[:3000]
     goal = d.get('goal') or {}
-    p.goal = {'arrive': _whole(goal.get('arrive'), 'Tỷ lệ đến', 100), 'close': _whole(goal.get('close'), 'Tỷ lệ mua', 100), 'aov': _whole(goal.get('aov'), 'Trung bình mỗi đơn')}
+    p.goal = {'arrive': _whole(goal.get('arrive'), 'Tỷ lệ đến', 100), 'close': _whole(goal.get('close'), 'Tỷ lệ mua', 100), 'aov': _whole(goal.get('aov'), 'Trung bình mỗi đơn'),
+              'msg': _whole(goal.get('msg'), 'Tỷ lệ để lại số', 100), 'book': _whole(goal.get('book'), 'Tỷ lệ đặt lịch', 100)}
+
+
+def _write(p, d):
+    _write_common(p, d)
     other = [(_text(x.get('name'), 80), _whole(x.get('amount'), 'Chi phí khác')) for x in d.get('other') or [] if isinstance(x, dict)]
     if len({n.lower() for n, _ in other if n}) < len([n for n, _ in other if n]):
         fail('Có hai khoản chi phí khác trùng tên.')
@@ -429,18 +470,21 @@ def costs_view(request):
     if request.method == 'PUT':
         with transaction.atomic():
             _save_cells(request.data.get('cells'), lines, month, floor, user)
-    cells = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month))
+    cells, days = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month)), R.tally(month)[1]
     order = {i.code: n for n, i in enumerate(catalog_items('mkt_platform'))}
     return Response({
-        'month': f'{month:%Y-%m}', 'lock_before': floor, 'today': today,
+        'month': f'{month:%Y-%m}', 'closed': MonthClose.objects.filter(month=month).exists(), 'lock_before': floor, 'today': today,
         'lines': sorted(lines.values(), key=lambda x: (order.get(x['platform'], 99), x['name'])),
         'cells': [{'program': c.program_id, 'platform': c.platform, 'date': c.date, **{k: getattr(c, k) for k in COLS}} for c in cells
-                  if (c.program_id, c.platform) in lines]})
+                  if (c.program_id, c.platform) in lines],
+        'got': [{'program': p, 'platform': pf, 'date': d, 'leads': v['leads'], 'arrived': v['arrived']} for (p, pf, d), v in days.items() if (p, pf) in lines]})
 
 
 def _save_cells(cells, lines, month, floor, user):
     if not isinstance(cells, list) or not cells or len(cells) > 4000:
         fail('Không có gì để lưu.')
+    if MonthClose.objects.filter(month=month).exists():
+        fail('Tháng này đã chốt. Mở lại tháng ở Mục tiêu tháng rồi mới sửa chi phí.')
     cols = {i.code: {'cost', *i.data.get('cols', [])} for i in catalog_items('mkt_platform')}
     today, end = timezone.localdate(), P.next_month(month)
     logs = defaultdict(dict)

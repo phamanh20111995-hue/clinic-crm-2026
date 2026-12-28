@@ -205,6 +205,8 @@ export default function TongQuanTab({ customer, contracts, appointments = [] }) 
           <InfoRow label="Giới tính"    value={genderLabel} />
           <InfoRow label="Địa chỉ"      value={diaChi} />
           <InfoRow label="Nguồn"        value={customer.source_display} />
+          <InfoRow label="Chương trình" value={customer.program_name} />
+          {customer.touches?.length > 0 && <InfoRow label="Nhắn lại" value={`${customer.touches.length} lần, gần nhất ${fmtDate(customer.touches[0].at)}${customer.touches[0].program ? `, hỏi ${customer.touches[0].program}` : ''}`} />}
           <InfoRow label="Ghi chú (memo)" value={customer.notes} />
         </SectionCard>
 

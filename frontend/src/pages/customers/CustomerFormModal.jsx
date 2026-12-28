@@ -5,6 +5,7 @@ import { getMktUsers, getTeleUsers, getServices, getAllUsers } from '../../api/l
 import { useCan, useCatalog, catalogOptions } from '../../store/configStore'
 import useAuthStore from '../../store/authStore'
 import { getUserRole } from '../../utils/rolesV2'
+import ProgramPick, { TouchAgain, useProgramChoices } from '../../components/common/ProgramPick'
 import toast from 'react-hot-toast'
 
 const DATA_TYPES = [
@@ -56,9 +57,11 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
     sale: customer?.sale ?? '',
     cskh: customer?.cskh ?? '',
     ads: customer?.ads ?? '',
+    program: customer?.program ?? '',
     services_interest: customer?.services_interest ?? [],
     notes: customer?.notes ?? '',
   })
+  const choices = useProgramChoices(form.source)
   const [phoneChecked, setPhoneChecked] = useState(null)
   const [loading, setLoading] = useState(false)
   const [mktUsers, setMktUsers] = useState([])
@@ -105,6 +108,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!isEdit && phoneChecked) { toast.error('SĐT đã tồn tại. Không thể tạo trùng.'); return }
+    if (!isEdit && choices.need && !form.program) { toast.error('Chọn chương trình quảng cáo khách để lại số.'); return }
     setLoading(true)
     try {
       const payload = { ...form,
@@ -115,6 +119,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
         sale: form.sale || null,
         cskh: form.cskh || null,
         ads: form.ads || null,
+        program: form.program || null,
         services_interest: form.services_interest,
       }
       let res
@@ -156,7 +161,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Số điện thoại *</label>
             <input required className={`input ${!isEdit && phoneChecked ? 'border-red-400' : ''}`}
-              value={form.phone} onChange={(e) => set('phone', e.target.value)}
+              value={form.phone} onChange={(e) => { set('phone', e.target.value); setPhoneChecked(null) }}
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
               onBlur={handlePhoneBlur} placeholder="0912345678" />
             {!isEdit && phoneChecked && (
@@ -194,10 +199,12 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Nguồn</label>
             <select className="input" value={form.source}
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
-              onChange={(e) => set('source', e.target.value)}>
+              onChange={(e) => setForm(f => ({ ...f, source: e.target.value, ...(!isEdit && { program: '' }) }))}>
               {catalogOptions(sources, form.source).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </div>
+          <ProgramPick choices={choices} value={form.program} name={customer?.program_name} onChange={v => set('program', v)} className="input" labelClass="block text-sm font-medium text-gray-700 mb-1"
+            disabled={!canEditInfo || (!!customer?.program && !canAssignAds && !can('mkt.manage'))} style={!canEditInfo || (!!customer?.program && !canAssignAds && !can('mkt.manage')) ? lockStyle : undefined} />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Loại data</label>
             <select className="input" value={form.data_type}
@@ -224,6 +231,8 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
               {catalogOptions(groups, form.customer_group, 'name').map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
             </select>
           </div>
+
+          {!isEdit && phoneChecked && can('customers.create') && <TouchAgain customer={phoneChecked} program={form.program} source={form.source} choices={choices} onDone={() => { onSaved?.(phoneChecked); onClose() }} />}
 
           {/* ── NHÓM 3: LỊCH HẸN & ĐỊA CHỈ ── */}
           <SectionTitle>Lịch hẹn & địa chỉ</SectionTitle>

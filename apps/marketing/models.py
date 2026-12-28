@@ -165,7 +165,7 @@ class Plan(models.Model):
     version = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(max_length=10, choices=STATUS, default=DRAFT)
     focus = models.TextField(blank=True, help_text='Trọng tâm tháng và lý do')
-    goal = models.JSONField(default=dict, help_text='{arrive: % SĐT đến, close: % khách đến mua, aov: trung bình mỗi đơn}')
+    goal = models.JSONField(default=dict, help_text='{arrive: % SĐT đến, close: % khách đến mua, aov: trung bình mỗi đơn, msg: % nhắn tin để số, book: % SĐT đặt lịch}')
     other = models.JSONField(default=list, help_text='Chi phí ngoài quảng cáo: [{name, amount}]')
     content = models.JSONField(default=dict, help_text='{mã loại việc: số bài}')
     notes = models.JSONField(default=dict, help_text='Góp ý của người duyệt: {mục: chữ}')
@@ -217,6 +217,18 @@ class PlanLine(models.Model):
     class Meta:
         ordering = ['id']
         constraints = [models.UniqueConstraint(fields=['item', 'platform'], name='mkt_line_platform_uniq')]
+
+
+class MonthClose(models.Model):
+    """Tháng đã chốt: kết quả được khoá lại, đổi cách tính hay sửa khách về sau không làm số tháng này đổi theo."""
+    month = models.DateField(unique=True)
+    rows = models.JSONField(default=list, help_text='[[chương trình, nền tảng, nguồn, ngày, SĐT, đặt lịch, đến, chốt, tiền thu, SĐT ở tỉnh khác]]')
+    closed_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    closed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Tháng marketing đã chốt'
+        ordering = ['-month']
 
 
 class AdCost(models.Model):

@@ -11,6 +11,7 @@ import useTimeRange from '../common/useTimeRange'
 import { addDays } from '../../utils/timeRange'
 import InlineDateTimeCell from '../common/InlineDateTimeCell'
 import InlineEditCell from '../common/InlineEditCell'
+import { getProgramChoices } from '../../api/marketing2'
 import InlineTextCell from '../common/InlineTextCell'
 import InlineMultiSelectCell from '../common/InlineMultiSelectCell'
 import InlineCourseCell from '../common/InlineCourseCell'
@@ -48,6 +49,7 @@ const ALL_COLUMNS = [
   { key: 'full_name', label: 'Tên khách hàng' },
   { key: 'phone', label: 'SĐT' },
   { key: 'source', label: 'Nguồn' },
+  { key: 'program_name', label: 'Chương trình' },
   { key: 'customer_group', label: 'Nhóm KH' },
   { key: 'province', label: 'Tỉnh/thành' },
   { key: 'gender', label: 'Giới tính' },
@@ -118,6 +120,9 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const [sourceFilter, setSourceFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
   const [provinceFilter, setProvinceFilter] = useState('')
+  const [programFilter, setProgramFilter] = useState('')
+  const [programs, setPrograms] = useState([])
+  useEffect(() => { getProgramChoices().then(r => setPrograms(r.data.items)).catch(() => {}) }, [])
   const [genderFilter, setGenderFilter] = useState('')
   const [serviceFilter, setServiceFilter] = useState('')
   const [assignedTo, setAssignedTo] = useState('')
@@ -168,6 +173,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
       if (sourceFilter) params.source = sourceFilter
       if (groupFilter) params.customer_group = groupFilter
       if (provinceFilter) params.province = provinceFilter
+      if (programFilter) params.program = programFilter
       if (genderFilter) params.gender = genderFilter
       if (serviceFilter) params.services_interest = serviceFilter
       if (assignedTo) params.assigned_to = assignedTo
@@ -193,7 +199,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, pageSize, search, statusFilter, cskhFilter, t, sourceFilter, groupFilter, provinceFilter, genderFilter, serviceFilter, assignedTo, unassignedRole, reloadKey])
+  }, [page, pageSize, search, statusFilter, cskhFilter, t, sourceFilter, groupFilter, provinceFilter, programFilter, genderFilter, serviceFilter, assignedTo, unassignedRole, reloadKey])
 
   useEffect(() => { load() }, [load])
   // Đổi khoảng thì về trang 1, không để đứng ở trang không còn tồn tại
@@ -420,6 +426,8 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
         return <span style={{ color: c.total_debt > 0 ? '#dc2626' : '#64748b' }}>{fmtMoney(c.total_debt)}</span>
       case 'upsale_value':
         return <span style={{ color: '#6d28d9' }}>{fmtMoney(c.upsale_value)}</span>
+      case 'program_name':
+        return <span style={{ color: '#64748b' }}>{c.program_name ?? '—'}</span>
       case 'created_by_name':
         return <span style={{ color: '#64748b' }}>{c.created_by_name ?? '—'}</span>
       case 'services_bought_names':
@@ -572,6 +580,10 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
                 <option value="">Tất cả nhóm</option>
                 {groups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
               </select>
+              {programs.length > 0 && <select aria-label="Chương trình" value={programFilter} onChange={e => { setProgramFilter(e.target.value); setPage(1) }} style={selectStyle}>
+                <option value="">Tất cả chương trình</option>
+                {programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>}
               <select value={provinceFilter} onChange={e => { setProvinceFilter(e.target.value); setPage(1) }} style={selectStyle}>
                 <option value="">Tất cả tỉnh</option>
                 {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}

@@ -10,3 +10,4 @@
 .kh .nh-in.ed { background: var(--c1s) } .kh .nh-in.ms { background: #fef9c3; box-shadow: inset 0 0 0 1px #facc15 } .kh .nh-in.bad { background: var(--rdb); color: var(--rd) }
 .kh .nh-day .nh-in { border: 1px solid var(--ln); border-radius: 7px }
 .nh-k { display: inline-flex; gap: 6px; align-items: center } .nh-k i { width: 13px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px #0f204433 }
+.kh-lst .nh th.a, .kh-lst .nh td.a { background: #eef6fd } .kh-lst .nh td.a { padding: 0 9px } .kh-lst .nh .sum th.a { background: #e2effb }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { IconTrash } from '@tabler/icons-react'
-import { createProgram, getProgram, updateProgram } from '../../../api/marketing2'
+import { createProgram, getProgram, getPrograms, updateProgram } from '../../../api/marketing2'
 import { getClinics } from '../../../api/clinics'
 import { getServices } from '../../../api/letan'
 import { useCatalog } from '../../../store/configStore'
@@ -23,17 +23,21 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
   const [run, setRun] = useState(null), [server, setServer] = useState(null)      // run: phần đã sửa tay, null là chưa động tới
   useEffect(() => { getServices().then(r => setServices(list(r))).catch(() => {}); getClinics().then(r => setClinics(list(r))) }, [])
   useEffect(() => { if (row && !inPlan) { setServer(null); getProgram(row.id, m).then(r => setServer(r.data)).catch(showErr) } }, [row, inPlan, m])
+  // phần chung của cả tháng: trọng tâm, tỷ lệ. base là số đang có, com là phần sửa tay
+  const [base, setBase] = useState(null), [com, setCom] = useState(null)
+  useEffect(() => { if (inPlan) return undefined; let on = true; setBase(null); setCom(null); getPrograms(m).then(r => on && setBase(r.data.common ?? { focus: '', goal: {} })).catch(showErr); return () => { on = false } }, [inPlan, m])
+  const all = com ?? { focus: base?.focus ?? '', goal: base?.goal ?? {} }, goal = k => v => setCom({ ...all, goal: { ...all.goal, [k]: v } })
   const cur = run ?? server?.run ?? blank, edit = v => setRun({ ...cur, ...v }), line = (n, v) => edit({ lines: cur.lines.map((l, k) => (k === n ? { ...l, ...v } : l)) })
-  const free = pf.active.filter(p => !cur.lines.some(l => l.platform === p.code)), locked = server?.plan === 'pending'
+  const free = pf.active.filter(p => !cur.lines.some(l => l.platform === p.code)), locked = server?.plan === 'pending' || !!base?.locked
   const doctors = depts.bs?.people ?? [], docs = row?.doctor && !doctors.some(d => d.id === row.doctor) ? [...doctors, people.find(p => p.id === row.doctor) ?? { id: row.doctor, name: row.doctor_name }] : doctors
   const lack = [!f.name.trim() && 'tên', !f.long_term && !(f.start && f.end) && 'ngày bắt đầu, kết thúc', f.start && f.end && f.end < f.start && 'ngày kết thúc sau ngày bắt đầu', ...items.filter(i => i.is_active && i.data.need && !f.info[i.code]?.trim()).map(i => i.name.toLowerCase())].filter(Boolean)
   const pick = (k, all, opts) => <select className="kh-in" value={f[k] ?? ''} onChange={e => set({ [k]: e.target.value ? +e.target.value : null })}><option value="">{all}</option>{opts.map(o => <option key={o.id} value={o.id}>{o.name}{o.unit_price ? ` (${vnd(o.unit_price)})` : ''}</option>)}</select>
   const submit = async () => {
-    const body = { ...f, end: f.long_term ? null : f.end, ...(run && !locked && { run: { month: m, ...run } }) }
+    const body = { ...f, end: f.long_term ? null : f.end, ...((run || com) && !locked && { run: { month: m, ...cur, ...(com && { common: com }) } }) }
     const r = await (row ? updateProgram(row.id, body) : createProgram(body))
     toast.success(`${row ? 'Đã lưu' : `Đã thêm "${r.data.name}"`}${body.run ? `, phần theo tháng nằm trong bản nháp kế hoạch ${monthName(m)}` : ''}`)
     refresh()                                            // ô chọn chương trình ở form việc có ngay
-    await onDone(r.data)
+    await onDone(r.data, body.run && m)
   }
   return <Modal width={820} title={row ? 'Sửa chương trình' : 'Thêm chương trình'} submitText={row ? 'Lưu' : 'Thêm'} ready={!lack.length} extra={lack.length > 0 && <span className="kh-mu kh-sm" style={{ marginRight: 'auto' }}>Còn thiếu: {lack.join(', ')}</span>} onClose={onClose} onSubmit={submit}>
     <Field label="Tên chương trình" need><input autoFocus className="kh-in" maxLength={100} placeholder="Ví dụ: Sẹo BS Kiên" value={f.name} onChange={e => set({ name: e.target.value })} /></Field>
@@ -51,7 +55,7 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
       <div className="kh-g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))' }}>{items.map(i => <Field key={i.code} label={i.name} need={i.data.need}><textarea rows={2} maxLength={2000} className="kh-in" value={f.info[i.code] ?? ''} onChange={e => set({ info: { ...f.info, [i.code]: e.target.value } })} /></Field>)}</div></>}
     {!inPlan && (!row || row.is_active) && <><H sub={locked ? undefined : `Lưu thì ghi vào bản nháp kế hoạch ${monthName(m)}, duyệt xong mới chạy. Chưa chạy thì để nguyên.`}>Ưu đãi, ngân sách theo tháng</H>
       <Field label="Tháng"><select className="kh-in" style={{ width: 180 }} value={m} onChange={e => setM(e.target.value)}>{months.map(x => <option key={x} value={x}>{monthName(x)[0].toUpperCase() + monthName(x).slice(1)}</option>)}</select></Field>
-      {row && !server ? <div className="kh-mu">Đang tải…</div> : locked ? <div className="kh-note wa">Kế hoạch {monthName(m)} đang chờ duyệt nên chưa sửa được phần này. Vào Kế hoạch tháng bấm Rút về sửa.</div> : <>
+      {row && !(server && base) ? <div className="kh-mu">Đang tải…</div> : locked ? <div className="kh-note wa">Kế hoạch {monthName(m)} đang chờ duyệt nên chưa sửa được phần này. Vào Kế hoạch tháng bấm Rút về sửa.</div> : <>
         <div className="kh-g2"><Field label="Ưu đãi, quà tặng"><input className="kh-in" maxLength={200} placeholder="Ví dụ: Tặng 1 buổi chiếu đèn" value={cur.offer} onChange={e => edit({ offer: e.target.value })} /></Field><Field label="Điều kiện"><input className="kh-in" maxLength={200} placeholder="Ví dụ: Đơn từ 10 buổi" value={cur.condition} onChange={e => edit({ condition: e.target.value })} /></Field></div>
         <div style={{ minWidth: 0 }}><div style={{ overflowX: 'auto', overflowY: 'hidden' }}><table style={{ width: '100%', minWidth: 560 }}><thead><tr style={{ textAlign: 'left' }}>{['Nền tảng', 'Người chạy', 'Ngân sách (đ)', 'Số SĐT cần ra', ''].map(h => <th key={h} style={{ fontWeight: 500, padding: '0 8px 6px 0' }}>{h}</th>)}</tr></thead><tbody>{cur.lines.map((l, n) => <tr key={l.platform}>
           <td style={{ padding: '0 8px 8px 0' }}><select className="kh-in" style={{ height: 30 }} aria-label={`Nền tảng ${n + 1}`} value={l.platform} onChange={e => line(n, { platform: e.target.value })}>{[{ code: l.platform, name: pf.name(l.platform) }, ...free].map(p => <option key={p.code} value={p.code}>{p.name}</option>)}</select></td>
@@ -59,6 +63,14 @@ export function ProgramForm({ row, month, inPlan, onClose, onDone }) {
           <td style={{ padding: '0 8px 8px 0' }}><NumIn label={`Ngân sách ${pf.name(l.platform)}`} value={l.budget} onChange={budget => line(n, { budget })} /></td>
           <td style={{ padding: '0 8px 8px 0' }}><NumIn width={80} max={100000} label={`Số SĐT ${pf.name(l.platform)}`} value={l.leads} onChange={leads => line(n, { leads })} />{l.budget > 0 && l.leads > 0 && <span className="kh-mu kh-sm"> {nf(Math.round(l.budget / l.leads))}đ mỗi SĐT</span>}</td>
           <td style={{ paddingBottom: 8 }}>{cur.lines.length > 1 && <button type="button" className="kh-ic" aria-label={`Bỏ ${pf.name(l.platform)}`} onClick={() => edit({ lines: cur.lines.filter((_, k) => k !== n) })}><IconTrash size={16} /></button>}</td></tr>)}</tbody></table></div>
-          {free.length > 0 && <Btn s onClick={() => edit({ lines: [...cur.lines, { platform: free[0].code, runner: null, budget: 0, leads: 0 }] })}>Thêm nền tảng</Btn>}</div></>}</>}
+          {free.length > 0 && <Btn s onClick={() => edit({ lines: [...cur.lines, { platform: free[0].code, runner: null, budget: 0, leads: 0 }] })}>Thêm nền tảng</Btn>}</div>
+        {base && <><H sub={`Dùng chung cho mọi chương trình của ${monthName(m)}, điền một lần. Đủ các ô có dấu sao thì mới gửi duyệt kế hoạch được.`}>Trọng tâm, mục tiêu cả tháng</H>
+        <Field label="Trọng tâm tháng và lý do" need><textarea rows={2} maxLength={3000} className="kh-in" placeholder="Tháng này đẩy dịch vụ nào, vì sao" value={all.focus} onChange={e => setCom({ ...all, focus: e.target.value })} /></Field>
+        <div className="kh-g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+          {[['arrive', 'Có số thì đến (%)', 1], ['close', 'Đến thì mua (%)', 1], ['aov', 'Trung bình mỗi đơn (đ)', 1], ['msg', 'Nhắn tin thì để lại số (%)'], ['book', 'Có số thì đặt lịch (%)']].map(([k, l, need]) => <Field key={k} label={l} need={!!need}><NumIn width="100%" max={k === 'aov' ? undefined : 100} label={l} value={all.goal[k]} onChange={goal(k)} /></Field>)}</div></>}</>}</>}
   </Modal>
 }
+
+/** Người lập cũng là người duyệt cuối: gửi là chạy luôn nên hỏi lại một lần. */
+export const SendPlan = ({ month, budget, leads, onClose, onSend }) => <Modal title={`Duyệt kế hoạch ${monthName(month)}?`} submitText="Duyệt" onClose={onClose} onSubmit={onSend}>
+  <div>Bạn là người duyệt cuối nên gửi là <b>duyệt luôn</b>: ngân sách quảng cáo <b>{vnd(budget)}</b>, mục tiêu <b>{nf(leads)} SĐT</b>.</div><div className="kh-note">Duyệt rồi muốn đổi thì bấm Đề xuất thay đổi ở Kế hoạch tháng. Bản đã duyệt không xoá được.</div></Modal>

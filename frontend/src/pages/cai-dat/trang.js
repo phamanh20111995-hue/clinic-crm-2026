@@ -23,6 +23,7 @@ export const GROUPS = [
   { label: 'Khách hàng', Icon: IconUsers, pages: [
     { key: 'nguon', label: 'Nguồn khách', Icon: IconSpeakerphone, find: 'facebook tiktok zalo giới thiệu' },
     { key: 'trang-thai-data', label: 'Trạng thái data', Icon: IconFilter, find: 'tele bước chưa gọi hẹn gọi lại hàng chờ kết quả gọi' },
+    { key: 'khach-chuong-trinh', perm: MKT, label: 'Khách và chương trình', Icon: IconUsers, find: 'sđt khách đến chốt ngày chốt tháng bắt buộc chọn chương trình cách tính chi phí hoàn số nhắn lại' },
     { key: 'nhom', label: 'Nhóm khách', Icon: IconUsers, find: 'vip vvip thân thiết' },
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },

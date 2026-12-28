@@ -29,7 +29,7 @@ from apps.chat.notifications import notify_event
 
 def _customer_queryset(user, detail=False):
     """Khach trong pham vi cua nguoi dung (quyen 'customers.read'). Dung cho moi noi dong toi ho so khach."""
-    qs = Customer.objects.filter(is_deleted=False).select_related('tele', 'sale', 'cskh', 'ads', 'truc_page')
+    qs = Customer.objects.filter(is_deleted=False).select_related('tele', 'sale', 'cskh', 'ads', 'truc_page', 'program')
     if detail:
         qs = qs.select_related('created_by').prefetch_related('calls', 'images')
     sc = scope(user, 'customers.read')
@@ -47,7 +47,7 @@ class CustomerFilter(django_filters.FilterSet):
 
     class Meta:
         model = Customer
-        fields = ['source', 'status', 'care_status', 'data_type', 'gender', 'province', 'sale', 'tele', 'cskh', 'is_customer', 'customer_group', 'ads']
+        fields = ['source', 'status', 'care_status', 'data_type', 'gender', 'province', 'sale', 'tele', 'cskh', 'is_customer', 'customer_group', 'ads', 'program']
 
     def filter_unassigned(self, queryset, name, value):
         if value:
@@ -140,7 +140,8 @@ def check_phone(request):
             'exists': True,
             'customer': {'id': existing.id, 'full_name': existing.full_name,
                          'phone': existing.phone, 'status': existing.status,
-                         'status_display': existing.get_status_display()}
+                         'status_display': existing.get_status_display(), 'created_at': existing.created_at,
+                         'program_name': existing.program.name if existing.program else ''}
         })
     return Response({'exists': False})
 
@@ -511,6 +512,7 @@ def merge_customer(request, pk):
             'lich_su_goi': source.calls.update(customer=target),
             'hoan_so':    source.return_requests.update(customer=target),
             'ghi_chu':    source.note_entries.update(customer=target),
+            'nhan_lai':   source.touches.update(customer=target),
         }
         # Dich vu quan tam (M2M)
         target.services_interest.add(*source.services_interest.all())
@@ -528,7 +530,9 @@ def merge_customer(request, pk):
             src_zb.save(update_fields=['customer'])
         # Cong don so lan goi
         target.call_count = (target.call_count or 0) + (source.call_count or 0)
-        target.save(update_fields=['call_count'])
+        if target.program_id is None and source.program_id:
+            target.program, target.program_at = source.program, source.program_at
+        target.save(update_fields=['call_count', 'program', 'program_at'])
         # An source + ghi dau vet
         stamp = timezone.localdate().strftime('%d/%m/%Y')
         source.is_deleted = True

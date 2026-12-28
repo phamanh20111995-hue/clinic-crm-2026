@@ -30,6 +30,8 @@ class Customer(models.Model):
         related_name='cskh_customers', limit_choices_to={'role':'CSKH'})
     ads = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='ads_customers', limit_choices_to={'role':'MKT'})
+    program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='customers', help_text='Chuong trinh quang cao mang khach ve')
+    program_at = models.DateTimeField(null=True, blank=True, help_text='Luc nhan lai va doi chuong trinh; trong thi SDT tinh theo created_at')
     truc_page = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='trucpage_customers', limit_choices_to={'role':'TRUC_PAGE'})
     services_interest = models.ManyToManyField('services.Service', blank=True, related_name='interested_customers')
@@ -68,6 +70,19 @@ class Customer(models.Model):
     def get_source_display(self):
         from apps.cauhinh.services import catalog_name
         return catalog_name('source', self.source)
+
+
+class CustomerTouch(models.Model):
+    """Khach da co so nay nhan lai: lan nao, tu nguon va chuong trinh nao."""
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='touches')
+    program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    source = models.CharField(max_length=60, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Lần nhắn lại'
+        ordering = ['-created_at']
 
 
 class CustomerImage(models.Model):

@@ -9,10 +9,12 @@ import { getSalaryConfigs } from '../../../api/ketoan'
 
 const fmt = n => Number(n ?? 0).toLocaleString('vi-VN')
 
-export default function ChiModal({ onClose, onDone, editing }) {
+/** only: chỉ cho chọn các loại chi này. programs: danh sách chương trình quảng cáo để gắn khoản chi (màn Marketing). */
+export default function ChiModal({ onClose, onDone, editing, only, programs }) {
   const [clinics, setClinics] = useState([])
   const [clinic, setClinic] = useState(editing?.clinic_id ?? '')
-  const categories = catalogOptions(useCatalog('expense'), editing?.category)
+  const categories = catalogOptions(useCatalog('expense'), editing?.category).filter(c => !only || only.includes(c.value))
+  const [program, setProgram] = useState(editing?.program ?? '')
   const [picked, setCategory] = useState(editing?.category)
   const category = picked ?? categories[0]?.value ?? 'khac'
   const [title, setTitle] = useState(editing?.title ?? '')
@@ -75,7 +77,7 @@ export default function ChiModal({ onClose, onDone, editing }) {
     setSaving(true)
     const data = {
       clinic_id: clinic || null,
-      category, title: title.trim(), amount: Number(amount),
+      category, ...(programs && { program: program || null }), title: title.trim(), amount: Number(amount),
       payment_method: method, co_hoa_don_vat: coVat, is_urgent: urgent,
       reason, chung_tu_note: attachNote,
       payee_name: payeeName, payee_phone: payeePhone, payee_account: payeeAccount, payee_bank: payeeBank,
@@ -146,6 +148,16 @@ export default function ChiModal({ onClose, onDone, editing }) {
               <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" style={{ ...inp, textAlign: 'right' }} />
             </div>
           </div>
+
+          {(programs || editing?.program_name) && (
+            <div>
+              <label style={lbl}>Thuộc chương trình</label>
+              {programs ? <select aria-label="Thuộc chương trình" value={program} onChange={e => setProgram(e.target.value)} style={{ ...inp, cursor: 'pointer' }}>
+                <option value="">Dùng chung</option>
+                {programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select> : <div style={{ fontSize: 13 }}>{editing.program_name}</div>}
+            </div>
+          )}
 
           <div>
             <label style={lbl}>Nội dung chi *</label>

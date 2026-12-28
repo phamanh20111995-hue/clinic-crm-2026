@@ -517,6 +517,7 @@ class ExpenseRequest(models.Model):
     code = models.CharField(max_length=20, unique=True, help_text='Ma phieu de xuat chi, vd DXC-0001')
     clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='expense_requests')
     category = models.CharField(max_length=20, default='khac', help_text="Ma trong danh muc 'expense' (Cai dat > Loai chi)")
+    program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='expenses', help_text='Chuong trinh quang cao, chi dung cho loai chi cua Marketing')
     title = models.CharField(max_length=200, help_text='Noi dung chi')
     reason = models.TextField(blank=True, help_text='Ly do / dien giai chi tiet')
     amount = models.DecimalField(max_digits=15, decimal_places=0, default=0)

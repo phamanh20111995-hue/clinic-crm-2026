@@ -14,6 +14,9 @@ export function parseNum(raw) {
   return /^\d{1,3}([.,]\d{3})+$|^\d+$/.test(s) ? Number(s.replace(/[.,]/g, '')) : NaN
 }
 
+/** Chi phí chia số người. max: mức cho phép, thấp hơn thì xanh, cao hơn thì đỏ. */
+export const Per = ({ cost, n, max }) => (n && cost ? <span className={max ? (cost / n > max ? 'kh-bad' : 'kh-good') : ''}>{vnd(cost / n)}</span> : '—')
+
 /** Ô số: gõ được 850k, 1,2tr; rời ô thì hiện có dấu chấm. Trống = 0. */
 export function NumIn({ value, onChange, label, width = 120, max, ...rest }) {
   const [text, setText] = useState(null), n = text === null ? value : parseNum(text), bad = Number.isNaN(n) || (max != null && n > max)
@@ -33,5 +36,15 @@ export function usePlatforms() {
 }
 export function Platform({ code }) {
   const { of } = usePlatforms()
-  return <span style={{ display: 'inline-flex', gap: 7, alignItems: 'center', whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: of[code]?.color ?? '#94a3b8', flex: 'none' }} />{of[code]?.name ?? code}</span>
+  return <span style={{ display: 'inline-flex', gap: 7, alignItems: 'center', whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: of[code]?.color ?? '#94a3b8', flex: 'none' }} />{code ? of[code]?.name ?? code : 'Nguồn khác'}</span>
+}
+
+export const cap = s => s[0].toUpperCase() + s.slice(1)
+export const pct = (a, b) => (b ? Math.round(a / b * 100) : 0)
+export const times = n => (n == null ? '—' : `${n.toFixed(2).replace('.', ',')} lần`)
+/** Tải bảng ra file mở được bằng Excel, số để nguyên không có dấu chấm. */
+export function toExcel(name, head, rows) {
+  const line = r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
+  const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows].map(line).join('\r\n')], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a')
+  a.href = url; a.download = `${name}.csv`; a.click(); URL.revokeObjectURL(url)
 }

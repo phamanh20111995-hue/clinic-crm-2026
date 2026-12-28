@@ -69,7 +69,7 @@ export const MARKETING = [
   ] },
 ]
 
-export const QUANG_CAO = [
+export const QUANG_CAO = (kinds) => [
   { title: 'Kế hoạch tháng', Icon: IconCalendarStats, rows: [
     ['mkt.plan_submit_day', 'Hạn gửi kế hoạch tháng sau', 'Ngày của tháng trước. Quá hạn thì màn Kế hoạch báo đỏ.', { min: 1, max: 31, unit: 'hằng tháng' }],
     ['mkt.plan_approve_day', 'Hạn duyệt kế hoạch tháng sau', 'Ai duyệt thì đặt ở Thanh toán, Luồng duyệt.', { min: 1, max: 31, unit: 'hằng tháng' }],
@@ -78,6 +78,38 @@ export const QUANG_CAO = [
   { title: 'Chi phí quảng cáo', Icon: IconCoins, rows: [
     ['mkt.cost_lock_days', 'Nhân viên tự sửa được số trong', 'Quá hạn thì Lead Marketing sửa. Mọi lần sửa đều có trong Nhật ký.', { min: 0, max: 60, unit: 'ngày' }],
     ['mkt.warn_times', 'Hỏi lại khi chi phí một ngày lệch mức thường', 'So với trung bình 7 ngày nhập gần nhất của dòng đó, để bắt lỗi gõ thừa hoặc thiếu số 0. Để 0 thì không hỏi.', { min: 0, max: 20, unit: 'lần' }],
+  ] },
+  { title: 'Cảnh báo, đánh giá', Icon: IconAlertTriangle, rows: [
     ['mkt.over_pct', 'Báo vượt ngân sách khi chi đến', 'Tính trên ngân sách tháng của từng chương trình.', { min: 50, max: 200, unit: '%' }],
+    ['mkt.cpl_over_pct', 'Báo SĐT đắt khi cao hơn kế hoạch', 'So chi phí mỗi SĐT thật với ngân sách chia số SĐT trong kế hoạch tháng.', { min: 0, max: 200, unit: '%' }],
+    ['mkt.lead_low_pct', 'Báo thiếu SĐT khi dưới', 'So với số SĐT đáng lẽ có tới hôm nay. Dưới mức này thì dòng đó là Có vấn đề.', { min: 0, max: 100, unit: '% nhịp' }],
+    ['mkt.lead_slow_pct', 'Báo chậm hơn nhịp khi dưới', 'Nên cao hơn mức báo thiếu. Dưới mức này thì dòng đó là Cần để ý.', { min: 0, max: 100, unit: '% nhịp' }],
+    ['mkt.do_pct', 'Thẻ số ở Điều hành tô đỏ khi dưới', 'Nhịp là phần tháng đã qua. Đạt đủ nhịp thì xanh.', { min: 0, max: 100, unit: '% nhịp' }],
+    ['mkt.min_sample', 'Kết luận điểm nghẽn khi có từ', 'Ít người quá thì tỷ lệ chưa nói lên gì.', { min: 1, max: 200, unit: 'người' }],
+    ['mkt.mix_gap', 'Báo trụ cột nội dung lệch quá', 'So tỷ lệ bài thật với tỷ lệ muốn có. Tỷ lệ muốn có đặt ở Đề bài, lỗi, kiểm tra.', { min: 0, max: 50, unit: '%' }],
+  ] },
+  { title: 'Chi phí lấy từ đề xuất chi', Icon: IconCreditCard, rows: [
+    ['mkt.expense_ads', 'Loại chi là nạp tài khoản quảng cáo', 'Dùng để đối chiếu với chi phí đã nhập, không cộng vào chi phí lần nữa.', { many: kinds.map(k => [k.code, k.name]) }],
+    ['mkt.expense_other', 'Loại chi là chi phí khác của Marketing', 'Kế toán chi xong thì tính. Loại chi đã chọn ở mục trên thì không tính ở đây.', { many: kinds.map(k => [k.code, k.name]) }],
+    ['mkt.cost_scope', 'Thu trên chi phí tính trên', 'Chọn cả chi phí khác thì con số thấp hơn, sát lãi thật hơn. Từng dòng trong bảng vẫn chỉ tính chi phí quảng cáo.', [['ads', 'Chi phí quảng cáo'], ['all', 'Quảng cáo và chi phí khác']]],
+  ] },
+]
+
+export const KHACH_CT = (statuses) => [
+  { title: 'Khi tạo khách', Icon: IconListCheck, rows: [
+    ['mkt.lead_need_program', 'Bắt buộc chọn chương trình', 'Chỉ bắt với nguồn đang có chương trình chạy. Tắt thì được để Chưa rõ, Lead Marketing gắn sau ở màn Chương trình.'],
+    ['mkt.lead_first', 'Khách cũ nhắn lại vẫn tính cho chương trình đầu tiên', 'Tắt thì chuyển sang chương trình mới nhất và tính là một SĐT của hôm nhắn lại. Lần nhắn nào cũng ghi vào hồ sơ.'],
+    ['mkt.program_after_days', 'Chương trình đã kết thúc vẫn chọn được thêm', 'Vì khách thường nhắn muộn vài ngày.', { min: 0, max: 60, unit: 'ngày' }],
+  ] },
+  { title: 'Cách tính số', Icon: IconCalendarStats, rows: [
+    ['mkt.lead_skip', 'Khách ở trạng thái này thì không tính là SĐT', 'Ví dụ số đã hoàn, sai số. Bỏ khỏi cả SĐT, đến và chốt.', { many: statuses.map(s => [s.code, s.name]) }],
+    ['mkt.arrive_when', 'Tính là khách đến khi', 'Mỗi khách đếm một lần, lần đến đầu tiên kể từ khi để lại số.', [['arrived', 'Lễ tân báo đã đến'], ['consult', 'Đã vào tư vấn hoặc điều trị'], ['done', 'Đã xong lượt']]],
+    ['mkt.close_when', 'Tính là khách chốt khi', 'Mỗi khách đếm một lần, đơn đầu tiên kể từ khi để lại số.', [['submitted', 'Đơn đã gửi duyệt'], ['approved', 'Kế toán đã duyệt đơn'], ['paid', 'Đơn đã duyệt và có thu tiền']]],
+    ['mkt.event_month', 'Khách đến, khách chốt tính vào tháng nào', 'SĐT luôn tính theo ngày để lại số.', [['cutoff', 'Tháng để lại số, tới ngày chốt'], ['lead', 'Luôn là tháng để lại số'], ['event', 'Tháng khách đến, chốt']]],
+    ['mkt.cutoff_day', 'Ngày chốt của tháng sau', 'Ví dụ để số tháng 11, đến ngày 10/12 thì tính tháng 11; ngày 12/12 thì tính tháng 12. Qua ngày này thì chốt được tháng.', { min: 1, max: 28, unit: 'hằng tháng' }],
+  ] },
+  { title: 'Tiền thu của quảng cáo', Icon: IconCoins, rows: [
+    ['mkt.money_orders', 'Tính những đơn nào', 'Chỉ đơn kế toán đã duyệt, tính tiền đã thu thật, gồm cọc đã trừ vào đơn.', [['all', 'Mọi đơn của khách'], ['first', 'Không tính đơn bán thêm']]],
+    ['mkt.money_refund', 'Trừ tiền đã hoàn cho khách', 'Tắt thì tiền thu giữ nguyên dù khách đã được hoàn.'],
   ] },
 ]

@@ -152,10 +152,20 @@ def _channel_data(d, item):
     return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
 
 
+def _mix_data(d, item):
+    mix = d.get('mix', 0)
+    if isinstance(mix, bool) or not isinstance(mix, int) or not 0 <= mix <= 100:
+        raise ValueError('Tỷ lệ từ 0 đến 100.')
+    return {'mix': mix}
+
+
 def _info_data(d, item):
     if not isinstance(d.get('need', False), bool):
         raise ValueError('Lựa chọn không hợp lệ.')
     return {'need': d.get('need', False)}
+
+
+PLATFORM_SOURCES = {'fb': ['facebook', 'instagram'], 'tt': ['tiktok'], 'gg': ['google'], 'zl': ['zalo']}
 
 
 def _platform_data(d, item):
@@ -168,7 +178,15 @@ def _platform_data(d, item):
     for c in (item.data.get('cols', []) if item else []):
         if c not in cols and django_apps.get_model('marketing', 'AdCost').objects.filter(platform=item.code, **{f'{c}__isnull': False}).exists():
             raise ValueError(f'Cột {names[c]} đã có số liệu nên không bỏ được.')
-    return {'cols': cols}
+    from .models import CatalogItem
+    names, sources = dict(CatalogItem.objects.filter(kind='source').values_list('code', 'name')), d.get('sources', item.data.get('sources', []) if item else [])
+    if not isinstance(sources, list) or any(s not in names for s in sources):
+        raise ValueError('Nguồn khách không hợp lệ.')
+    for other in CatalogItem.objects.filter(kind='mkt_platform').exclude(pk=item.pk if item else None):
+        both = [names[s] for s in sources if s in other.data.get('sources', [])]
+        if both:
+            raise ValueError(f'Nguồn {", ".join(both)} đang thuộc nền tảng {other.name}. Bỏ ở đó trước.')
+    return {'cols': cols, 'sources': [s for s in names if s in sources]}
 
 
 def _platform_busy(item):
@@ -242,7 +260,7 @@ KINDS = {
     'expense': Kind('Loại chi', (
         _s('co_so', 'Chi phí cơ sở / chi nhánh'), _s('vat_tu', 'Vật tư / thuốc'), _s('van_phong_pham', 'Văn phòng phẩm'),
         _s('tele', 'Tele / Data'), _s('mkt', 'Marketing'), _s('cskh', 'CSKH'), _s('sale', 'Sale'),
-        _s('hoa_don_vat', 'Lấy hóa đơn VAT về công ty'), _s('luong_ung', 'Tạm ứng / lương', system=True), _s('khac', 'Khác', system=True),
+        _s('nap_ads', 'Nạp tài khoản quảng cáo', system=True), _s('hoa_don_vat', 'Lấy hóa đơn VAT về công ty'), _s('luong_ung', 'Tạm ứng / lương', system=True), _s('khac', 'Khác', system=True),
     ), used=lambda i: django_apps.get_model('contracts', 'ExpenseRequest').objects.filter(category=i.code, is_deleted=False).count()),
     'instal_partner': Kind('Bên trả góp', tuple(
         _s(code, name, type='vay_tieu_dung', days=1, skip=[4, 5, 6]) for code, name in (
@@ -268,8 +286,8 @@ KINDS = {
         ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4))),
         used=_mkt_channel_used, has_color=True, clean_data=_channel_data),
     'mkt_platform': Kind('Nền tảng quảng cáo', (
-        _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click']),
-        _s('gg', 'Google', '#ea8600', cols=['view', 'click']), _s('zl', 'Zalo', '#0ea5e9', cols=['msg', 'view', 'click']),
+        _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['fb']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['tt']),
+        _s('gg', 'Google', '#ea8600', cols=['view', 'click'], sources=PLATFORM_SOURCES['gg']), _s('zl', 'Zalo', '#0ea5e9', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['zl']),
     ), used=lambda i: _mkt('AdCost', platform=i.code) + _mkt('PlanLine', platform=i.code), has_color=True, clean_data=_platform_data, busy=_platform_busy),
     'mkt_program_info': Kind('Mục thông tin chương trình', (
         _s('khach', 'Khách phù hợp', need=False), _s('manh', 'Điểm mạnh, khác nơi khác', need=False), _s('tu_van', 'Câu tư vấn cho Tele, Sale', need=False),
@@ -302,8 +320,8 @@ KINDS = {
         _s('cam_ket', 'Không cam kết khỏi hẳn, không so sánh nơi khác'),
     )),
     'mkt_pillar': Kind('Trụ cột nội dung', (
-        _s('kt', 'Kiến thức'), _s('ca', 'Ca thực tế'), _s('bs', 'Bác sĩ, máy móc'), _s('ud', 'Ưu đãi'), _s('ht', 'Hậu trường'),
-    ), used=lambda i: _mkt('ContentTask', pillar=i.code)),
+        _s('kt', 'Kiến thức', mix=35), _s('ca', 'Ca thực tế', mix=25), _s('bs', 'Bác sĩ, máy móc', mix=20), _s('ud', 'Ưu đãi', mix=10), _s('ht', 'Hậu trường', mix=10),
+    ), used=lambda i: _mkt('ContentTask', pillar=i.code), clean_data=_mix_data),
     'mkt_stage': Kind('Giai đoạn khách', (
         _s('biet', 'Biết đến'), _s('qt', 'Quan tâm'), _s('qd', 'Quyết định'), _s('ql', 'Quay lại'),
     ), used=lambda i: _mkt('ContentTask', stage=i.code)),
@@ -324,6 +342,16 @@ def make_code(name, taken):
 def seed_catalogs(sender=None, using='default', **kwargs):
     """Chạy sau migrate: loại danh mục nào còn trống thì nạp dữ liệu ban đầu. Đã có dữ liệu thì không đụng vào."""
     from .models import CatalogItem
+    for i in CatalogItem.objects.using(using).filter(kind='mkt_platform'):              # bản cũ chưa có nguồn khách
+        if 'sources' not in i.data:
+            i.data = {**i.data, 'sources': PLATFORM_SOURCES.get(i.code, [])}
+            i.save(using=using, update_fields=['data'])
+    for i in CatalogItem.objects.using(using).filter(kind='mkt_pillar'):                # bản cũ chưa có tỷ lệ muốn chiếm
+        if 'mix' not in i.data:
+            i.data = {**i.data, 'mix': next((d['mix'] for c, _, _, _, d in KINDS['mkt_pillar'].seeds if c == i.code), 0)}
+            i.save(using=using, update_fields=['data'])
+    if CatalogItem.objects.using(using).filter(kind='expense').exists() and not CatalogItem.objects.using(using).filter(kind='expense', code='nap_ads').exists():
+        CatalogItem.objects.using(using).create(kind='expense', code='nap_ads', name='Nạp tài khoản quảng cáo', is_system=True, order=50, data={})
     for kind, k in KINDS.items():
         if CatalogItem.objects.using(using).filter(kind=kind).exists():
             continue

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
-from apps.cauhinh.services import catalog_items, check_catalog_code
+from apps.cauhinh.services import catalog_items, catalog_name, check_catalog_code, get_setting
 from apps.contracts import money
 from .models import Customer, CustomerImage, CallHistory, ReturnRequest
 from . import care
@@ -83,6 +83,7 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
     sale_name = serializers.CharField(source='sale.display_name', read_only=True)
     cskh_name = serializers.CharField(source='cskh.display_name', read_only=True)
     ads_name = serializers.CharField(source='ads.display_name', read_only=True)
+    program_name = serializers.CharField(source='program.name', read_only=True, default=None)
     last_bs_name = serializers.SerializerMethodField()
     last_ktv_name = serializers.SerializerMethodField()
     services_interest_names = serializers.SerializerMethodField()
@@ -109,7 +110,7 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
         fields = ['id','full_name','phone','gender','source','source_display',
                   'data_type','data_type_display','status','status_display',
                   'call_count','customer_group','appointment_date','province',
-                  'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name',
+                  'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name','program','program_name',
                   'last_bs_name','last_ktv_name','services_interest','services_interest_names',
                   'round1_value','round1_paid','round1_debt',
                   'total_value','total_paid','total_debt','upsale_value',
@@ -221,12 +222,14 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
     sale_name = serializers.CharField(source='sale.display_name', read_only=True)
     cskh_name = serializers.CharField(source='cskh.display_name', read_only=True)
     ads_name = serializers.CharField(source='ads.display_name', read_only=True)
+    program_name = serializers.CharField(source='program.name', read_only=True, default=None)
     last_bs_name = serializers.SerializerMethodField()
     last_ktv_name = serializers.SerializerMethodField()
     services_interest_names = serializers.SerializerMethodField()
     next_appt = serializers.SerializerMethodField()
     calls = CallHistorySerializer(many=True, read_only=True)
     images = CustomerImageSerializer(many=True, read_only=True)
+    touches = serializers.SerializerMethodField()         # cac lan nhan lai
     # ── KPI tong hop cho ho so 360 (them 2026-11-26) ──
     total_paid = serializers.SerializerMethodField()      # Chi tieu tron doi (da thu)
     total_debt = serializers.SerializerMethodField()      # Cong no
@@ -242,13 +245,17 @@ class CustomerDetailSerializer(HideMoneyMixin, serializers.ModelSerializer):
                   'customer_group','appointment_date','province','notes',
                   'email','quoc_tich','dan_toc','loai_giay_to','so_giay_to','nghe_nghiep','noi_lam_viec',
                   'phuong_xa','so_nha','duong',
-                  'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name',
+                  'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name','program','program_name',
                   'last_bs_name','last_ktv_name',
                   'services_interest','services_interest_names','next_appt',
                   'created_by_name','created_at','updated_at',
                   'total_paid','total_debt','buoi_con_lai','luot_den','last_care_date',
-                  'calls','images']
+                  'calls','images','touches']
         read_only_fields = ['id','call_count','created_by_name','created_at','updated_at']
+
+    def get_touches(self, obj):
+        return [{'at': t.created_at, 'program': t.program.name if t.program else '', 'source': catalog_name('source', t.source), 'by': t.created_by.display_name if t.created_by else ''}
+                for t in obj.touches.select_related('program', 'created_by')]
 
     def get_total_paid(self, obj):
         return money.totals(money.customer_orders(obj))['paid']
@@ -307,7 +314,7 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
         fields = ['id','full_name','phone','dob','gender','address','source','data_type','status','care_status',
-                  'customer_group','appointment_date','province','notes','tele','sale','cskh','ads',
+                  'customer_group','appointment_date','province','notes','tele','sale','cskh','ads','program',
                   'services_interest','appointment_time',
                   'email','quoc_tich','dan_toc','loai_giay_to','so_giay_to','nghe_nghiep','noi_lam_viec',
                   'phuong_xa','so_nha','duong']
@@ -329,7 +336,19 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
             if f in attrs and attrs[f] != getattr(self.instance, f, None) and not can(user, f'assign.{f}') and not (
                     self.instance is None and attrs[f] == user):
                 raise serializers.ValidationError({'detail': f'Bạn không có quyền gán {label} phụ trách.'})
+        self._check_program(attrs, user)
         return attrs
+
+    def _check_program(self, attrs, user):
+        from apps.marketing.results import choices
+        old, new = getattr(self.instance, 'program', None), attrs.get('program')
+        if 'program' in attrs and new != old:
+            if old and not (can(user, 'assign.ads') or can(user, 'mkt.manage')):
+                raise serializers.ValidationError({'detail': f'Khách đang tính cho chương trình {old.name}. Nhờ Lead Marketing đổi.'})
+            if new and not new.is_active:
+                raise serializers.ValidationError({'detail': 'Chương trình này đã ngưng.'})
+        if self.instance is None and not new and get_setting('mkt.lead_need_program') and any(attrs.get('source') in x['sources'] for x in choices()):
+            raise serializers.ValidationError({'detail': 'Chọn chương trình quảng cáo khách để lại số.'})
 
     def validate_source(self, value):
         return check_catalog_code('source', value, self.instance and self.instance.source)
@@ -405,6 +424,9 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         appt_time = validated_data.pop('appointment_time', '')
         validated_data['created_by'] = self.context['request'].user
+        if validated_data.get('program') and not validated_data.get('ads'):
+            from apps.marketing.results import runner_of
+            validated_data['ads'] = runner_of(validated_data['program'].pk, validated_data.get('source'))
         customer = super().create(validated_data)
         self._sync_appointment(customer, appt_time)
         return customer
@@ -412,7 +434,11 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         appt_time = validated_data.pop('appointment_time', '')
         touch_appt = ('appointment_date' in self.initial_data) or ('appointment_time' in self.initial_data)
+        move, program = 'program' in validated_data, validated_data.pop('program', None)
         customer = super().update(instance, validated_data)
+        if move:
+            from apps.marketing.lead_views import set_program
+            set_program(customer, program, self.context['request'].user)
         if touch_appt:
             self._sync_appointment(customer, appt_time)
         return customer
