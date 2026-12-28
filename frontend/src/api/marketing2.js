@@ -12,3 +12,16 @@ export const actTask = (id, action, data = {}) => api.post(`${B}/tasks/${id}/${a
 export const getRequests = (params) => api.get(`${B}/requests/`, { params })
 export const createRequest = (data) => api.post(`${B}/requests/`, data)
 export const updateRequest = (id, data) => api.patch(`${B}/requests/${id}/`, data)
+
+export const getPrograms = (month) => api.get(`${B}/programs/`, { params: { month } })
+export const createProgram = (data) => api.post(`${B}/programs/`, data)
+export const updateProgram = (id, data) => api.patch(`${B}/programs/${id}/`, data)
+export const deleteProgram = (id) => api.delete(`${B}/programs/${id}/`)
+export const getPlan = (month) => api.get(`${B}/plans/`, { params: { month } })
+export const createPlan = (month) => api.post(`${B}/plans/`, { month })
+export const savePlan = (id, data) => api.patch(`${B}/plans/${id}/`, data)
+export const deletePlan = (id) => api.delete(`${B}/plans/${id}/`)
+/** submit, pull, approve, back {note}, note {key, text} */
+export const actPlan = (id, action, data = {}) => api.post(`${B}/plans/${id}/${action}/`, data)
+export const getCosts = (month) => api.get(`${B}/costs/`, { params: { month } })
+export const saveCosts = (month, cells) => api.put(`${B}/costs/`, { month, cells })

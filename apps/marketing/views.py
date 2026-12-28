@@ -18,6 +18,7 @@ from apps.quyen.views import needs
 
 from . import flow
 from .flow import Team, fail
+from .planning import plans_waiting
 from .models import ContentTask, FixNote, MktRequest, TaskComment, TaskStep, TaskVersion
 from .serializers import RequestInput, TaskInput, request_row, task_full, task_row
 
@@ -70,6 +71,7 @@ def team_view(request):
                    'people': [{'id': u.pk, 'name': u.display_name} for u in team.people[c]]} for c, i in team.depts.items()],
         'mine': mine,
         'counts': {'my': sum(r['mine'] == 'now' for r in rows), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
+                   'plan': plans_waiting(user),
                    'requests': MktRequest.objects.filter(status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
     })
 

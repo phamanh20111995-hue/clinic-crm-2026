@@ -1,0 +1,372 @@
+"""API chương trình, kế hoạch tháng, chi phí quảng cáo."""
+from collections import defaultdict
+from datetime import timedelta
+
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.response import Response
+
+from apps.accounts.models import User
+from apps.audit.models import ActivityLog
+from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.services import catalog_items, catalog_name, get_setting
+from apps.duyet import services as duyet
+from apps.quyen.services import can, scope
+from apps.quyen.views import needs
+from apps.services.models import Service
+
+from . import planning as P
+from .flow import Team, fail, need_manage
+from .models import AdCost, ContentTask, Plan, PlanItem, PlanLine, Program
+
+COLS = {'cost': 'Chi phí', 'msg': 'Tin nhắn', 'view': 'Hiển thị', 'click': 'Bấm'}
+MAX_MONEY, MAX_COUNT = 10_000_000_000, 100_000_000
+
+
+def _whole(v, what, hi=MAX_MONEY, blank=False):
+    if v in (None, ''):
+        if blank:
+            return None
+        v = 0
+    if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= hi:
+        fail(f'{what} phải là số từ 0 đến {hi:,}.'.replace(',', '.'))
+    return v
+
+
+def _text(v, n):
+    return ' '.join(str(v or '').split())[:n]
+
+
+# ---- chương trình ----
+def _program(p, used=0):
+    return {'id': p.pk, 'name': p.name, 'service': p.service_id, 'service_name': p.service.name if p.service else '', 'doctor': p.doctor_id,
+            'doctor_name': p.doctor.display_name if p.doctor else '', 'long_term': p.long_term, 'is_active': p.is_active, 'used': used}
+
+
+def _save_program(p, d, user):
+    name = _text(d.get('name', p.name), 100)
+    if not name:
+        fail('Nhập tên chương trình.')
+    if Program.objects.filter(name__iexact=name).exclude(pk=p.pk).exists():
+        fail(f'Đã có chương trình "{name}".')
+    before = snapshot(p, ('name', 'service_id', 'doctor_id', 'long_term', 'is_active')) if p.pk else None
+    p.name = name
+    for k, model in (('service', Service), ('doctor', User)):
+        if k in d:
+            if d[k] is not None and not model.objects.filter(pk=d[k] if isinstance(d[k], int) else 0).exists():
+                fail('Dịch vụ hoặc bác sĩ không còn trong hệ thống.')
+            setattr(p, f'{k}_id', d[k])
+    for k in ('long_term', 'is_active'):
+        if k in d:
+            if not isinstance(d[k], bool):
+                fail('Dữ liệu không hợp lệ.')
+            setattr(p, k, d[k])
+    if p.pk and not p.is_active and before['is_active']:
+        month = P.first_of(timezone.localdate())
+        if any(i.program_id == p.pk for i, *_ in P.running(month)):
+            fail('Chương trình đang chạy trong kế hoạch tháng này. Bỏ khỏi kế hoạch trước rồi mới ngưng.')
+    p.save()
+    log(user, 'mkt.program.edit' if before else 'mkt.program.create', p, summary=f'Chương trình {p.name}',
+        changes=diff(before, snapshot(p, tuple(before))) if before else None)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated, needs('mkt.read')])
+def programs_view(request):
+    """GET ?month=: danh sách chương trình + tình hình tháng (ngân sách, đã chi) · POST {name, service, doctor, long_term}"""
+    if request.method == 'POST':
+        need_manage(request.user)
+        with transaction.atomic():
+            p = Program()
+            _save_program(p, request.data, request.user)
+        return Response(_program(p), status=201)
+    if scope(request.user, 'mkt.read') == 'mine':
+        raise PermissionDenied('Bạn không xem được chương trình quảng cáo.')
+    month = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat())
+    plan, borrowed = P.live_plan(month)
+    spent = {(r['program'], r['platform']): r for r in AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month))
+             .values('program', 'platform').annotate(cost=Sum('cost'), msg=Sum('msg'))}
+    lines, seen = defaultdict(list), set()
+    offers = {}
+    for item, x, offer in P.running(month):
+        r = spent.get((item.program_id, x.platform), {})
+        seen.add((item.program_id, x.platform))
+        offers[item.program_id] = {'offer': offer, 'condition': '' if borrowed else item.condition}
+        lines[item.program_id].append({'platform': x.platform, 'runner': x.runner_id, 'runner_name': x.runner.display_name if x.runner else '',
+                                       'budget': x.budget, 'leads': x.leads, 'cost': r.get('cost') or 0, 'msg': r.get('msg'), 'on': True})
+    for (pid, pf), r in spent.items():
+        if (pid, pf) not in seen:
+            lines[pid].append({'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'leads': 0, 'cost': r['cost'] or 0, 'msg': r['msg'], 'on': False})
+    used = set(PlanItem.objects.values_list('program', flat=True)) | set(AdCost.objects.values_list('program', flat=True))
+    return Response({
+        'month': f'{month:%Y-%m}', 'borrowed': bool(plan and borrowed and lines), 'from': f'{plan.month:%Y-%m}' if plan else None,
+        'results': [{**_program(p, int(p.pk in used)), **offers.get(p.pk, {'offer': '', 'condition': ''}), 'lines': lines.get(p.pk, [])}
+                    for p in Program.objects.select_related('service', 'doctor')]})
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated, needs('mkt.manage')])
+def program_view(request, pk):
+    with transaction.atomic():
+        p = Program.objects.select_for_update().filter(pk=pk).first()
+        if p is None:
+            raise NotFound('Chương trình này không còn.')
+        if request.method == 'DELETE':
+            if p.plan_items.exists() or p.costs.exists():
+                fail('Chương trình đã có trong kế hoạch hoặc đã có chi phí, chỉ ngưng được.')
+            log(request.user, 'mkt.program.delete', p, summary=f'Chương trình {p.name}')
+            p.delete()
+            return Response(status=204)
+        _save_program(p, request.data, request.user)
+    return Response(_program(p))
+
+
+# ---- kế hoạch tháng ----
+class SeePlan(BasePermission):
+    """Có quyền xem kế hoạch, hoặc là vai phải ký một bước trong Luồng duyệt."""
+    message = 'Bạn không có quyền: Xem kế hoạch tháng.'
+
+    def has_permission(self, request, view):
+        return can(request.user, 'mkt.plan') or any(
+            s['who'] == request.user.role for steps in duyet.flow_config(P.FLOW)['groups'].values() for s in steps)
+
+
+def _plan(p):
+    return {
+        'id': p.pk, 'version': p.version, 'status': p.status, 'focus': p.focus, 'goal': p.goal, 'other': p.other, 'content': p.content, 'notes': p.notes,
+        'back_note': p.back_note, 'steps': p.steps, 'by': p.user.display_name if p.user else '', 'submitted_at': p.submitted_at, 'approved_at': p.approved_at,
+        'stamp': p.updated_at.isoformat(), 'totals': P.totals(p),
+        'items': [{'program': i.program_id, 'name': i.program.name, 'long_term': i.program.long_term, 'on': i.on, 'offer': i.offer, 'condition': i.condition,
+                   'lines': [{'platform': x.platform, 'runner': x.runner_id, 'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget,
+                              'leads': x.leads} for x in i.lines.all()]} for i in p.items.all()],
+    }
+
+
+def _month_payload(month, user):
+    today = timezone.localdate()
+    live, borrowed = P.live_plan(month)
+    mine = P.full(Plan.objects.filter(month=month, status__in=Plan.OPEN)).first()
+    manage = can(user, 'mkt.manage')
+    approver = bool(mine) and mine.status == Plan.PENDING and duyet.can_approve(user, mine, P.FLOW)
+    if mine and not manage and not approver:
+        mine = None                                                   # người chỉ xem thì thấy bản đang chạy
+    plan = mine or (None if borrowed else live)
+    base = P.full(Plan.objects.filter(month__lt=month, status=Plan.APPROVED)).order_by('-month').first() if plan and plan.version == 1 else (
+        live if mine and not borrowed else None)
+    made = defaultdict(int)
+    for t in ContentTask.objects.filter(due__gte=month, due__lt=P.next_month(month)).exclude(status=ContentTask.CANCELLED).values_list('type', flat=True):
+        made[t] += 1
+    editable = bool(mine) and manage and mine.status in (Plan.DRAFT, Plan.RETURNED)
+    ids = list(Plan.objects.filter(month=month).values_list('pk', flat=True))
+    return {
+        'month': f'{month:%Y-%m}', 'plan': _plan(plan) if plan else None, 'base': _plan(base) if base else None, 'base_month': f'{base.month:%Y-%m}' if base else None,
+        'changes': P.changes(plan, base) if plan and base else [], 'missing': P.missing(plan) if editable else [], 'made': made,
+        'live': {'month': f'{live.month:%Y-%m}', 'borrowed': borrowed, 'version': live.version} if live else None,
+        'can': {'create': manage and mine is None and month >= P.first_of(today), 'edit': editable, 'approve': approver,
+                'pull': bool(mine) and mine.status == Plan.PENDING and manage and not any(s['status'] == 'duyet' for s in mine.steps)},
+        'due': {'submit': P.deadline(month, get_setting('mkt.plan_submit_day')), 'approve': P.deadline(month, get_setting('mkt.plan_approve_day'))},
+        'log': [{'id': x.pk, 'by': x.actor_name, 'text': x.summary, 'reason': x.reason, 'at': x.created_at}
+                for x in ActivityLog.objects.filter(target_type='marketing.plan', target_id__in=ids)[:50]],
+    }
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated, SeePlan])
+def plans_view(request):
+    """GET ?month=YYYY-MM · POST {month}: lập bản mới (chép sẵn)"""
+    month = P.parse_month(request.data.get('month') if request.method == 'POST' else request.query_params.get('month') or timezone.localdate().isoformat())
+    if request.method == 'POST':
+        need_manage(request.user)
+        with transaction.atomic():
+            P.create_draft(month, request.user)
+    return Response(_month_payload(month, request.user))
+
+
+def _lock(pk):
+    p = Plan.objects.select_for_update().filter(pk=pk).first()
+    if p is None:
+        raise NotFound('Bản kế hoạch này không còn.')
+    return p
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated, needs('mkt.manage')])
+def plan_view(request, pk):
+    """PATCH {stamp, focus, goal, other, content, items}: lưu bản nháp · DELETE: bỏ bản nháp"""
+    user, d = request.user, request.data
+    with transaction.atomic():
+        p = _lock(pk)
+        if p.status not in (Plan.DRAFT, Plan.RETURNED):
+            fail('Kế hoạch đang chờ duyệt hoặc đã duyệt, không sửa thẳng được.')
+        month = p.month
+        if request.method == 'DELETE':
+            log(user, 'mkt.plan.delete', p, summary=f'Bỏ bản nháp kế hoạch {month:%m/%Y}, bản {p.version}')
+            p.delete()
+        else:
+            if d.get('stamp') != p.updated_at.isoformat():
+                fail('Người khác vừa sửa kế hoạch này. Tải lại để xem bản mới.')
+            _write(p, d)
+    return Response(_month_payload(month, user))
+
+
+def _write(p, d):
+    p.focus = str(d.get('focus') or '').strip()[:3000]
+    goal = d.get('goal') or {}
+    p.goal = {'arrive': _whole(goal.get('arrive'), 'Tỷ lệ đến', 100), 'close': _whole(goal.get('close'), 'Tỷ lệ mua', 100), 'aov': _whole(goal.get('aov'), 'Trung bình mỗi đơn')}
+    other = [(_text(x.get('name'), 80), _whole(x.get('amount'), 'Chi phí khác')) for x in d.get('other') or [] if isinstance(x, dict)]
+    if len({n.lower() for n, _ in other if n}) < len([n for n, _ in other if n]):
+        fail('Có hai khoản chi phí khác trùng tên.')
+    p.other = [{'name': n, 'amount': a} for n, a in other if n]
+    types = {i.code for i in catalog_items('mkt_type')}
+    p.content = {k: _whole(v, 'Số bài', 999) for k, v in (d.get('content') or {}).items() if k in types and v}
+    items = d.get('items')
+    if not isinstance(items, list) or len(items) > 60:
+        fail('Dữ liệu không hợp lệ.')
+    known = {x.pk for x in Program.objects.all()}
+    platforms = {i.code for i in catalog_items('mkt_platform')}
+    team, starts, seen = Team(), {(i.program_id, x.platform): x.start for i in p.items.all() for x in i.lines.all()}, set()
+    p.items.all().delete()
+    for n, x in enumerate(items):
+        pid = x.get('program')
+        if pid not in known or pid in seen:
+            fail('Chương trình bị trùng hoặc không còn.')
+        seen.add(pid)
+        item = PlanItem.objects.create(plan=p, program_id=pid, order=n, on=bool(x.get('on', True)), offer=_text(x.get('offer'), 200), condition=_text(x.get('condition'), 200))
+        used = set()
+        for ln in x.get('lines') or []:
+            pf, runner = ln.get('platform'), ln.get('runner')
+            if pf not in platforms:
+                fail('Nền tảng không hợp lệ.')
+            if pf in used:
+                fail(f'{item.program.name} đang chọn {catalog_name("mkt_platform", pf)} hai lần.')
+            if runner is not None and not team.anywhere(runner):
+                fail('Người chạy không thuộc Marketing.')
+            used.add(pf)
+            PlanLine.objects.create(item=item, platform=pf, runner_id=runner, budget=_whole(ln.get('budget'), 'Ngân sách'),
+                                    leads=_whole(ln.get('leads'), 'Số SĐT', 100_000), start=starts.get((pid, pf)))
+    p.save()
+
+
+NOTE_KEYS = ('focus', 'goal', 'other', 'content')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, SeePlan])
+def plan_action(request, pk, action):
+    """submit · pull · approve · back {note} · note {key, text}"""
+    user, d = request.user, request.data
+    with transaction.atomic():
+        _lock(pk)
+        p = P.full(Plan.objects.filter(pk=pk)).get()
+        if action == 'submit':
+            need_manage(user)
+            P.submit(p, user)
+        elif action == 'pull':
+            need_manage(user)
+            if p.status != Plan.PENDING or any(s['status'] == 'duyet' for s in p.steps):
+                fail('Kế hoạch đã được duyệt một phần, không rút về được.')
+            p.status, p.steps, p.notes = Plan.DRAFT, [], {}
+            p.save()
+            log(user, 'mkt.plan.pull', p, summary='Rút kế hoạch về sửa')
+        elif action == 'approve':
+            P.approve(p, user)
+        elif action == 'back':
+            P.send_back(p, user, str(d.get('note') or '').strip())
+        elif action == 'note':
+            if p.status != Plan.PENDING or not duyet.can_approve(user, p, P.FLOW):
+                fail('Chỉ người đang duyệt góp ý được.')
+            key, text = str(d.get('key') or ''), str(d.get('text') or '').strip()[:500]
+            if key not in NOTE_KEYS and key not in {f'p{i.program_id}' for i in p.items.all()}:
+                fail('Mục góp ý không hợp lệ.')
+            p.notes = {k: v for k, v in {**p.notes, key: text}.items() if v}
+            p.save(update_fields=['notes', 'updated_at'])
+        else:
+            raise NotFound('Không có thao tác này.')
+    return Response(_month_payload(p.month, user))
+
+
+# ---- nhập chi phí ----
+def _lock_before(user):
+    """Nhân viên chỉ sửa được từ ngày này trở đi; người quản lý không bị khoá."""
+    if can(user, 'mkt.manage'):
+        return None
+    return timezone.localdate() - timedelta(days=get_setting('mkt.cost_lock_days'))
+
+
+def _cost_lines(month, user):
+    """{(chương trình, nền tảng): thông tin dòng}: dòng trong kế hoạch, cộng dòng đã có số."""
+    sc, out = scope(user, 'mkt.cost'), {}
+    for item, x, _ in P.running(month):
+        out[item.program_id, x.platform] = {'program': item.program_id, 'name': item.program.name, 'platform': x.platform, 'runner': x.runner_id,
+                                            'runner_name': x.runner.display_name if x.runner else '', 'budget': x.budget, 'start': x.start if x.start and x.start >= month else month}
+    if sc == 'mine':
+        return {k: v for k, v in out.items() if v['runner'] == user.pk}
+    rows = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month)).values_list('program', 'program__name', 'platform').distinct().order_by()
+    for pid, name, pf in rows:
+        out.setdefault((pid, pf), {'program': pid, 'name': name, 'platform': pf, 'runner': None, 'runner_name': '', 'budget': 0, 'start': None})
+    return out
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([IsAuthenticated, needs('mkt.cost')])
+def costs_view(request):
+    """GET ?month= · PUT {month, cells: [{program, platform, date, cost?, msg?, view?, click?}]}: chỉ ghi ô có gửi, null là xoá ô"""
+    user, today = request.user, timezone.localdate()
+    month = P.parse_month((request.data if request.method == 'PUT' else request.query_params).get('month') or today.isoformat())
+    lines, floor = _cost_lines(month, user), _lock_before(user)
+    if request.method == 'PUT':
+        with transaction.atomic():
+            _save_cells(request.data.get('cells'), lines, month, floor, user)
+    cells = AdCost.objects.filter(date__gte=month, date__lt=P.next_month(month))
+    order = {i.code: n for n, i in enumerate(catalog_items('mkt_platform'))}
+    return Response({
+        'month': f'{month:%Y-%m}', 'lock_before': floor, 'today': today,
+        'lines': sorted(lines.values(), key=lambda x: (order.get(x['platform'], 99), x['name'])),
+        'cells': [{'program': c.program_id, 'platform': c.platform, 'date': c.date, **{k: getattr(c, k) for k in COLS}} for c in cells
+                  if (c.program_id, c.platform) in lines]})
+
+
+def _save_cells(cells, lines, month, floor, user):
+    if not isinstance(cells, list) or not cells or len(cells) > 4000:
+        fail('Không có gì để lưu.')
+    cols = {i.code: {'cost', *i.data.get('cols', [])} for i in catalog_items('mkt_platform')}
+    today, end = timezone.localdate(), P.next_month(month)
+    logs = defaultdict(dict)
+    for x in cells:
+        key = (x.get('program'), x.get('platform'))
+        if key not in lines:
+            fail('Có dòng không thuộc kế hoạch tháng này hoặc không phải của bạn.')
+        try:
+            day = timezone.datetime.fromisoformat(str(x.get('date'))).date()
+        except ValueError:
+            fail('Ngày không hợp lệ.')
+        where = f'{lines[key]["name"]}, {catalog_name("mkt_platform", key[1])}, {day:%d/%m}'
+        if not month <= day < end or day > today:
+            fail(f'{where}: chỉ nhập được các ngày đã qua trong tháng.')
+        if floor and day < floor:
+            fail(f'{where}: quá hạn tự sửa, nhờ Lead Marketing sửa.')
+        row = AdCost.objects.select_for_update().filter(program_id=key[0], platform=key[1], date=day).first() or AdCost(program_id=key[0], platform=key[1], date=day)
+        for k in COLS:
+            if k not in x:
+                continue
+            v = _whole(x[k], f'{where}, {COLS[k]}', MAX_MONEY if k in ('cost', 'view') else MAX_COUNT, blank=True)
+            old = getattr(row, k)
+            if v == old:
+                continue
+            if k not in cols.get(key[1], {'cost'}) and v is not None:
+                fail(f'{where}: nền tảng này không nhập {COLS[k].lower()}.')
+            setattr(row, k, v)
+            logs[key][f'{day:%d/%m} {COLS[k]}'] = [old, v]
+        if all(getattr(row, k) is None for k in COLS):
+            if row.pk:
+                row.delete()
+            continue
+        row.updated_by = user
+        row.save()
+    for key, ch in logs.items():
+        log(user, 'mkt.cost', Program(pk=key[0]), summary=f'Chi phí {lines[key]["name"]}, {catalog_name("mkt_platform", key[1])}: {len(ch)} ô',
+            changes=dict(list(ch.items())[:200]))

@@ -27,6 +27,7 @@ export const GROUPS = [
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
   { label: 'Marketing', Icon: IconSpeakerphone, pages: [
+    { key: 'mkt-quang-cao', perm: MKT, label: 'Nền tảng, kế hoạch, chi phí', Icon: IconSpeakerphone, find: 'facebook tiktok google zalo instagram cột nhập hạn gửi duyệt vượt ngân sách khoá sửa số' },
     { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt' },
     { key: 'mkt-bo-phan', perm: MKT, label: 'Bộ phận, kênh', Icon: IconUsersGroup, find: 'content thiết kế quay dựng facebook tiktok người chỉ tiêu bài' },
     { key: 'mkt-noi-dung', perm: MKT, label: 'Đề bài, lỗi, kiểm tra', Icon: IconListCheck, find: 'mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },

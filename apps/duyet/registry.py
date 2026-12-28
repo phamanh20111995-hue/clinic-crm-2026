@@ -55,6 +55,10 @@ FLOWS = {f.code: f for f in (
                                                  'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0),)),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),
     )),
+    Flow('mkt_plan', 'Kế hoạch marketing tháng', (
+        Group('all', 'Mọi người lập kế hoạch', ('LEAD_MKT', 'MKT', 'QUAN_LY', OWNER, 'LE_TAN', 'KE_TOAN', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'TELE', 'LEAD_TELE',
+                                                'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'BS', 'KTV', 'KHAC'), ((OWNER, 0),)),
+    )),
 )}
 
 

@@ -130,3 +130,103 @@ class MktRequest(models.Model):
 
     def __str__(self):
         return f'{self.code} {self.title}'
+
+
+# ---- chương trình, kế hoạch tháng, chi phí quảng cáo ----
+class Program(models.Model):
+    """Dòng quảng cáo của một dịch vụ lớn, ít thay đổi (Sẹo BS Kiên). Quà, ngân sách từng tháng nằm ở kế hoạch."""
+    name = models.CharField(max_length=100, unique=True)
+    service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    doctor = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    long_term = models.BooleanField(default=True, help_text='Lâu dài: tháng sau tự chép sang kế hoạch. Tắt: theo mùa')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Chương trình'
+        ordering = ['-is_active', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class Plan(models.Model):
+    """Kế hoạch marketing của một tháng. Đổi giữa tháng thì lập bản mới; bản đang chạy giữ tới khi bản mới được duyệt."""
+    DRAFT, PENDING, RETURNED, APPROVED, OLD = 'draft', 'pending', 'returned', 'approved', 'old'
+    STATUS = [(DRAFT, 'Đang soạn'), (PENDING, 'Chờ duyệt'), (RETURNED, 'Cần sửa'), (APPROVED, 'Đã duyệt'), (OLD, 'Bản cũ')]
+    OPEN = (DRAFT, PENDING, RETURNED)
+
+    month = models.DateField(help_text='Ngày đầu tháng')
+    version = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=10, choices=STATUS, default=DRAFT)
+    focus = models.TextField(blank=True, help_text='Trọng tâm tháng và lý do')
+    goal = models.JSONField(default=dict, help_text='{arrive: % SĐT đến, close: % khách đến mua, aov: trung bình mỗi đơn}')
+    other = models.JSONField(default=list, help_text='Chi phí ngoài quảng cáo: [{name, amount}]')
+    content = models.JSONField(default=dict, help_text='{mã loại việc: số bài}')
+    notes = models.JSONField(default=dict, help_text='Góp ý của người duyệt: {mục: chữ}')
+    back_note = models.CharField(max_length=500, blank=True)
+    steps = models.JSONField(default=list, help_text='Các bước duyệt, chụp lúc gửi')
+    user = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+', help_text='Người gửi duyệt')
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+    class Meta:
+        verbose_name = 'Kế hoạch marketing'
+        ordering = ['-month', '-version']
+        constraints = [
+            models.UniqueConstraint(fields=['month', 'version'], name='mkt_plan_version_uniq'),
+            models.UniqueConstraint(fields=['month'], condition=models.Q(status__in=('draft', 'pending', 'returned')), name='mkt_plan_one_open'),
+            models.UniqueConstraint(fields=['month'], condition=models.Q(status='approved'), name='mkt_plan_one_live'),
+        ]
+
+    clinic_id = None      # kế hoạch chung toàn hệ; luồng duyệt hỏi tới ô này
+
+    def __str__(self):
+        return f'Kế hoạch {self.month:%m/%Y} bản {self.version}'
+
+
+class PlanItem(models.Model):
+    plan = models.ForeignKey(Plan, on_delete=models.CASCADE, related_name='items')
+    program = models.ForeignKey(Program, on_delete=models.PROTECT, related_name='plan_items')
+    order = models.PositiveSmallIntegerField(default=0)
+    on = models.BooleanField(default=True)
+    offer = models.CharField(max_length=200, blank=True, help_text='Ưu đãi, quà tặng')
+    condition = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+        constraints = [models.UniqueConstraint(fields=['plan', 'program'], name='mkt_plan_program_uniq')]
+
+
+class PlanLine(models.Model):
+    """Một chương trình trên một nền tảng: ai chạy, ngân sách, mục tiêu SĐT."""
+    item = models.ForeignKey(PlanItem, on_delete=models.CASCADE, related_name='lines')
+    platform = models.CharField(max_length=60, help_text='Mã nền tảng (mkt_platform)')
+    runner = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    budget = models.PositiveBigIntegerField(default=0)
+    leads = models.PositiveIntegerField(default=0)
+    start = models.DateField(null=True, blank=True, help_text='Ngày bắt đầu chạy trong tháng, ghi lúc duyệt')
+
+    class Meta:
+        ordering = ['id']
+        constraints = [models.UniqueConstraint(fields=['item', 'platform'], name='mkt_line_platform_uniq')]
+
+
+class AdCost(models.Model):
+    """Số của một ngày. Có dòng với cost = 0 nghĩa là hôm đó không chạy; không có dòng nghĩa là chưa nhập."""
+    program = models.ForeignKey(Program, on_delete=models.PROTECT, related_name='costs')
+    platform = models.CharField(max_length=60)
+    date = models.DateField()
+    cost = models.PositiveBigIntegerField(null=True, blank=True)
+    msg = models.PositiveIntegerField(null=True, blank=True)
+    view = models.PositiveBigIntegerField(null=True, blank=True)
+    click = models.PositiveIntegerField(null=True, blank=True)
+    updated_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Chi phí quảng cáo ngày'
+        ordering = ['date']
+        constraints = [models.UniqueConstraint(fields=['program', 'platform', 'date'], name='mkt_cost_day_uniq')]

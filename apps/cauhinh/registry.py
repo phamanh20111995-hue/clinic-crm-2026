@@ -132,6 +132,11 @@ SETTINGS = {
     'mkt.fix_block': Def(True, _bool, 'Còn ghi chú sửa chưa xong thì không chuyển bước', per_clinic=False),
     'mkt.w_impact': Def(2, _int(0, 10), 'Điểm yêu cầu: hệ số tác động', per_clinic=False),
     'mkt.w_urgent': Def(1, _int(0, 10), 'Điểm yêu cầu: hệ số độ gấp', per_clinic=False),
+    'mkt.plan_submit_day': Def(28, _int(1, 31), 'Hạn gửi kế hoạch tháng sau', per_clinic=False),
+    'mkt.plan_approve_day': Def(30, _int(1, 31), 'Hạn duyệt kế hoạch tháng sau', per_clinic=False),
+    'mkt.plan_carry': Def(True, _bool, 'Chưa duyệt kịp thì chương trình lâu dài chạy tiếp ngân sách cũ', per_clinic=False),
+    'mkt.cost_lock_days': Def(3, _int(0, 60), 'Nhân viên tự sửa được chi phí trong mấy ngày', per_clinic=False),
+    'mkt.over_pct': Def(100, _int(50, 200), 'Báo vượt ngân sách khi chi đến (%)', per_clinic=False),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)

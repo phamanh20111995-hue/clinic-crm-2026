@@ -41,6 +41,10 @@ Object.assign(KINDS, {
     { key: 'members', label: 'Người trong bộ phận', kind: 'users', init: [], help: 'Bác sĩ, cộng tác viên cũng chọn được. Bỏ trống thì lấy mọi người có vai tương ứng.' },
     { key: 'default', label: 'Giao mặc định cho', kind: 'user', from: 'members', init: null, help: 'Việc mới tự giao cho người này. Bộ phận chỉ có một người thì khỏi chọn.' },
   ] },
+  mkt_platform: { title: 'Nền tảng quảng cáo', add: 'Thêm nền tảng', ph: 'Ví dụ: Instagram', used: 'Đang dùng', color: true, fields: [
+    { key: 'cols', label: 'Cột phải nhập', kind: { many: [['msg', 'Tin nhắn'], ['view', 'Hiển thị'], ['click', 'Bấm']] }, init: ['msg', 'view', 'click'], help: 'Chi phí luôn có. Thêm xong thì vào Kế hoạch tháng chọn chương trình chạy trên nền tảng này.' },
+  ] },
+  mkt_other_cost: { title: 'Chi phí ngoài quảng cáo', add: 'Thêm khoản', ph: 'Ví dụ: Thuê studio' },
   mkt_channel: { title: 'Kênh', add: 'Thêm kênh', ph: 'Ví dụ: Threads', used: 'Số việc', color: true, fields: [
     { key: 'owner', label: 'Phụ trách', kind: 'user', init: null },
     { key: 'target', label: 'Chỉ tiêu bài mỗi tháng', kind: { min: 0, max: 999 }, init: 0 },
@@ -60,6 +64,7 @@ const cell = (f, d, users) => {
   if (f.when && !f.when(d)) return '—'
   const v = d[f.key]
   if (Array.isArray(f.kind)) return f.kind.find(([x]) => x === v)?.[1]
+  if (f.key === 'cols') return ['Chi phí', ...f.kind.many.filter(([x]) => v?.includes(x)).map(([, l]) => l)].join(', ')
   if (f.kind === 'weekdays') return v.length ? v.map(i => DAYS[i]).join(', ') : 'Không có'
   return f.kind ? v : v ? 'Có' : 'Không'
 }

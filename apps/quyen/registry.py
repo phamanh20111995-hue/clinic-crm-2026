@@ -117,6 +117,8 @@ GROUPS = [
         P('mkt.create', 'Tạo việc', _on(QL, LM, M)),
         P('mkt.manage', 'Giao người, đổi hạn, huỷ, làm thay bước, xét yêu cầu', _on(QL, LM),
           help='Bước đánh dấu "chỉ bộ phận này" trong Quy trình thì không làm thay được.'),
+        P('mkt.plan', 'Xem kế hoạch tháng', _on(QL, LM), help='Lập và sửa cần quyền quản lý ở trên. Ai duyệt thì đặt ở Luồng duyệt.'),
+        P('mkt.cost', 'Nhập chi phí quảng cáo', _sc(all=(QL, LM), mine=(M,)), True, 'Của mình: chương trình mình là người chạy.'),
         P('mkt.settings', 'Sửa Cài đặt phần Marketing', _on(QL, LM)),
         P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
     ]),

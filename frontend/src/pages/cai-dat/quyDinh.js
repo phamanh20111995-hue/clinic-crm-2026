@@ -68,3 +68,15 @@ export const MARKETING = [
     ['mkt.w_urgent', 'Hệ số độ gấp', 'Để 0 thì độ gấp không ảnh hưởng tới điểm.', { min: 0, max: 10 }],
   ] },
 ]
+
+export const QUANG_CAO = [
+  { title: 'Kế hoạch tháng', Icon: IconCalendarStats, rows: [
+    ['mkt.plan_submit_day', 'Hạn gửi kế hoạch tháng sau', 'Ngày của tháng trước. Quá hạn thì màn Kế hoạch báo đỏ.', { min: 1, max: 31, unit: 'hằng tháng' }],
+    ['mkt.plan_approve_day', 'Hạn duyệt kế hoạch tháng sau', 'Ai duyệt thì đặt ở Thanh toán, Luồng duyệt.', { min: 1, max: 31, unit: 'hằng tháng' }],
+    ['mkt.plan_carry', 'Chưa duyệt kịp thì chương trình lâu dài chạy tiếp', 'Dùng ngân sách của kế hoạch duyệt gần nhất, không có quà. Tắt thì mọi chương trình dừng tới khi có kế hoạch mới.'],
+  ] },
+  { title: 'Chi phí quảng cáo', Icon: IconCoins, rows: [
+    ['mkt.cost_lock_days', 'Nhân viên tự sửa được số trong', 'Quá hạn thì Lead Marketing sửa. Mọi lần sửa đều có trong Nhật ký.', { min: 0, max: 60, unit: 'ngày' }],
+    ['mkt.over_pct', 'Báo vượt ngân sách khi chi đến', 'Tính trên ngân sách tháng của từng chương trình.', { min: 50, max: 200, unit: '%' }],
+  ] },
+]

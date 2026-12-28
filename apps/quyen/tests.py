@@ -113,6 +113,8 @@ class EachPermissionTests(Base):
             'branches.manage': ('patch', f'/api/rooms/manage/{room.id}/', {'name': 'P2'}),
             'settings.update': ('get', '/api/cauhinh/codes/', None),
             'mkt.read': ('get', '/api/marketing/tasks/', None),
+            'mkt.plan': ('get', '/api/marketing/plans/', None),
+            'mkt.cost': ('get', '/api/marketing/costs/', None),
             'mkt.create': ('post', '/api/marketing/tasks/', {}),
             'mkt.request': ('get', '/api/marketing/requests/', None),
             'roles.update': ('get', '/api/quyen/roles/', None),

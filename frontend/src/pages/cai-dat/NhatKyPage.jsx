@@ -9,9 +9,11 @@ const ACTION = {
   'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
   'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'role.create': 'Thêm vai', 'role.rename': 'Đổi tên vai', 'role.delete': 'Xoá vai', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
   'mkt.create': 'Marketing: tạo việc', 'mkt.start': 'Marketing: bắt đầu việc', 'mkt.step': 'Marketing: chuyển bước', 'mkt.back': 'Marketing: trả lại', 'mkt.assign': 'Marketing: giao người', 'mkt.due': 'Marketing: đổi ngày đăng', 'mkt.edit': 'Marketing: sửa việc', 'mkt.version': 'Marketing: nộp bản', 'mkt.consent': 'Marketing: đồng ý dùng ảnh', 'mkt.cancel': 'Marketing: huỷ việc', 'mkt.reopen': 'Marketing: mở lại việc',
+  'mkt.program.create': 'Marketing: thêm chương trình', 'mkt.program.edit': 'Marketing: sửa chương trình', 'mkt.program.delete': 'Marketing: xoá chương trình', 'mkt.cost': 'Marketing: nhập chi phí', 'mkt.plan.create': 'Kế hoạch tháng: lập', 'mkt.plan.submit': 'Kế hoạch tháng: gửi duyệt', 'mkt.plan.pull': 'Kế hoạch tháng: rút về', 'mkt.plan.approve': 'Kế hoạch tháng: duyệt', 'mkt.plan.back': 'Kế hoạch tháng: trả lại', 'mkt.plan.delete': 'Kế hoạch tháng: bỏ nháp',
   'mkt.request.create': 'Yêu cầu: gửi', 'mkt.request.edit': 'Yêu cầu: sửa', 'mkt.request.withdraw': 'Yêu cầu: rút', 'mkt.request.score': 'Yêu cầu: chấm điểm', 'mkt.request.later': 'Yêu cầu: để sau', 'mkt.request.new': 'Yêu cầu: xét lại', 'mkt.request.reject': 'Yêu cầu: từ chối', 'mkt.request.accept': 'Yêu cầu: nhận',
 }
 const FIELD = {
+  service_id: 'Dịch vụ', doctor_id: 'Bác sĩ', long_term: 'Lâu dài',
   so_sach: 'Sổ sách', lech: 'Lệch két', total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
   title: 'Tên', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
@@ -21,7 +23,7 @@ const FIELD = {
 const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
 const SCOPE = { mine: 'của mình', team: 'nhóm mình', all: 'tất cả' }
-const SUB = { steps: 'quy trình', members: 'người', default: 'giao mặc định', roles: 'vai', target: 'chỉ tiêu', aud: 'đối tượng', pain: 'điều khách lo', msg: 'thông điệp', proof: 'bằng chứng', cta: 'lời mời', bank: 'ngân hàng', number: 'số tài khoản', owner: 'chủ tài khoản', prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
+const SUB = { cols: 'cột nhập', steps: 'quy trình', members: 'người', default: 'giao mặc định', roles: 'vai', target: 'chỉ tiêu', aud: 'đối tượng', pain: 'điều khách lo', msg: 'thông điệp', proof: 'bằng chứng', cta: 'lời mời', bank: 'ngân hàng', number: 'số tài khoản', owner: 'chủ tài khoản', prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
   self: 'giảm trừ bản thân', dependent: 'người phụ thuộc', brackets: 'biểu thuế', bhxh: 'BHXH', bhyt: 'BHYT', bhtn: 'BHTN', cap: 'trần BHXH, BHYT', cap_bhtn: 'trần BHTN', law: 'văn bản' }
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
@@ -72,7 +74,7 @@ export default function NhatKyPage() {
             <tr key={r.id}>
               <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
               <td>{r.actor_name || 'Hệ thống'}</td><td style={{ whiteSpace: 'nowrap' }}>{ACTION[r.action] ?? r.action}</td>
-              <td>{r.summary}{Object.entries(r.changes).map(([k, [a, b]]) => <div key={k} className="cd-sm"><span className="cd-mut">{FIELD[k] ? `${FIELD[k]}: ` : k.includes(': ') ? `${k}: ` : ''}{show(a, k)} → </span>{show(b, k)}</div>)}</td>
+              <td>{r.summary}{Object.entries(r.changes).map(([k, [a, b]]) => <div key={k} className="cd-sm"><span className="cd-mut">{FIELD[k] ? `${FIELD[k]}: ` : (k.includes(': ') || /^\d\d\/\d\d /.test(k)) ? `${k}: ` : ''}{show(a, k)} → </span>{show(b, k)}</div>)}</td>
             </tr>))}</tbody>
         </table>{!data.results.length && <div className="cd-em">Chưa có thao tác nào khớp.</div>}</div>
         <div className="cd-save" style={{ marginTop: 10, boxShadow: 'none' }}><span className="cd-mut">{data.count} dòng</span>

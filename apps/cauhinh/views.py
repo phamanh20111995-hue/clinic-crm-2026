@@ -151,6 +151,8 @@ def _clean_item(kind, k, payload, instance=None):
         raise ValidationError({'detail': f'Đã có "{v["name"]}" trong danh mục.'})
     if instance and instance.is_system and v.get('is_active') is False:
         raise ValidationError({'detail': f'"{instance.name}" là mục hệ thống cần dùng, không ngưng được.'})
+    if instance and instance.is_active and v.get('is_active') is False and k.busy and k.busy(instance):
+        raise ValidationError({'detail': k.busy(instance)})
     if not k.has_color:
         v.pop('color', None)
     if k.clean_data and ('data' in v or instance is None):

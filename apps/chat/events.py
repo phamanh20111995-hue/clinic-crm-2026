@@ -35,6 +35,7 @@ EVENTS = {
     'mkt_comment': Event('Marketing: có trao đổi mới trong việc', 'Người đang làm, người tạo', type='mkt_task'),
     'mkt_request': Event('Marketing: có yêu cầu mới', roles=('LEAD_MKT',), type='mkt_request'),
     'mkt_answer': Event('Marketing: yêu cầu được trả lời hoặc làm xong', 'Người gửi yêu cầu', type='mkt_request'),
+    'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
 }
 

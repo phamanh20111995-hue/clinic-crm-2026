@@ -152,6 +152,26 @@ def _channel_data(d, item):
     return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng')}
 
 
+def _platform_data(d, item):
+    """cols: các ô phải nhập ngoài chi phí. Đã có số thì không bỏ cột."""
+    cols = d.get('cols', [])
+    if not isinstance(cols, list) or any(c not in ('msg', 'view', 'click') for c in cols):
+        raise ValueError('Lựa chọn không hợp lệ.')
+    cols = [c for c in ('msg', 'view', 'click') if c in cols]
+    names = {'msg': 'Tin nhắn', 'view': 'Hiển thị', 'click': 'Bấm'}
+    for c in (item.data.get('cols', []) if item else []):
+        if c not in cols and django_apps.get_model('marketing', 'AdCost').objects.filter(platform=item.code, **{f'{c}__isnull': False}).exists():
+            raise ValueError(f'Cột {names[c]} đã có số liệu nên không bỏ được.')
+    return {'cols': cols}
+
+
+def _platform_busy(item):
+    from apps.marketing.planning import first_of, running
+    from django.utils import timezone
+    names = sorted({i.program.name for i, x, _ in running(first_of(timezone.localdate())) if x.platform == item.code})
+    return f'{item.name} đang chạy {", ".join(names)}. Bỏ khỏi kế hoạch tháng trước rồi mới ngưng.' if names else ''
+
+
 @dataclass(frozen=True)
 class Kind:
     label: str
@@ -160,6 +180,7 @@ class Kind:
     has_color: bool = False
     clean_data: object = None        # (dict, mục đang sửa | None) -> dict, ValueError nếu sai
     on_rename: object = None
+    busy: object = None              # item -> lý do chưa ngưng được, rỗng là ngưng được
 
 
 def _s(code, name, color='', system=False, **data):
@@ -240,6 +261,14 @@ KINDS = {
         ('fb', 'Facebook', '#1d4ed8', 20), ('tt', 'TikTok', '#5b21b6', 16), ('ig', 'Instagram', '#be185d', 12), ('yt', 'YouTube', '#b91c1c', 4),
         ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4))),
         used=_mkt_channel_used, has_color=True, clean_data=_channel_data),
+    'mkt_platform': Kind('Nền tảng quảng cáo', (
+        _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click']),
+        _s('gg', 'Google', '#ea8600', cols=['view', 'click']), _s('zl', 'Zalo', '#0ea5e9', cols=['msg', 'view', 'click']),
+    ), used=lambda i: _mkt('AdCost', platform=i.code) + _mkt('PlanLine', platform=i.code), has_color=True, clean_data=_platform_data, busy=_platform_busy),
+    'mkt_other_cost': Kind('Chi phí ngoài quảng cáo', (
+        _s('quay', 'Quay dựng, chụp ảnh'), _s('ctv', 'Cộng tác viên'), _s('nhom', 'Phí nhóm, seeding'), _s('kol', 'Người nổi tiếng, khách đồng hành'),
+        _s('cong_cu', 'Phần mềm, công cụ'),
+    )),
     'mkt_type': Kind('Loại việc', (
         _s('video', 'Video ngắn', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2),
                                          _st('dung', 'Dựng', 'video', 2), _st('bia', 'Ảnh bìa, chữ', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
