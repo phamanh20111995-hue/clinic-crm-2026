@@ -3,12 +3,13 @@ import toast from 'react-hot-toast'
 import { IconArrowDown, IconArrowUp, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { createCatalogItem, deleteCatalogItem, getCatalog, updateCatalogItem } from '../../api/cauhinh'
 import useConfigStore, { catalogOptions, useCatalog } from '../../store/configStore'
+import { stepMinutes, useWork } from '../marketing/viec/gio'
 import SaveBar from './SaveBar'
 import { Dialog, Field, Head, LoadError, Loading, Switch, showErr } from './ui'
 
 /** Bộ nội dung mẫu: chọn khi thêm chương trình hoặc tạo việc hàng loạt thì sinh sẵn các việc này. */
 export default function BoMauPage({ onDirty }) {
-  const types = useCatalog('mkt_type'), stages = useCatalog('mkt_stage'), pillars = useCatalog('mkt_pillar'), channels = useCatalog('mkt_channel')
+  const { day } = useWork(), types = useCatalog('mkt_type'), stages = useCatalog('mkt_stage'), pillars = useCatalog('mkt_pillar'), channels = useCatalog('mkt_channel')
   const [rows, setRows] = useState(null), [failed, setFailed] = useState(false), [id, setId] = useState(null), [draft, setDraft] = useState(null), [busy, setBusy] = useState(false), [form, setForm] = useState(null), [del, setDel] = useState(false)
   const load = useCallback(() => { setFailed(false); return getCatalog('mkt_template').then(r => setRows(r.data)).catch(() => setFailed(true)) }, [])
   useEffect(() => { load() }, [load])
@@ -29,7 +30,7 @@ export default function BoMauPage({ onDirty }) {
     const r = await run(() => (form.id ? updateCatalogItem('mkt_template', form.id, { name }) : createCatalogItem('mkt_template', { name, data: { items: [{ ...blank(14), title: 'Bài giới thiệu {dv}' }] } })), form.id ? 'Đã đổi tên' : `Đã thêm "${name}"`)
     if (r) { setForm(null); if (!form.id) setId(r.data.id) }
   }
-  const need = code => (types.find(t => t.code === code)?.data.steps ?? []).filter(s => !s.cond).slice(1).reduce((a, s) => a + s.days, 0)
+  const need = code => Math.ceil((types.find(t => t.code === code)?.data.steps ?? []).filter(s => !s.cond).slice(1).reduce((a, s) => a + stepMinutes(s, day), 0) / day)
   const pick = (i, k, list, label, empty) => <select className="cd-in" aria-label={label} value={items[i][k]} onChange={e => set(i, { [k]: e.target.value })}>{empty && <option value="">{empty}</option>}{catalogOptions(list, items[i][k]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
 
   return <>

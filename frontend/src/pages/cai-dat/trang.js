@@ -1,5 +1,5 @@
 import {
-  IconArrowBackUp, IconHeadset, IconPlugConnected,
+  IconArrowBackUp, IconCalendarOff, IconHeadset, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
@@ -12,6 +12,7 @@ const MKT = ['settings.update', 'mkt.settings'], SEED = [...MKT, 'seed.settings'
 export const GROUPS = [
   { label: 'Phòng khám', Icon: IconBuilding, pages: [
     { key: 'co-so', perm: ['branches.manage'], label: 'Thương hiệu, cơ sở, phòng', Icon: IconBuilding, find: 'tầng máy giường chi nhánh' },
+    { key: 'bo-phan', label: 'Bộ phận, việc nhờ nhau', Icon: IconUsersGroup, find: 'nhờ bộ phận khác ai nhận việc loại việc phòng ban yêu cầu marketing kế toán hcns vai thuộc bộ phận' },
     { key: 'danh-ma', label: 'Quy tắc đánh mã', Icon: IconHash, find: 'mã hợp đồng phiếu cọc đề xuất chi nhập kho tiền tố' },
   ] },
   { label: 'Lịch hẹn', Icon: IconCalendarEvent, pages: [
@@ -29,13 +30,13 @@ export const GROUPS = [
   ] },
   { label: 'Marketing', Icon: IconSpeakerphone, pages: [
     { key: 'mkt-quang-cao', perm: MKT, label: 'Nền tảng, kế hoạch, chi phí', Icon: IconSpeakerphone, find: 'facebook tiktok google zalo instagram cột nhập hạn gửi duyệt vượt ngân sách khoá sửa số' },
-    { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt' },
+    { key: 'mkt-quy-trinh', perm: MKT, label: 'Quy trình, kanban', Icon: IconRoute, find: 'bước cột loại việc video bài ảnh duyệt thời gian giờ hạn tư liệu gốc storyboard' },
     { key: 'mkt-bo-phan', perm: MKT, label: 'Bộ phận, kênh', Icon: IconUsersGroup, find: 'content thiết kế quay dựng facebook tiktok người chỉ tiêu bài' },
-    { key: 'mkt-noi-dung', perm: MKT, label: 'Đề bài, lỗi, kiểm tra', Icon: IconListCheck, find: 'mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },
+    { key: 'mkt-noi-dung', perm: MKT, label: 'Yêu cầu, lỗi, kiểm tra', Icon: IconListCheck, find: 'kích thước thời lượng muốn khách làm gì mục đề bài loại lỗi trả lại trước khi đăng trụ cột giai đoạn' },
     { key: 'mkt-mau', perm: MKT, label: 'Bộ nội dung mẫu', Icon: IconRoute, find: 'tạo sẵn việc chương trình template bộ mẫu kênh ngày đăng' },
     { key: 'mkt-cham', perm: MKT, label: 'Chấm mẫu, bài, video', Icon: IconPercentage, find: 'mẫu quảng cáo thắng nhàm gặp lại dừng xem 3 giây mở đầu yếu xem hết bài tốt kém mức giữa điểm sản lượng' },
     { key: 'mkt-kho', perm: MKT, label: 'Loại tư liệu', Icon: IconPhoto, find: 'kho ảnh video câu trả lời mẫu bộ nhận diện' },
-    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải kho tư liệu người viết đăng bài hạn ảnh khách' },
+    { key: 'mkt-quy-dinh', perm: MKT, label: 'Quy định', Icon: IconAdjustments, find: 'giờ làm việc hạn trễ nhắc trùng giờ đồng ý dùng ảnh nộp bản điểm yêu cầu ghi chú sửa lịch đăng khung giờ lịch quay công suất quá tải kho tư liệu người viết đăng bài hạn ảnh khách' },
   ] },
   { label: 'Seeding', Icon: IconMessageCircle2, pages: [
     { key: 'seed-quy-dinh', perm: SEED, label: 'Quy định Seeding', Icon: IconAdjustments, find: 'nick khách nhắn trả lời phút nhắn lại ảnh số trùng tính cho ai quảng cáo nhóm cách nhau ngày duyệt bài' },
@@ -50,10 +51,11 @@ export const GROUPS = [
     { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
     { key: 'huy-hoan', label: 'Huỷ đơn, hoàn tiền', Icon: IconArrowBackUp, find: 'hoàn tiền huỷ hợp đồng phiếu thu ghi nhầm trả hàng' },
     { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },
-    { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt' },
+    { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt ngân sách marketing kế hoạch tháng vượt' },
   ] },
   { label: 'Nhân sự, lương', Icon: IconId, pages: [
     { key: 'ca-cong', label: 'Ca làm, tính công', Icon: IconCalendarStats, find: 'giờ làm công chuẩn ngày nghỉ chủ nhật chấm công nửa ngày' },
+    { key: 'ngay-nghi', label: 'Ngày nghỉ, nghỉ phép', Icon: IconCalendarOff, find: 'tết lễ làm bù nhóm khối văn phòng cơ sở báo trước đóng cửa phép' },
     { key: 'di-muon', label: 'Đi muộn', Icon: IconClockExclamation, find: 'phạt trừ lương phút trễ' },
     { key: 'thue-bao-hiem', label: 'Thuế, bảo hiểm', Icon: IconPercentage, find: 'tncn bhxh bhyt bhtn giảm trừ người phụ thuộc trần' },
     { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },

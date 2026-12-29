@@ -4,13 +4,16 @@ const B = '/api/marketing'
 export const getTeam = () => api.get(`${B}/team/`)
 export const getTasks = (params) => api.get(`${B}/tasks/`, { params })
 export const getTask = (id) => api.get(`${B}/tasks/${id}/`)
-export const createTask = (data) => api.post(`${B}/tasks/`, data)
+const multi = (data) => (data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)
+export const createTask = (data) => api.post(`${B}/tasks/`, data, multi(data))
 export const updateTask = (id, data) => api.patch(`${B}/tasks/${id}/`, data)
-export const previewSteps = (params) => api.get(`${B}/tasks/preview/`, { params })
-/** next, back, assign, due, cancel, reopen, consent, fix, comment, version (FormData khi có file) */
-export const actTask = (id, action, data = {}) => api.post(`${B}/tasks/${id}/${action}/`, data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)
+/** Các bước, hạn, người làm, trùng việc. {type, medical} hoặc {task}, kèm {due, time, who, minutes, pin} */
+export const previewSteps = (data) => api.post(`${B}/tasks/preview/`, data)
+export const getRescue = (id, need) => api.get(`${B}/tasks/${id}/late/`, { params: { need } })
+export const getStepTimes = (type) => api.get(`${B}/step-times/`, { params: { type } })
+/** next, back, assign, due, plan, rescue, cancel, reopen, consent, fix, comment, sources, version (FormData khi có file) */
+export const actTask = (id, action, data = {}) => api.post(`${B}/tasks/${id}/${action}/`, data, multi(data))
 export const getRequests = (params) => api.get(`${B}/requests/`, { params })
-export const createRequest = (data) => api.post(`${B}/requests/`, data)
 export const updateRequest = (id, data) => api.patch(`${B}/requests/${id}/`, data)
 
 export const getPrograms = (month) => api.get(`${B}/programs/`, { params: { month } })
@@ -48,11 +51,11 @@ export const cancelShoot = (id, reason) => api.delete(`${B}/shoots/${id}/`, { da
 const form = (d) => (d instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)
 export const getAssets = (off) => api.get(`${B}/assets/`, { params: off ? { off: 1 } : {} })
 export const getAsset = (id) => api.get(`${B}/assets/${id}/`)
-export const createAsset = (data) => api.post(`${B}/assets/`, data, form(data))
+export const createAsset = (data) => api.post(`${B}/assets/`, data, multi(data))
 export const updateAsset = (id, data) => api.patch(`${B}/assets/${id}/`, data)
 export const deleteAsset = (id) => api.delete(`${B}/assets/${id}/`)
 /** version (FormData), approve {no}, off, on */
-export const actAsset = (id, action, data = {}) => api.post(`${B}/assets/${id}/${action}/`, data, form(data))
+export const actAsset = (id, action, data = {}) => api.post(`${B}/assets/${id}/${action}/`, data, multi(data))
 export const getReplies = () => api.get(`${B}/replies/`)
 
 /* Seeding */
@@ -72,7 +75,7 @@ export const deleteSeedChat = (id) => api.delete(`${B}/seeding/chats/${id}/`)
 export const actSeedChat = (id, action, data = {}) => api.post(`${B}/seeding/chats/${id}/${action}/`, data)
 export const checkSeedPhone = (phone) => api.get(`${B}/seeding/phone/`, { params: { phone } })
 export const getSeedLeads = (params) => api.get(`${B}/seeding/leads/`, { params })
-export const createSeedLead = (data) => api.post(`${B}/seeding/leads/`, data, form(data))
+export const createSeedLead = (data) => api.post(`${B}/seeding/leads/`, data, multi(data))
 export const getSeedReport = (month, by) => api.get(`${B}/seeding/report/`, { params: { month, by } })
 export const getSeedAsks = () => api.get(`${B}/seeding/asks/`)
 export const answerSeedAsk = (id, answer) => api.post(`${B}/seeding/asks/${id}/`, { answer })
@@ -107,6 +110,6 @@ export const getNameRules = () => api.get(`${B}/campaigns/rules/`)
 export const saveNameRule = (id, data) => (id ? api.patch(`${B}/campaigns/rules/${id}/`, data) : api.post(`${B}/campaigns/rules/`, data))
 export const deleteNameRule = (id) => api.delete(`${B}/campaigns/rules/${id}/`)
 /** FormData: file, platform, columns (JSON), save=1 mới ghi */
-export const importAds = (data) => api.post(`${B}/campaigns/import/`, data, form(data))
+export const importAds = (data) => api.post(`${B}/campaigns/import/`, data, multi(data))
 export const getImports = () => api.get(`${B}/campaigns/import/`)
 export const undoImport = (id) => api.delete(`${B}/campaigns/import/${id}/`)

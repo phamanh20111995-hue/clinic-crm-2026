@@ -100,9 +100,10 @@ class WorkTests(base.MarketingTests):
     def test_capacity(self):
         self.new(due=str(timezone.localdate() + timedelta(days=2)))
         d = {p['name']: p for p in self.call('lead', 'get', 'capacity/')['people']}
-        self.assertEqual((d['viet']['days'], d['viet']['tasks'], d['anh']['days'], d['viet']['done']), (2, 1, 1, 0))
+        self.assertEqual((d['viet']['days'], d['viet']['tasks'], d['anh']['days'], d['viet']['done']), (.7, 1, .5, 0))
         save_settings(self.u['chu'], {'mkt.capacity': 1})
         clear_cache()
+        self.new(due=str(timezone.localdate() + timedelta(days=2)))
         self.assertIn('viet', next(x for x in self.call('lead', 'get', 'month/')['todos'] if x['label'] == 'Quá tải')['text'])
         self.done()
         d = self.call('lead', 'get', 'capacity/')

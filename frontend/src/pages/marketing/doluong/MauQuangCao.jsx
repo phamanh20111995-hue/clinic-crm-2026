@@ -7,7 +7,8 @@ import { Body, Btn, Check, Empty, Failed, Field, HeadActions, Loading, Menu, Mod
 import { Month, NumIn, Platform, nf, thisMonth, usePlatforms, vnd } from '../ads'
 import { Table } from '../quangcao/theodoi'
 import '../quangcao/theodoi.css'
-import { NewTask, PeopleOptions } from '../viec/dialogs'
+import { PeopleOptions } from '../viec/han'
+import { NewTask } from '../viec/TaoViec'
 import { ProgramOptions, addDays, today, useMkt } from '../viec/shared'
 
 const pc = v => (v == null ? '—' : `${v}%`), one = v => String(v).replace('.', ',')
@@ -57,6 +58,7 @@ export function useRemake() {
   const type = m.types.find(t => t.is_active && t.data.out === 'qc')?.code
   const go = a => setPreset({ note: `Bản mới của "${a.angle}", bản ${a.version}: ${a.verdict[0].toLowerCase()}. ${a.verdict[2]}. Làm xong tự vào Mẫu quảng cáo thành bản kế tiếp.`, values: {
     title: `${a.angle}, bản ${a.version + 1}`, type, program: a.program, ad_parent: a.id, due: addDays(today(), 8), channels: m.channels.some(c => c.is_active && c.code === a.platform) ? [a.platform] : [], stage: stages.find(s => s.is_active && s.data.by === 'msg')?.code ?? '',
+    need: `Làm bản mới của mẫu "${a.angle}", bản ${a.version}. ${a.verdict[2]}.`,
     brief: { proof: `Bản ${a.version}: ${a.cost && a.leads ? `${vnd(a.cost / a.leads)} mỗi SĐT` : 'chưa ra khách'}. ${a.verdict[0]}, ${a.verdict[2][0].toLowerCase()}${a.verdict[2].slice(1)}` } } })
   return { remake: type && m.can('mkt.create') ? go : undefined, box: preset && <NewTask preset={preset} onClose={() => setPreset(null)} /> }
 }

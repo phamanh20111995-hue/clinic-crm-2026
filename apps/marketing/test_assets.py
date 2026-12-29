@@ -80,14 +80,14 @@ class AssetTests(C2Base):
     def test_expired_photo_blocks_publishing(self):
         t = self.new()
         a = self.asset(has_customer=True, consent_until=(timezone.localdate() - timedelta(days=1)).isoformat())
-        self.call('viet', 'post', f"tasks/{t['id']}/asset/", {'asset': a['id'], 'on': True})
+        src = self.call('viet', 'post', f"tasks/{t['id']}/sources/", {'items': [{'asset': a['id']}]})['sources'][-1]['id']
         self.call('viet', 'delete', f"assets/{a['id']}/", code=400)
         for who in ('viet', 'anh', 'lead'):
             t = self.go(who, t)
         links = {'links': {'fb': 'https://fb.com/1', 'zl': 'https://zalo.me/1'}, 'checks': base.CHECKS}
         self.call('viet', 'post', f"tasks/{t['id']}/next/", {'step': t['steps'][t['current']]['id'], **links}, 400)
         self.assertIn('Hết hạn dùng ảnh', [x['label'] for x in self.call('lead', 'get', 'month/')['todos']])
-        self.call('viet', 'post', f"tasks/{t['id']}/asset/", {'asset': a['id'], 'on': False})
+        self.call('viet', 'post', f"tasks/{t['id']}/sources/", {'drop': [src]})
         self.go('viet', t, **links)
         self.call('viet', 'delete', f"assets/{a['id']}/", code=204)
 

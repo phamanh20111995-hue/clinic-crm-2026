@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import useAuthStore from '../../store/authStore'
 import { getNavGroups } from '../../utils/rolesV2'
 import { useCan, useRoleLabel } from '../../store/configStore'
+import { useDonCount } from '../../store/donStore'
 import { logout as apiLogout } from '../../api/auth'
 
 // ── Sidebar v2 — nhóm + menu "Công việc theo bộ phận" xổ + hồ sơ ở đáy ──
@@ -11,6 +12,7 @@ export default function SidebarV2() {
   const navigate = useNavigate()
   const location = useLocation()
   const roleLabel = useRoleLabel()
+  const wait = useDonCount().count
   const groups = getNavGroups(useCan())
   const [openDept, setOpenDept] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -122,7 +124,7 @@ export default function SidebarV2() {
                 </div>
               </>
             ) : (
-              g.items.map(it => <NavItem key={it.key} it={it} />)
+              g.items.map(it => <NavItem key={it.key} it={it.key === 'lichdx' && wait ? { ...it, badge: wait > 99 ? '99+' : wait } : it} />)
             )}
           </div>
         ))}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { IconX, IconCheck } from '@tabler/icons-react'
 import { updateAppointment, getServices } from '../../../api/letan'
+import ClosedNote from '../../../components/common/ClosedNote'
 import toast from 'react-hot-toast'
 
 const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: 16 }
@@ -54,6 +55,7 @@ export default function EditApptModal({ appt, onClose, onDone }) {
             <div><label style={lbl}>Ngày</label><input type="date" style={inp} value={date} onChange={e => setDate(e.target.value)} /></div>
             <div><label style={lbl}>Giờ</label><input type="time" style={inp} value={time} onChange={e => setTime(e.target.value)} /></div>
           </div>
+          <ClosedNote clinic={appt.clinic} date={date} time={time} onPick={setDate} />
           <div>
             <label style={lbl}>Dịch vụ</label>
             <select style={inp} value={service} onChange={e => setService(e.target.value)}>

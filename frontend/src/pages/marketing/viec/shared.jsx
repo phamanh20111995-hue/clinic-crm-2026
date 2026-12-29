@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { actTask, getTeam } from '../../../api/marketing2'
-import { useCan, useCatalog } from '../../../store/configStore'
+import { useCan, useCatalog, useSetting } from '../../../store/configStore'
 import { Avatar, Btn, Tag, dm, showErr } from '../../../components/khung'
 import { BackModal, PublishModal } from './dialogs'
+import { dg, dur, useWork } from './gio'
 
 export const ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.mp3,.wav,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.srt,.psd,.ai,.zip'
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -69,11 +70,13 @@ export function MktProvider({ children }) {
 /* ---- mảnh hiển thị ---- */
 export const Channels = ({ codes }) => { const { channelOf } = useMkt(); return codes.map(c => <Tag key={c} color={channelOf[c]?.color ?? '#475569'}>{channelOf[c]?.name ?? c}</Tag>) }
 export function Clock({ t }) {
+  const { day } = useWork(), soon = useSetting('mkt.remind', 2) * 60
   if (t.status === 'xong') return <Tag tone="ok">Đăng {dm(t.due)}</Tag>
   if (t.status === 'huy') return <Tag tone="rd">Đã huỷ</Tag>
-  if (t.late) return <Tag tone="rd">Trễ {t.late} ngày</Tag>
-  return <Tag plain tone={t.in_step >= curStep(t).days ? 'wa' : ''}>{t.in_step ? `Ở bước này ${t.in_step} ngày` : 'Mới vào bước'}</Tag>
+  if (t.late) return <Tag tone="rd" title={`Hạn ${dg(curStep(t).end)}`}>{t.late > 1 ? `Trễ ${dur(t.late, day)}` : 'Quá hạn'}</Tag>
+  return <Tag plain tone={t.left <= soon ? 'wa' : ''} title={`Hạn ${dg(curStep(t).end)}`}>Còn {dur(t.left, day)}</Tag>
 }
+export const Urgent = ({ t }) => t.urgent && isOpen(t) && <Tag tone="rd">Gấp</Tag>
 export const StepTag = ({ t }) => { const { depts } = useMkt(), s = curStep(t); return t.status === 'xong' ? <Tag tone="ok">Đã đăng</Tag> : t.status === 'huy' ? <Tag tone="rd">Đã huỷ</Tag> : t.status === 'cho' ? <Tag plain>Chờ đề bài</Tag> : <Tag color={depts[s.dept]?.color ?? '#475569'}>{s.name}</Tag> }
 /** Ô chọn chương trình: chỉ chương trình đang dùng, cộng cái đang gắn. */
 export const ProgramOptions = ({ value }) => { const { team } = useMkt(); return <><option value="">Không thuộc chương trình</option>{team.programs.filter(p => p.is_active || p.id === value).map(p => <option key={p.id} value={p.id}>{p.name}{!p.is_active && ' (đã ngưng)'}</option>)}</> }

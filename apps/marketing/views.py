@@ -1,4 +1,4 @@
-from pathlib import Path
+import json
 
 from django.db import transaction
 from django.db.models import Q
@@ -7,12 +7,12 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.serializers import BooleanField, DateField, IntegerField, TimeField
+from rest_framework.serializers import BooleanField, DateField, DateTimeField, IntegerField, TimeField
 
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.period import in_period
-from apps.cauhinh.services import catalog_name
+from apps.cauhinh.services import catalog_data, catalog_name
 from apps.chat.notifications import notify_event
 from apps.integrations.sync import kick
 from apps.quyen.services import can, scope
@@ -24,17 +24,17 @@ from .planning import plans_waiting
 from .quality import PERCENT, RESULT, decision_row, my_decisions
 from .assets import replies_waiting
 from .models import ContentTask, FixNote, Hire, MktRequest, Program, SeedAsk, TaskComment, TaskStep, TaskVersion
+from .sources import check_file, save_sources
 from .serializers import RequestInput, TaskInput, request_row, task_full, task_row
 
 LIMIT = 1000
-FILE_MAX = 50 * 1024 * 1024
-FILE_TYPES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.mp4', '.mov', '.webm', '.mp3', '.wav', '.pdf', '.doc', '.docx',
-              '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.srt', '.psd', '.ai', '.zip'}
-EDIT = ('title', 'program', 'channels', 'pillar', 'stage', 'time', 'brief')
+EDIT = ('title', 'program', 'channels', 'pillar', 'stage', 'time', 'brief', 'need', 'urgent', 'sizes', 'pics', 'length', 'want', 'must', 'avoid', 'caption')
+WORKER = {'brief', 'shots', 'refs', 'caption'}      # người đang làm bước sửa được, còn lại là của người tạo và Lead
 
 
 def _snap(t):
-    return {**snapshot(t, tuple(k for k in EDIT if k != 'program')), 'program': t.program.name if t.program else None}
+    return {**snapshot(t, tuple(k for k in EDIT if k != 'program')), 'program': t.program.name if t.program else None,
+            'refs': [x['url'] for x in t.refs], 'shots': [' | '.join(str(x[k]) for k in ('sec', 'text', 'pic') if x[k] not in (None, '')) for x in t.shots]}
 
 
 OPEN_Q = Q(status__in=ContentTask.OPEN)
@@ -47,8 +47,10 @@ def _tasks(user, team):
 
 def _checked(serializer):
     if not serializer.is_valid():
-        errs = [str(e[0] if isinstance(e, list) else e) for e in serializer.errors.values()]
-        raise ValidationError({'detail': errs[0]})
+        e = next(iter(serializer.errors.values()))
+        while isinstance(e, (list, dict)):
+            e = e[0] if isinstance(e, list) else next(iter(e.values()))
+        raise ValidationError({'detail': str(e)})
     return serializer.validated_data
 
 
@@ -73,6 +75,7 @@ def _full(request, pk, team, status=200):
 def team_view(request):
     """Bộ phận, người thuộc bộ phận và số việc đang chờ mình."""
     kick()                                              # tới giờ thì lấy số quảng cáo ở luồng riêng
+    flow.remind()
     user, team = request.user, Team()
     mine = team.of(user)
     rows = [task_row(t, user, team, mine) for t in _tasks(user, team).filter(OPEN_Q)] if scope(user, 'mkt.read') else []
@@ -82,13 +85,13 @@ def team_view(request):
         'depts': [{'code': c, 'name': i.name, 'color': i.color, 'is_active': i.is_active, 'default': getattr(team.default(c), 'pk', None),
                    'people': [{'id': u.pk, 'name': u.display_name} for u in team.people[c]]} for c, i in team.depts.items()],
         'mine': mine,
-        'programs': [{'id': p.pk, 'name': p.name, 'is_active': p.is_active} for p in Program.objects.all()] if scope(user, 'mkt.read') in ('all', 'team') else [],
+        'programs': [{'id': p.pk, 'name': p.name, 'is_active': p.is_active, 'avoid': p.info.get('tranh', '')} for p in Program.objects.all()] if scope(user, 'mkt.read') in ('all', 'team') else [],
         'counts': {'my': sum(r['mine'] == 'now' for r in rows) + my_decisions(user).count(), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
                    'plan': plans_waiting(user),
                    'ask': SeedAsk.objects.filter(doctor=user, answered_at__isnull=True).count(),
                    'reply': replies_waiting(user, team),
                    'hire': Hire.objects.filter(status=Hire.SENT).count() if can(user, 'mkt.hire') else 0,
-                   'requests': MktRequest.objects.filter(status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
+                   'requests': MktRequest.objects.filter(dept=MktRequest.MKT, status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
     })
 
 
@@ -96,7 +99,7 @@ def team_view(request):
 @permission_classes([IsAuthenticated, needs('mkt.read')])
 def tasks_view(request):
     """GET ?from=&to= theo ngày đăng (việc đang chạy luôn trả về) · ?cancelled=1 gồm việc đã huỷ
-    POST {title, type, channels, due, ..., who: {bước: người}, request: id yêu cầu}"""
+    POST {title, type, channels, due, ..., who: {bước: người}, minutes: {bước: phút}, sources: [...], request: id yêu cầu}; có file thì gửi FormData: data là JSON, file là f0, f1..."""
     user, team = request.user, Team()
     if request.method == 'POST':
         return _create(request, team)
@@ -107,8 +110,41 @@ def tasks_view(request):
     return Response({'results': [task_row(t, user, team, mine) for t in rows[:LIMIT]], 'more': len(rows) > LIMIT})
 
 
+def _body(request):
+    """JSON thường, hoặc FormData có ô data khi gửi kèm file."""
+    if not request.FILES and 'data' not in request.data:
+        return request.data
+    try:
+        data = json.loads(request.data.get('data') or '')
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        fail('Dữ liệu không hợp lệ.')
+    return data
+
+
+def _by_step(raw, what):
+    raw = raw or {}
+    if not isinstance(raw, dict):
+        fail(f'{what} không hợp lệ.')
+    return {str(k): _int(x, what) for k, x in raw.items()}
+
+
+def _need_full(v):
+    """Tạo tay thì phải đủ thông tin để người sau làm được. Tạo hàng loạt từ bộ mẫu thì không qua đây."""
+    detail = catalog_data('mkt_type', v['type']).get('detail')
+    if not v.get('need', '').strip():
+        fail('Nhập yêu cầu.')
+    if detail and not v.get('sizes'):
+        fail('Chọn kích thước.')
+    if detail == 'anh' and not v.get('pics'):
+        fail('Nhập số ảnh.')
+    if not v.get('want'):
+        fail('Chọn muốn khách làm gì.')
+
+
 def _create(request, team):
-    user, data = request.user, request.data
+    user, data = request.user, _body(request)
     ask_id = _int(data.get('request'), 'Yêu cầu')
     if not can(user, 'mkt.create'):
         raise PermissionDenied('Bạn không có quyền tạo việc.')
@@ -117,21 +153,24 @@ def _create(request, team):
     v = _checked(TaskInput(data=data))
     if v['due'] < timezone.localdate():
         fail('Ngày đăng đã qua.')
-    who = data.get('who') or {}
-    if not isinstance(who, dict):
-        fail('Người làm không hợp lệ.')
-    who = {str(k): _int(x, 'Người làm') for k, x in who.items()}
-    if who and not can(user, 'mkt.manage'):
-        raise PermissionDenied('Chỉ Lead chọn người cho từng bước.')
+    _need_full(v)
+    who, minutes = _by_step(data.get('who'), 'Người làm'), _by_step(data.get('minutes'), 'Thời gian làm')
+    if (who or minutes) and not can(user, 'mkt.manage'):
+        raise PermissionDenied('Chỉ Lead chọn người và thời gian cho từng bước.')
+    shots = v.pop('shots', [])
     with transaction.atomic():
         ask = None
         if ask_id:
-            ask = MktRequest.objects.select_for_update().filter(pk=ask_id).first()
+            ask = MktRequest.objects.select_for_update().filter(pk=ask_id, dept=MktRequest.MKT).first()
             if ask is None or ask.status not in (MktRequest.NEW, MktRequest.LATER):
                 fail('Yêu cầu này đã được xử lý.')
         t = ContentTask.objects.create(code=next_code('mkt_task'), step_since=timezone.now(), created_by=user, **v)
-        flow.build_steps(t, team, who)
+        flow.build_steps(t, team, who, minutes)
         log(user, 'mkt.create', t, summary='Tạo việc')
+        ids = save_sources(t, data.get('sources') or [], request.FILES, user)
+        if shots:
+            t.shots = [{**x, 'src': ids[x['src']] if x['src'] is not None and 0 <= x['src'] < len(ids) else None} for x in shots]
+            t.save(update_fields=['shots'])
         if not flow.brief_missing(t):
             flow.start(t, user, team, flow.step_of(t))
         if ask:
@@ -142,16 +181,35 @@ def _create(request, team):
     return _full(request, t.pk, team, 201)
 
 
-@api_view(['GET'])
+def _when(d):
+    """Ngày đăng, giờ đăng (giờ bỏ trống được)."""
+    try:
+        return DateField().run_validation(d.get('due')), TimeField().run_validation(d['time']) if d.get('time') else None
+    except ValidationError:
+        fail('Ngày hoặc giờ đăng không hợp lệ.')
+
+
+@api_view(['POST'])
 @permission_classes([IsAuthenticated, needs('mkt.create')])
 def preview_view(request):
-    """Các bước và hạn của một việc sắp tạo. ?type=&due=&medical=1"""
-    p = request.query_params
-    try:
-        due = DateField().run_validation(p.get('due'))
-    except ValidationError:
-        fail('Chọn ngày đăng.')
-    return Response(flow.preview(p.get('type', ''), p.get('medical') == '1', due, Team()))
+    """Các bước, hạn, người làm, trùng việc. {type, medical} khi sắp tạo, {task} khi đang sửa hạn; kèm {due, time, who, minutes, pin: {key, end}}"""
+    d, team = request.data, Team()
+    due, at = _when(d)
+    key = None
+    if d.get('pin'):
+        try:
+            key = (str(d['pin']['key']), DateTimeField().run_validation(d['pin']['end']))
+        except (KeyError, TypeError, ValidationError):
+            fail('Hạn không hợp lệ.')
+    task = None
+    if d.get('task'):
+        flow.need_manage(request.user)
+        task = _tasks(request.user, team).filter(OPEN_Q, pk=_int(d['task'], 'Việc')).first()
+        if task is None:
+            fail('Việc này không còn hoặc đã đóng.')
+    return Response(flow.preview(request.user, team, {
+        'type': str(d.get('type') or ''), 'medical': bool(d.get('medical')), 'due': due, 'time': at, 'pin': key,
+        'who': _by_step(d.get('who'), 'Người làm'), 'minutes': _by_step(d.get('minutes'), 'Thời gian làm')}, task))
 
 
 @api_view(['GET', 'PATCH'])
@@ -176,9 +234,14 @@ def _edit(t, request, team):
     rebuild = {k: v.pop(k) for k in ('type', 'medical', 'has_customer') if k in v and v[k] != getattr(t, k)}
     for k in ('type', 'medical', 'has_customer'):
         v.pop(k, None)
-    if not own and set(v) - {'brief'}:
-        raise PermissionDenied('Người làm chỉ sửa được đề bài.')
-    before = _snap(t)
+    if not own and set(v) - WORKER:
+        raise PermissionDenied('Người làm chỉ sửa được nội dung chi tiết, chữ đăng kèm, bài tham khảo.')
+    before, at = _snap(t), t.time
+    if 'need' in v and not v['need'].strip() and t.status == t.DOING:
+        fail('Việc đang làm phải có yêu cầu.')
+    if 'shots' in v:
+        have = set(t.sources.values_list('pk', flat=True))
+        v['shots'] = [{**x, 'src': x['src'] if x['src'] in have else None} for x in v['shots']]
     if 'brief' in v:
         v['brief'] = {**t.brief, **v['brief']}
     for k, x in v.items():
@@ -194,10 +257,12 @@ def _edit(t, request, team):
             t.consent = False
         t.steps.all().delete()
         same = {} if 'type' in rebuild else keep
-        live = {x['key'] for x in flow._plan(t.type, t.medical or t.has_customer, t.due)}
+        live = {x['key'] for x in flow._plan(t.type, t.medical or t.has_customer, team.clock)}
         flow.build_steps(t, team, {k: x for k, x in same.items() if k in live and (x is None or team.anywhere(x))})
         log(user, 'mkt.edit', t, summary='Đổi loại việc, điều kiện duyệt', changes=diff(old, snapshot(t, tuple(rebuild))))
     t.save()
+    if t.time != at and not rebuild:
+        flow._tell_due(t, flow._relay(t, team), user)
     changes = diff(before, _snap(t))
     if changes:
         log(user, 'mkt.edit', t, summary='Sửa đề bài' if set(changes) == {'brief'} else 'Sửa thông tin', changes=changes)
@@ -221,7 +286,38 @@ def _act_due(t, request, team, d):
         day = DateField().run_validation(d.get('due'))
     except ValidationError:
         fail('Ngày đăng không hợp lệ.')
-    flow.move_due(t, request.user, day)
+    flow.move_due(t, request.user, team, day)
+
+
+def _act_plan(t, request, team, d):
+    """{due, time, steps: [{key, minutes, person}]}: lưu cả bảng Giao người, đổi hạn"""
+    day, at = _when(d)
+    rows = d.get('steps')
+    if not isinstance(rows, list) or any(not isinstance(x, dict) or 'key' not in x or 'minutes' not in x for x in rows):
+        fail('Các bước không hợp lệ.')
+    flow.replan(t, request.user, team, day, at, [{'key': str(x['key']), 'minutes': x['minutes'], 'person': _int(x.get('person'), 'Người làm')} for x in rows])
+
+
+def _act_rescue(t, request, team, d):
+    """{need: phút, how: keep | move}"""
+    flow.apply_rescue(t, request.user, team, _need_minutes(d), d.get('how'))
+
+
+def _need_minutes(d):
+    n = _int(d.get('need'), 'Số giờ cần thêm')
+    if n is None or not 1 <= n <= 30000:
+        fail('Nhập cần thêm mấy giờ.')
+    return n
+
+
+def _act_sources(t, request, team, d):
+    """{items: [{id?, link | asset | file, note}], drop: [id]}; có file thì gửi FormData như lúc tạo"""
+    user, d = request.user, _body(request)
+    if t.status not in t.OPEN:
+        fail('Việc này đã đóng.')
+    if not (can(user, 'mkt.manage') or t.created_by_id == user.pk or flow.can_act(user, t, team)):
+        raise PermissionDenied('Bạn không sửa được việc này.')
+    save_sources(t, d.get('items') or [], request.FILES, user, d.get('drop') or [])
 
 
 def _act_cancel(t, request, team, d):
@@ -274,8 +370,8 @@ def _act_version(t, request, team, d):
         raise PermissionDenied('Bạn không nộp bản cho việc này được.')
     if not f and not link:
         fail('Chọn file hoặc dán link.')
-    if f and (Path(f.name).suffix.lower() not in FILE_TYPES or f.size > FILE_MAX):
-        fail('Chỉ nhận ảnh, video, âm thanh, tài liệu, file nén, tối đa 50 MB. File lớn hơn thì dán link.')
+    if f:
+        check_file(f)
     if link:
         try:
             flow.URLValidator(schemes=['http', 'https'])(link)
@@ -331,23 +427,19 @@ def _act_channel(t, request, team, d):
         log(user, 'mkt.edit', t, summary=f'Sửa chữ, giờ đăng riêng của {name}')
 
 
-def _act_asset(t, request, team, d):
-    """{asset, on}: gắn, bỏ tư liệu trong kho"""
-    from .models import Asset
-    user = request.user
-    if t.status not in t.OPEN:
-        fail('Việc này đã đóng.')
-    if not (can(user, 'mkt.manage') or t.created_by_id == user.pk or flow.can_act(user, t, team)):
-        raise PermissionDenied('Bạn không sửa được việc này.')
-    a, on = Asset.objects.filter(pk=_int(d.get('asset'), 'Tư liệu')).first(), BooleanField().run_validation(d.get('on'))
-    if a is None or (on and not a.is_active):
-        fail('Tư liệu này không còn dùng.')
-    (t.assets.add if on else t.assets.remove)(a)
-    log(user, 'mkt.edit', t, summary=f'{"Thêm" if on else "Bỏ"} tư liệu: {a.name}')
-
-
-ACTIONS = {'asset': _act_asset, 'channel': _act_channel, 'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
+ACTIONS = {'sources': _act_sources, 'plan': _act_plan, 'rescue': _act_rescue, 'channel': _act_channel, 'next': _act_next, 'back': _act_back, 'assign': _act_assign, 'due': _act_due, 'cancel': _act_cancel, 'reopen': _act_reopen,
            'consent': _act_consent, 'fix': _act_fix, 'comment': _act_comment, 'version': _act_version}
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, needs('mkt.manage')])
+def rescue_view(request, pk):
+    """?need=phút: hai cách xử lý khi bước đang làm bị trễ"""
+    team = Team()
+    t = _tasks(request.user, team).filter(OPEN_Q, pk=pk).first()
+    if t is None or not flow.tight(t, team):
+        fail('Việc này không còn trễ.')
+    return Response(flow.rescue_view(t, team, _need_minutes(request.query_params)))
 
 
 @api_view(['POST'])
@@ -363,7 +455,7 @@ def task_action(request, pk, action):
 
 # ---- yêu cầu từ các bộ phận ----
 def _requests(user):
-    qs = MktRequest.objects.select_related('created_by', 'task').prefetch_related('task__steps')
+    qs = MktRequest.objects.filter(dept=MktRequest.MKT).select_related('created_by', 'task', 'clinic').prefetch_related('task__steps')
     return qs if scope(user, 'mkt.read') in ('all', 'team') else qs.filter(created_by=user)
 
 

@@ -16,6 +16,7 @@ from apps.chat.models import Notification
 from .models import ContentTask, MktRequest
 
 User = get_user_model()
+NEED = {'need': 'Làm 1 ảnh', 'sizes': ['4_5'], 'pics': 1, 'want': 'nhan', 'sources': [{'link': 'https://drive.vn/goc'}]}
 BRIEF = {'aud': 'a', 'pain': 'b', 'msg': 'c', 'proof': 'd'}
 CHECKS = ['ten', 'pham_vi', 'cam_ket']
 
@@ -44,7 +45,7 @@ class MarketingTests(APITestCase):
         return r.data
 
     def new(self, by='lead', code=201, **kw):
-        return self.call(by, 'post', 'tasks/', {'title': 'Bài', 'type': 'anh', 'channels': ['fb', 'zl'], 'due': str(self.day), 'brief': BRIEF, **kw}, code)
+        return self.call(by, 'post', 'tasks/', {'title': 'Bài', 'type': 'anh', 'channels': ['fb', 'zl'], 'due': str(self.day), **NEED, **kw}, code)
 
     def go(self, who, t, action='next', code=200, **kw):
         if action in ('next', 'back', 'assign'):
@@ -60,7 +61,7 @@ class MarketingTests(APITestCase):
         self.assertEqual((t['code'], t['status'], [s['key'] for s in t['steps']]), ('ND-0001', 'lam', ['viet', 'tk', 'bs', 'lead', 'dang']))
         self.assertEqual([s['assignee_name'] for s in t['steps']], ['viet', 'anh', 'bs', 'lead', 'viet'])
         self.assertEqual(t['steps'][-1]['due'], self.day)
-        self.assertEqual(t['steps'][0]['due'], self.day - timedelta(days=4))
+        self.assertLess(t['steps'][0]['end'], t['steps'][1]['end'])
         self.assertTrue(Notification.objects.filter(recipient=self.u['viet'], notif_type='mkt_task', data__task_id=t['id']).exists())
         for who in ('viet', 'anh', 'bs', 'lead'):
             t = self.go(who, t)
@@ -96,15 +97,30 @@ class MarketingTests(APITestCase):
         self.assertIn('đã sang bước', self.go('chu', t, code=400)['detail'])
         self.assertEqual(ContentTask.objects.get(pk=t['id']).current, 1)
 
-    def test_brief_gate_follows_setting(self):
-        t = self.new(brief={'aud': 'x'})
-        self.assertEqual((t['status'], t['brief_missing']), ('cho', 3))
-        self.go('viet', t, code=400)
-        save_settings(self.u['chu'], {'mkt.brief_min': 1})
-        t = self.go('viet', t)
-        self.assertEqual((t['status'], t['current']), ('lam', 0))
-        save_settings(self.u['chu'], {'mkt.brief_min': 20})                              # đòi nhiều hơn số mục đang có thì chỉ cần đủ
-        self.assertEqual(self.new(brief={**BRIEF, 'cta': 'e'})['status'], 'lam')
+    def test_need_gate(self):
+        self.new(need=' ', code=400)
+        self.new(sizes=[], code=400)
+        self.new(pics=None, code=400)
+        self.new(want='', code=400)
+        self.new(type='web', sizes=[], pics=None)                                         # bài website không hỏi kích thước, số ảnh
+        ContentTask.objects.all().delete()
+        t = self.new()
+        ContentTask.objects.filter(pk=t['id']).update(status='cho', need='')              # việc tạo hàng loạt từ bộ mẫu chưa có yêu cầu
+        t = self.call('lead', 'get', f'tasks/{t["id"]}/')
+        self.assertEqual(t['brief_missing'], 1)
+        self.assertIn('yêu cầu', self.go('viet', t, code=400)['detail'])
+        self.call('viet', 'patch', f'tasks/{t["id"]}/', {'need': 'x'}, 403)
+        t = self.call('lead', 'patch', f'tasks/{t["id"]}/', {'need': 'Làm ảnh'})
+        self.assertEqual(self.go('viet', t)['status'], 'lam')
+        self.call('lead', 'patch', f'tasks/{t["id"]}/', {'need': ''}, 400)                # đang làm thì không xoá yêu cầu
+
+    def test_brief_items_follow_type_and_setting(self):
+        self.assertEqual(self.new()['status'], 'lam')
+        save_settings(self.u['chu'], {'mkt.brief_min': 2})
+        self.assertEqual(self.new()['status'], 'lam')                                     # bài ảnh không dùng mục đề bài
+        t = self.new(type='qc', brief={'aud': 'x'})
+        self.assertEqual((t['status'], t['brief_missing']), ('cho', 1))
+        self.assertEqual(self.new(type='qc', brief=BRIEF)['status'], 'lam')
 
     def test_send_back(self):
         t = self.new()
@@ -208,9 +224,9 @@ class MarketingTests(APITestCase):
     # ---- hạn, huỷ, mở lại ----
     def test_due_moves_open_steps_only(self):
         t = self.go('viet', self.new())
-        before = [s['due'] for s in t['steps']]
-        t = self.go('lead', t, 'due', due=str(self.day + timedelta(days=3)))
-        self.assertEqual([(s['due'] - d).days for s, d in zip(t['steps'], before)], [0, 3, 3, 3])
+        before = [s['end'] for s in t['steps']]
+        t = self.go('lead', t, 'due', due=str(self.day + timedelta(days=7)))
+        self.assertEqual([(s['end'] - d).days for s, d in zip(t['steps'], before)], [0, 7, 7, 7])
         self.new(code=400, due=str(timezone.localdate() - timedelta(days=1)))
 
     def test_cancel_and_reopen(self):
@@ -244,7 +260,8 @@ class MarketingTests(APITestCase):
     def test_edit(self):
         t = self.new()
         url = f'tasks/{t["id"]}/'
-        self.assertEqual(self.call('viet', 'patch', url, {'brief': {'cta': 'Nhắn tin'}})['brief'], {**BRIEF, 'cta': 'Nhắn tin'})
+        self.call('viet', 'patch', url, {'brief': {'aud': 'Nam'}})
+        self.assertEqual(self.call('viet', 'patch', url, {'brief': {'cta': 'Nhắn tin'}})['brief'], {'aud': 'Nam', 'cta': 'Nhắn tin'})
         self.call('viet', 'patch', url, {'title': 'Khác'}, 403)
         self.call('anh', 'patch', url, {'brief': {'cta': 'x'}}, 403)
         self.call('lead', 'patch', url, {'channels': []}, 400)
@@ -265,7 +282,7 @@ class MarketingTests(APITestCase):
         put(steps[2:], 400)                                                                # bước đầu là duyệt
         put([{**steps[-1]}, *steps], 400)                                                  # Đăng không ở cuối
         put([*steps[:1], {**steps[1], 'name': steps[0]['name']}, *steps[2:]], 400)
-        put([*steps[:1], {'name': 'Soát lỗi', 'dept': 'content', 'kind': 'lam', 'days': 1}, *steps[1:]], 200)
+        put([*steps[:1], {'name': 'Soát lỗi', 'dept': 'content', 'kind': 'lam', 'time': 1, 'unit': 'gio'}, *steps[1:]], 200)
         self.assertEqual([s['name'] for s in self.new()['steps']], ['Viết bài', 'Soát lỗi', 'Thiết kế', 'Lead duyệt', 'Đăng'])
         self.assertEqual(len(self.call('lead', 'get', f'tasks/{old["id"]}/')['steps']), 4)
         r = c.delete(f'/api/cauhinh/catalog/mkt_type/{item.pk}/')

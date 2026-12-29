@@ -1,9 +1,11 @@
 from django.urls import path
 
-from . import assets, bulk, campaigns, importer, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
+from . import asks, assets, bulk, campaigns, importer, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
 
 urlpatterns = [
     path('team/', views.team_view),
+    path('asks/', asks.asks_view),
+    path('asks/<int:pk>/', asks.ask_view),
     path('tasks/', views.tasks_view),
     path('tasks/batch/', bulk.batch_view),
     path('campaigns/', campaigns.campaigns_view),
@@ -23,6 +25,8 @@ urlpatterns = [
     path('lessons/<int:pk>/', quality.lesson_view),
     path('tasks/preview/', views.preview_view),
     path('tasks/<int:pk>/', views.task_view),
+    path('tasks/<int:pk>/late/', views.rescue_view),
+    path('step-times/', work_views.step_times_view),
     path('tasks/<int:pk>/<str:action>/', views.task_action),
     path('programs/', plan_views.programs_view),
     path('programs/<int:pk>/', plan_views.program_view),

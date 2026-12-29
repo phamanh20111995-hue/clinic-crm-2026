@@ -16,7 +16,7 @@ export function KetQua({ task, channel, value, onClose }) {
 function ChuRieng({ t, channel, onClose }) {
   const { run, channelOf } = useMkt(), [f, setF] = useState({ caption: t.captions[channel] ?? '', time: t.times[channel] ?? '' }), name = channelOf[channel]?.name ?? channel
   return <Modal title={`Chữ và giờ đăng trên ${name}`} onClose={onClose} onSubmit={async () => { await run(t, 'channel', { channel, ...f }); toast.success('Đã lưu') }}>
-    <Field label="Chữ đăng riêng" help="Để trống thì dùng bản chung."><textarea autoFocus rows={7} maxLength={5000} className="kh-in" value={f.caption} onChange={e => setF({ ...f, caption: e.target.value })} /></Field>
+    <Field label="Chữ đăng riêng" help="Để trống thì dùng chữ đăng kèm bài."><textarea autoFocus rows={7} maxLength={5000} className="kh-in" value={f.caption} onChange={e => setF({ ...f, caption: e.target.value })} /></Field>
     <Field label="Giờ đăng riêng" help={`Để trống thì theo giờ chung${t.time ? ` ${t.time}` : ''}.`}><input type="time" className="kh-in" style={{ width: 150 }} value={f.time} onChange={e => setF({ ...f, time: e.target.value })} /></Field></Modal>
 }
 
@@ -24,7 +24,7 @@ function ChuRieng({ t, channel, onClose }) {
 export default function TungKenh({ t }) {
   const { channelOf } = useMkt(), [ask, setAsk] = useState(null), open = isOpen(t), done = t.status === 'xong'
   return <Card title="Từng kênh" extra={t.ads.length > 0 && <span className="kh-mu kh-sm">Đã thành mẫu quảng cáo: {t.ads.map(a => a.name).join('; ')}</span>}>{t.channels.map(c => { const r = t.results[c], u = t.links[c]; return <div key={c} className="kh-row" style={{ alignItems: 'flex-start' }}><Tag color={channelOf[c]?.color}>{channelOf[c]?.name ?? c}</Tag>
-    <span style={{ flex: '1 1 0', minWidth: 0 }}><span>{t.captions[c] ? 'Chữ riêng' : 'Dùng chữ chung'}{(t.times[c] || t.time) && `, đăng ${t.times[c] || t.time}`}</span>
+    <span style={{ flex: '1 1 0', minWidth: 0 }}><span>{t.captions[c] ? 'Chữ riêng' : t.caption ? 'Dùng chữ chung' : <span className="kh-warn">Chưa có chữ đăng kèm</span>}{(t.times[c] || t.time) && `, đăng ${t.times[c] || t.time}`}</span>
       {t.captions[c] && <div className="kh-mu kh-sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.captions[c]}</div>}
       {u && <div><a className="kh-lnk" style={{ color: 'var(--c1)', overflowWrap: 'anywhere' }} href={u} target="_blank" rel="noreferrer">{u}</a></div>}
       {done && <div className="kh-mu kh-sm">{r ? [...R, ...V].filter(([k]) => r[k] != null).map(([k, l]) => `${l.split(',')[0].replace(/ \(.*/, '')} ${nf(r[k])}${{ hook: '%', full: '%', avg: ' giây', len: ' giây' }[k] ?? ''}`).join(', ') : 'Chưa nhập kết quả'}</div>}</span>

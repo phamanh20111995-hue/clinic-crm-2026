@@ -107,11 +107,49 @@ def _dept_data(d, item):
     return {'members': sorted(set(members)), 'default': default, 'roles': roles}
 
 
+def _work_dept_data(d, item):
+    """roles: vai thuộc bộ phận, gồm cả vai tự tạo · who: người nhận việc được nhờ, trống thì theo take · take: vai nhận việc · types: các loại việc."""
+    from apps.accounts.models import ROLE_CHOICES
+    from .models import CatalogItem
+    CustomRole, old = django_apps.get_model('quyen', 'CustomRole'), item.data if item else {}
+    names = {**dict(ROLE_CHOICES), **dict(CustomRole.objects.values_list('code', 'name'))}
+    roles, who, types = d.get('roles', old.get('roles', [])), d.get('who', old.get('who')), d.get('types', old.get('types', []))
+    if not isinstance(roles, list) or any(r not in names for r in roles):
+        raise ValueError('Có vai không tồn tại.')
+    for other in CatalogItem.objects.filter(kind='work_dept').exclude(pk=item.pk if item else None):
+        both = [names[r] for r in roles if r in other.data.get('roles', [])]
+        if both:
+            raise ValueError(f'Vai {", ".join(both)} đang thuộc bộ phận {other.name}. Bỏ ở đó trước.')
+    if who is not None and (isinstance(who, bool) or not isinstance(who, int) or not django_apps.get_model('accounts', 'User').objects.filter(pk=who, is_active=True).exists()):
+        raise ValueError('Người nhận việc không còn trong hệ thống.')
+    if who is not None and item and item.code == 'mkt':
+        raise ValueError('Việc nhờ Marketing do người quản lý Marketing nhận.')
+    if not isinstance(types, list) or len(types) > 30:
+        raise ValueError('Mỗi bộ phận tối đa 30 loại việc.')
+    clean = list(dict.fromkeys(t for t in (' '.join(str(x or '').split())[:80] for x in types) if t))
+    return {'roles': list(dict.fromkeys(roles)), 'who': who, 'take': old.get('take', []), 'types': clean}
+
+
+def _dept_used(item):
+    asks = django_apps.get_model('marketing', 'MktRequest').objects.filter(dept=item.code).count()
+    return asks + sum(item.code in (x or []) for x in django_apps.get_model('attendance', 'Holiday').objects.filter(is_deleted=False).values_list('depts', flat=True))
+
+
+DETAILS = ('', 'canh', 'anh')
+
+
+def _time(x, name):
+    v, unit = x.get('time'), x.get('unit')
+    if unit not in ('gio', 'ngay') or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.25 <= v <= (60 if unit == 'ngay' else 400):
+        raise ValueError(f'Bước "{name}": nhập thời gian làm, ít nhất 0,25.')
+    return {'time': round(v, 2), 'unit': unit}
+
+
 STEP_KINDS = ('lam', 'duyet', 'dang')
 
 
 def _type_data(d, item):
-    """steps: quy trình của loại việc. key giữ nguyên khi đổi tên để kanban và thống kê không lẫn bước."""
+    """detail: việc mô tả theo từng cảnh, từng ảnh hay không cần · brief: có các mục đề bài thêm · steps: quy trình của loại việc. key giữ nguyên khi đổi tên để kanban và thống kê không lẫn bước."""
     from .models import CatalogItem
     steps = d.get('steps')
     if not isinstance(steps, list) or not 1 <= len(steps) <= 15:
@@ -134,7 +172,7 @@ def _type_data(d, item):
         keys.add(key)
         names.add(name.lower())
         out.append({'key': key, 'name': name, 'dept': x['dept'], 'kind': x['kind'], 'cond': x.get('cond', ''),
-                    'days': _whole(x, 'days', 1, 60, f'Số ngày của bước "{name}"'), 'strict': _flag(x, 'strict'), 'shoot': _flag(x, 'shoot')})
+                    **_time(x, name), 'src': n > 1 and x['kind'] == 'lam' and _flag(x, 'src'), 'strict': _flag(x, 'strict'), 'shoot': _flag(x, 'shoot')})
     if out[0]['kind'] != 'lam' or out[0]['cond']:
         raise ValueError('Bước đầu tiên phải là kiểu Làm và luôn có.')
     if any(x['kind'] == 'dang' for x in out[:-1]):
@@ -144,7 +182,11 @@ def _type_data(d, item):
     kind = d.get('out', item.data.get('out', '') if item else '')
     if kind not in ('', 'video', 'anh', 'qc'):
         raise ValueError('Lựa chọn không hợp lệ.')
-    return {'steps': out, 'out': kind}
+    old = item.data if item else {}
+    detail = d.get('detail', old.get('detail', ''))
+    if detail not in DETAILS:
+        raise ValueError('Lựa chọn không hợp lệ.')
+    return {'steps': out, 'out': kind, 'detail': detail, 'brief': _flag({'brief': d.get('brief', old.get('brief', False))}, 'brief')}
 
 
 def _channel_data(d, item):
@@ -156,11 +198,29 @@ def _channel_data(d, item):
     names, sources = set(CatalogItem.objects.filter(kind='source').values_list('code', flat=True)), d.get('sources', item.data.get('sources', []) if item else [])
     if not isinstance(sources, list) or any(s not in names for s in sources):
         raise ValueError('Nguồn khách không hợp lệ.')
-    return {'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng'), 'sources': sources}
+    from .services import catalog_items
+    sizes, known = {k: d.get(k, item.data.get(k, '') if item else '') or '' for k in ('size_anh', 'size_canh')}, {i.code for i in catalog_items('mkt_size')}
+    if any(v and v not in known for v in sizes.values()):
+        raise ValueError('Kích thước không còn trong danh mục.')
+    return {**sizes, 'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng'), 'sources': sources}
 
 
 # ---- chấm bài, bộ nội dung mẫu ----
 STAGE_BY = {'biet': 'view', 'qt': 'care', 'qd': 'msg', 'ql': 'msg'}
+def _in_list(field):
+    return lambda i: sum(i.code in (v or []) for v in django_apps.get_model('marketing', 'ContentTask').objects.values_list(field, flat=True))
+
+
+# kích thước gợi ý khi chọn kênh: (bài ảnh, video)
+CHANNEL_SIZE = {'fb': ('4_5', '9_16'), 'tt': ('9_16', '9_16'), 'ig': ('4_5', '9_16'), 'yt': ('16_9', '9_16'), 'zl': ('16_9', '9_16'), 'web': ('16_9', '16_9'), 'gg': ('1_1', '9_16'),
+                'threads': ('4_5', '9_16'), 'zalo_video': ('9_16', '9_16'), 'lemon8': ('4_5', '9_16'), 'x_twitter': ('16_9', '9_16'), 'linkedin': ('1_1', '9_16'),
+                'pinterest': ('4_5', '9_16'), 'shopee_video': ('9_16', '9_16')}
+TYPE_DETAIL = {'video': 'canh', 'live': 'canh', 'anh': 'anh', 'qc': 'anh'}
+SRC_KEYS = ('dung', 'tk')
+# số ngày của bộ mặc định cũ: bước nào chưa ai sửa thì chuyển sang thời gian theo giờ của bộ mới
+OLD_DAYS = {'video': {'kb': 2, 'dkb': 1, 'quay': 2, 'dung': 2, 'bia': 1, 'bs': 1, 'lead': 1, 'dang': 1}, 'anh': {'viet': 1, 'tk': 1, 'bs': 1, 'lead': 1, 'dang': 1},
+            'web': {'tukhoa': 1, 'viet': 3, 'bs': 1, 'anh': 1, 'lead': 1, 'dang': 1}, 'qc': {'de': 1, 'viet': 1, 'tk': 1, 'bs': 1, 'lead': 1, 'dang': 1},
+            'live': {'kb': 2, 'lead': 1, 'may': 1, 'dang': 1}}
 CHANNEL_SOURCES = {'fb': ['facebook'], 'tt': ['tiktok'], 'ig': ['instagram'], 'zl': ['zalo'], 'gg': ['google']}
 
 
@@ -285,15 +345,20 @@ def _s(code, name, color='', system=False, **data):
     return (code, name, color, system, data)
 
 
-def _st(key, name, dept, days, kind='lam', cond='', strict=False, shoot=False):
-    return {'key': key, 'name': name, 'dept': dept, 'days': days, 'kind': kind, 'cond': cond, 'strict': strict, 'shoot': shoot}
+def _dept(code, name, roles, take, *types):
+    return _s(code, name, system=code in ('mkt', 'cskh'), roles=roles, who=None, take=take, types=list(types))
+
+
+def _st(key, name, dept, hours, kind='lam', cond='', strict=False, shoot=False, src=False):
+    """hours: số giờ làm; None là 1 ngày."""
+    return {'key': key, 'name': name, 'dept': dept, 'time': hours or 1, 'unit': 'gio' if hours else 'ngay', 'src': src, 'kind': kind, 'cond': cond, 'strict': strict, 'shoot': shoot}
 
 
 def _it(title, type, stage, pillar, days, *channels):
     return {'title': title, 'type': type, 'stage': stage, 'pillar': pillar, 'days': days, 'channels': list(channels or ('fb',))}
 
 
-_BS, _LEAD = _st('bs', 'Bác sĩ duyệt', 'bs', 1, 'duyet', 'med', True), _st('lead', 'Lead duyệt', 'lead', 1, 'duyet')
+_BS, _LEAD = _st('bs', 'Bác sĩ duyệt', 'bs', 4, 'duyet', 'med', True), _st('lead', 'Lead duyệt', 'lead', 2, 'duyet')
 
 KINDS = {
     'source': Kind('Nguồn khách', (
@@ -347,6 +412,22 @@ KINDS = {
     ) + (_s('vnpay', 'VNPAY', type='the_tin_dung', days=0, skip=[]),),
         used=lambda i: django_apps.get_model('contracts', 'Installment').objects.filter(provider=i.name).count(),
         clean_data=_partner_data, on_rename=_rename_partner),
+    # ---- Bộ phận của cả công ty: ngày nghỉ chung, nhờ bộ phận khác, lịch bộ phận ----
+    'work_dept': Kind('Bộ phận', (
+        _dept('mkt', 'Marketing', ['LEAD_MKT', 'MKT'], ['LEAD_MKT'], 'Thiết kế, in ấn', 'Chụp ảnh, quay video', 'Bài đăng, chương trình'),
+        _dept('seeding', 'Seeding', ['LEAD_SEEDING', 'SEEDING'], ['LEAD_SEEDING'], 'Trả lời khách trong nhóm'),
+        _dept('truc', 'Trực page', ['LEAD_TRUC_PAGE', 'TRUC_PAGE'], ['LEAD_TRUC_PAGE'], 'Kiểm tra tin nhắn khách', 'Cập nhật câu trả lời'),
+        _dept('tele', 'Tele', ['LEAD_TELE', 'TELE'], ['LEAD_TELE'], 'Gọi lại khách', 'Kiểm tra data'),
+        _dept('cskh', 'CSKH', ['LEAD_CSKH', 'CSKH'], ['LEAD_CSKH'], 'Gọi khách phản hồi', 'Đổi lịch khách'),
+        _dept('ke_toan', 'Kế toán', ['KE_TOAN'], ['KE_TOAN'], 'Xuất hoá đơn, chứng từ', 'Kiểm tra khoản thu, công nợ'),
+        _dept('hcns', 'HCNS', [], [], 'Tuyển người', 'Giấy tờ, xác nhận', 'Mua sắm, sửa chữa'),
+        _dept('sale', 'Sale', ['LEAD_SALE', 'SALE'], ['LEAD_SALE'], 'Tư vấn lại khách', 'Kiểm tra hợp đồng'),
+        _dept('le_tan', 'Lễ tân', ['LE_TAN'], ['LE_TAN'], 'Đổi lịch, đổi phòng', 'Kiểm tra hồ sơ khách'),
+        _dept('bs', 'Bác sĩ', ['BS'], [], 'Hỏi chuyên môn', 'Duyệt nội dung chuyên môn'),
+        _dept('ktv', 'Kỹ thuật viên', ['KTV'], [], 'Kiểm tra máy, vật tư'),
+        _dept('quan_ly', 'Quản lý', ['QUAN_LY'], ['QUAN_LY'], 'Việc tại cơ sở', 'Khiếu nại nội bộ'),
+        _dept('bql', 'Ban giám đốc', ['CHU_DN'], ['CHU_DN'], 'Góp ý, cải tiến', 'Xin chủ trương'),
+    ), used=_dept_used, clean_data=_work_dept_data),
     # ---- Marketing ----
     'mkt_dept': Kind('Bộ phận Marketing', (
         _s('lead', 'Lead', '#a16207', True, members=[], default=None, roles=['LEAD_MKT']),
@@ -359,9 +440,11 @@ KINDS = {
         _s('bs', 'Bác sĩ', '#9d174d', members=[], default=None, roles=['BS']),
         _s('ctv', 'Cộng tác viên', '#15803d', members=[], default=None, roles=['KHAC']),
     ), used=lambda i: _mkt('TaskStep', dept=i.code) + _mkt_types(lambda x: x['dept'] == i.code), has_color=True, clean_data=_dept_data),
-    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t, sources=CHANNEL_SOURCES.get(c, [])) for c, n, k, t in (
+    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t, sources=CHANNEL_SOURCES.get(c, []), size_anh=CHANNEL_SIZE[c][0], size_canh=CHANNEL_SIZE[c][1]) for c, n, k, t in (
         ('fb', 'Facebook', '#1d4ed8', 20), ('tt', 'TikTok', '#5b21b6', 16), ('ig', 'Instagram', '#be185d', 12), ('yt', 'YouTube', '#b91c1c', 4),
-        ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4))),
+        ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4),
+        ('threads', 'Threads', '#334155', 0), ('zalo_video', 'Zalo Video', '#0284c7', 0), ('lemon8', 'Lemon8', '#ca8a04', 0), ('x_twitter', 'X (Twitter)', '#111827', 0),
+        ('linkedin', 'LinkedIn', '#0369a1', 0), ('pinterest', 'Pinterest', '#9f1239', 0), ('shopee_video', 'Shopee Video', '#c2410c', 0))),
         used=lambda i: _mkt_channel_used(i) + _in_template('channels', i.code), has_color=True, clean_data=_channel_data),
     'mkt_platform': Kind('Nền tảng quảng cáo', (
         _s('fb', 'Facebook', '#2563eb', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['fb']), _s('tt', 'TikTok', '#111827', cols=['msg', 'view', 'click'], sources=PLATFORM_SOURCES['tt']),
@@ -376,16 +459,23 @@ KINDS = {
         _s('cong_cu', 'Phần mềm, công cụ'),
     )),
     'mkt_type': Kind('Loại việc', (
-        _s('video', 'Video ngắn', out='video', steps=[_st('kb', 'Kịch bản', 'content', 2), _st('dkb', 'Duyệt kịch bản', 'lead', 1, 'duyet'), _st('quay', 'Quay', 'video', 2, shoot=True),
-                                         _st('dung', 'Dựng', 'video', 2), _st('bia', 'Ảnh bìa, chữ', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
-        _s('anh', 'Bài ảnh', out='anh', steps=[_st('viet', 'Viết bài', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
-        _s('web', 'Bài website', out='', steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 1), _st('viet', 'Viết bài', 'content', 3), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 1),
+        _s('video', 'Video ngắn', out='video', detail='canh', brief=False, steps=[_st('kb', 'Kịch bản', 'content', None), _st('dkb', 'Duyệt kịch bản', 'lead', 2, 'duyet'), _st('quay', 'Quay', 'video', None, shoot=True),
+                                         _st('dung', 'Dựng', 'video', 12, src=True), _st('bia', 'Ảnh bìa, chữ', 'design', 3), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
+        _s('anh', 'Bài ảnh', out='anh', detail='anh', brief=False, steps=[_st('viet', 'Viết bài', 'content', 4), _st('tk', 'Thiết kế', 'design', 4, src=True), _BS, _LEAD, _st('dang', 'Đăng', 'social', 1, 'dang')]),
+        _s('web', 'Bài website', out='', detail='', brief=False, steps=[_st('tukhoa', 'Chọn từ khoá', 'seo', 2), _st('viet', 'Viết bài', 'content', 12), _BS, _st('anh', 'Ảnh minh hoạ', 'design', 3),
                                         _LEAD, _st('dang', 'Đăng web', 'seo', 1, 'dang')]),
-        _s('qc', 'Mẫu quảng cáo', out='qc', steps=[_st('de', 'Đề bài', 'ads', 1), _st('viet', 'Viết', 'content', 1), _st('tk', 'Thiết kế', 'design', 1), _BS, _LEAD,
+        _s('qc', 'Mẫu quảng cáo', out='qc', detail='anh', brief=True, steps=[_st('de', 'Đề bài', 'ads', 2), _st('viet', 'Viết', 'content', 4), _st('tk', 'Thiết kế', 'design', 4, src=True), _BS, _LEAD,
                                          _st('dang', 'Đưa vào quảng cáo', 'ads', 1, 'dang')]),
-        _s('live', 'Livestream', out='', steps=[_st('kb', 'Kịch bản', 'content', 2), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 1, shoot=True),
+        _s('live', 'Livestream', out='', detail='canh', brief=False, steps=[_st('kb', 'Kịch bản', 'content', None), _LEAD, _st('may', 'Chuẩn bị máy, phòng', 'video', 2, shoot=True),
                                         _st('dang', 'Phát trực tiếp', 'social', 1, 'dang')]),
     ), used=lambda i: _mkt('ContentTask', type=i.code) + _in_template('type', i.code), clean_data=_type_data),
+    'mkt_size': Kind('Kích thước', (_s('9_16', 'Dọc 9:16'), _s('4_5', 'Dọc 4:5'), _s('1_1', 'Vuông 1:1'), _s('16_9', 'Ngang 16:9')), used=_in_list('sizes')),
+    'mkt_length': Kind('Thời lượng video', (
+        _s('15', '15 giây'), _s('30', '30 giây'), _s('45', '45 giây'), _s('60', '60 giây'), _s('90', '90 giây'), _s('dai', 'Trên 90 giây'),
+    ), used=lambda i: _mkt('ContentTask', length=i.code)),
+    'mkt_want': Kind('Muốn khách làm gì', (
+        _s('nhan', 'Nhắn tin'), _s('so', 'Để lại số'), _s('goi', 'Gọi hotline'), _s('dat', 'Đặt lịch'), _s('xem', 'Chỉ xem'),
+    ), used=lambda i: _mkt('ContentTask', want=i.code)),
     'mkt_brief': Kind('Mục đề bài', (
         _s('aud', 'Đối tượng'), _s('pain', 'Điều khách lo'), _s('msg', 'Thông điệp chính'), _s('proof', 'Bằng chứng'), _s('cta', 'Lời mời'),
     ), used=lambda i: sum(bool((b or {}).get(i.code)) for b in django_apps.get_model('marketing', 'ContentTask').objects.values_list('brief', flat=True))),
@@ -473,6 +563,25 @@ def seed_catalogs(sender=None, using='default', **kwargs):
             if key not in i.data:
                 i.data = {**i.data, key: of.get(i.code, {'out': '', 'by': 'view', 'sources': []}[key])}
                 i.save(using=using, update_fields=['data'])
+    for i in CatalogItem.objects.using(using).filter(kind='mkt_type'):                  # bản cũ tính theo ngày, chưa có nội dung chi tiết, tư liệu gốc
+        if 'detail' in i.data and all('time' in x for x in i.data.get('steps', [])):
+            continue
+        new = {x['key']: x for x in next((d['steps'] for c, _, _, _, d in KINDS['mkt_type'].seeds if c == i.code), [])}
+        old, steps = OLD_DAYS.get(i.code, {}), []
+        for n, x in enumerate(i.data.get('steps', [])):
+            x, days = dict(x), x.get('days', 1)
+            x.pop('days', None)
+            if 'time' not in x:
+                same = new.get(x['key']) if old.get(x['key']) == days else None
+                x.update({'time': same['time'], 'unit': same['unit']} if same else {'time': days, 'unit': 'ngay'})
+            steps.append({'src': n > 0 and x['kind'] == 'lam' and x['key'] in SRC_KEYS, **x})
+        i.data = {'detail': TYPE_DETAIL.get(i.code, ''), 'brief': i.code == 'qc', **i.data, 'steps': steps}
+        i.save(using=using, update_fields=['data'])
+    for i in CatalogItem.objects.using(using).filter(kind='mkt_channel'):
+        if 'size_anh' not in i.data:
+            a, b = CHANNEL_SIZE.get(i.code, ('', ''))
+            i.data = {**i.data, 'size_anh': a, 'size_canh': b}
+            i.save(using=using, update_fields=['data'])
     if CatalogItem.objects.using(using).filter(kind='expense').exists() and not CatalogItem.objects.using(using).filter(kind='expense', code='nap_ads').exists():
         CatalogItem.objects.using(using).create(kind='expense', code='nap_ads', name='Nạp tài khoản quảng cáo', is_system=True, order=50, data={})
     for kind, k in KINDS.items():

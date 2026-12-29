@@ -4,15 +4,16 @@ import { IconPaperclip } from '@tabler/icons-react'
 import { actAsset, answerSeedAsk, getAssets, getSeedAsks, getTasks } from '../../../api/marketing2'
 import { Avatar, Body, Btn, Card, Failed, Kpis, Loading, Tag, dm, showErr } from '../../../components/khung'
 import { Decision } from '../doluong/HopTuan'
-import { Channels, Clock, NextBtn, StepTag, curStep, dmt, today, useMkt } from './shared'
+import { Channels, Clock, NextBtn, StepTag, Urgent, curStep, dmt, today, useMkt } from './shared'
+import { dg } from './gio'
 
 const useTasks = params => {
   const { stamp } = useMkt(), [rows, setRows] = useState(null), [failed, setFailed] = useState(false), [n, setN] = useState(0), key = JSON.stringify(params)
   useEffect(() => { let on = true; getTasks(JSON.parse(key)).then(r => { if (on) { setRows(r.data.results); setFailed(false) } }).catch(() => on && setFailed(true)); return () => { on = false } }, [key, stamp, n])
   return { rows, state: failed && !rows ? <Failed onRetry={() => setN(n + 1)} /> : !rows ? <Loading /> : null }
 }
-const Title = ({ t, children }) => { const { show, typeOf } = useMkt(); return <span className="g"><button type="button" className="kh-lnk" onClick={() => show(t.id)}>{t.title}</button><div className="kh-fx" style={{ gap: 4, marginTop: 2 }}><span className="kh-mu kh-sm">{typeOf[t.type]?.name}</span><Channels codes={t.channels} />{t.program_name && <span className="kh-mu kh-sm">{t.program_name}</span>}</div>{children}</span> }
-const byDue = (a, b) => b.late - a.late || curStep(a).due.localeCompare(curStep(b).due)
+const Title = ({ t, children }) => { const { show, typeOf } = useMkt(); return <span className="g"><button type="button" className="kh-lnk" onClick={() => show(t.id)}>{t.title}</button><div className="kh-fx" style={{ gap: 4, marginTop: 2 }}><Urgent t={t} /><span className="kh-mu kh-sm">{typeOf[t.type]?.name}</span><Channels codes={t.channels} />{t.program_name && <span className="kh-mu kh-sm">{t.program_name}</span>}</div>{children}</span> }
+const byDue = (a, b) => b.late - a.late || b.urgent - a.urgent || new Date(curStep(a).end) - new Date(curStep(b).end)
 
 export default function CuaToi() {
   const { show, team, manage, refresh } = useMkt(), m0 = `${today().slice(0, 8)}01`, { rows, state } = useTasks({ from: m0, to: '2999-12-31' })
@@ -23,8 +24,8 @@ export default function CuaToi() {
     {!manage && !team.mine.length && team.depts.length > 0 && <div className="kh-note wa">Bạn chưa thuộc bộ phận nào của Marketing nên chưa được giao việc. Lead thêm bạn ở Cài đặt, Marketing, Bộ phận và kênh.</div>}
     {team.decisions?.length > 0 && <Card title="Việc từ họp tuần" extra={<Tag plain tone="wa">{team.decisions.length}</Tag>}>{team.decisions.map(x => <Decision key={x.id} x={x} onDone={refresh} />)}</Card>}
     <div className="kh-two">
-      <Card title="Đến lượt tôi">{now.map(t => { const s = curStep(t), review = t.status === 'lam' && s.kind === 'duyet'; return <div key={t.id} className="kh-row"><Clock t={t} /><Title t={t} /><span className="kh-sm"><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />hạn {dm(s.due)}</span>{review ? <Btn s p onClick={() => show(t.id)}>Xem và duyệt</Btn> : t.status === 'cho' && t.brief_missing ? <Btn s p onClick={() => show(t.id)}>Bổ sung đề bài</Btn> : <NextBtn t={t} p />}</div> })}{!now.length && <div className="kh-bd kh-mu">Không có việc nào đang chờ bạn.</div>}</Card>
-      <Card title="Sắp tới lượt" extra={<span className="kh-mu kh-sm">Đang ở người trước</span>}>{next.map(t => { const s = curStep(t); return <div key={t.id} className="kh-row"><Avatar name={s.assignee_name} /><Title t={t} /><span className="kh-sm">Đang ở: <b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />{t.my_step ? `Bạn làm: ${t.my_step.name}, hạn ${dm(t.my_step.due)}` : `hạn ${dm(s.due)}`}</span></div> })}{!next.length && <div className="kh-bd kh-mu">Chưa có việc nào sắp tới.</div>}</Card>
+      <Card title="Đến lượt tôi">{now.map(t => { const s = curStep(t), review = t.status === 'lam' && s.kind === 'duyet'; return <div key={t.id} className="kh-row"><Clock t={t} /><Title t={t} /><span className="kh-sm"><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />hạn {dg(s.end)}</span>{review ? <Btn s p onClick={() => show(t.id)}>Xem và duyệt</Btn> : t.status === 'cho' && t.brief_missing ? <Btn s p onClick={() => show(t.id)}>Bổ sung yêu cầu</Btn> : <NextBtn t={t} p />}</div> })}{!now.length && <div className="kh-bd kh-mu">Không có việc nào đang chờ bạn.</div>}</Card>
+      <Card title="Sắp tới lượt" extra={<span className="kh-mu kh-sm">Đang ở người trước</span>}>{next.map(t => { const s = curStep(t); return <div key={t.id} className="kh-row"><Avatar name={s.assignee_name} /><Title t={t} /><span className="kh-sm">Đang ở: <b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b><br />{t.my_step ? `Bạn làm: ${t.my_step.name}, hạn ${dg(t.my_step.end)}` : `hạn ${dg(s.end)}`}</span></div> })}{!next.length && <div className="kh-bd kh-mu">Chưa có việc nào sắp tới.</div>}</Card>
     </div>
   </Body>
 }

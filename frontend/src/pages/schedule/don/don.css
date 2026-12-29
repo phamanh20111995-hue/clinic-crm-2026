@@ -1,0 +1,22 @@
+/* Lịch & Đề xuất. Màu, cỡ chữ lấy theo khung kh-* */
+.kh .lt td { vertical-align: top } .kh .lt td:first-child, .kh .lt th:first-child { position: sticky; left: 0; background: #fff; z-index: 1; min-width: 140px }
+.kh .lt th:first-child { z-index: 3; background: #f6f8fb } .kh .lt td.now { background: #f7f3ff } .kh .lt th.now { background: #ece4fc } .kh .lt th small { display: block; font-weight: 400; font-size: 12px }
+.lt-o { display: flex; flex-wrap: wrap; gap: 4px; min-width: 96px }
+.kh .lo { border: 1px solid transparent; border-radius: 6px; padding: 1px 7px; font-size: 12.5px; line-height: 1.5; text-align: left; overflow-wrap: anywhere }
+.kh .lo.ca { background: var(--blb); color: var(--bl) } .kh .lo.chieu { background: var(--wab); color: var(--wa) } .kh .lo.toi { background: #ede4fd; color: #5b21b6 } .kh .lo.full { background: var(--okb); color: var(--ok) }
+.kh .lo.hd { background: var(--rdb); color: var(--rd) } .kh .lo.bu { background: #ede4fd; color: #5b21b6 } .kh .lo.np { background: #dfe4ee; color: #33405a } .kh .lo.cn { color: var(--mu); padding-left: 0 }
+.kh .lo.wait { border: 1px dashed currentColor } .kh button.lo:hover { filter: brightness(.96) }
+.lh { display: grid; grid-template-columns: repeat(7, minmax(118px, 1fr)); min-width: 830px } .lh > b { padding: 8px 10px; background: #f6f8fb; font-weight: 500 !important; color: #46536d; position: sticky; top: 0 }
+.lh > div { min-height: 92px; border-top: 1px solid var(--ln2); border-left: 1px solid var(--ln2); padding: 6px; display: grid; gap: 4px; align-content: start } .lh .mo { opacity: .45 } .lh .now { background: #f7f3ff }
+.d-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px } .d-g3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px }
+.d-kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px } .d-kv > span:nth-child(odd) { color: var(--mu) } .d-kv > span:nth-child(even) { white-space: pre-wrap; overflow-wrap: anywhere }
+.d-ns { display: grid; grid-template-columns: 1fr auto; gap: 5px 16px } .d-ns b { text-align: right; font-variant-numeric: tabular-nums }
+.d-cg { border-collapse: collapse; width: 100% } .d-cg th { font-weight: 500; color: #46536d; background: #f6f8fb } .d-cg th, .d-cg td { padding: 8px; border-bottom: 1px solid var(--ln2); text-align: center; white-space: nowrap }
+.d-cg td:first-child, .d-cg th:first-child { text-align: left } .d-cg input { width: 16px; height: 16px; accent-color: var(--c1) }
+.kh .kh-btn.cc { background: var(--c1s); border-color: var(--c1); color: var(--c1h) } .kh .d-bo { border: 0; background: none; padding: 0 2px; font-size: 11px }
+.d-st { display: flex; gap: 4px; flex-wrap: wrap; align-items: center } .d-st .on { box-shadow: inset 0 0 0 1px #d97706 }
+@media (max-width: 820px) {
+  .d-g2 { grid-template-columns: 1fr } .d-kv { grid-template-columns: 105px 1fr } .kh .d-the thead { display: none } .kh .d-the .kc { display: none }
+  .kh .d-the tr { display: block; padding: 10px 12px; border-bottom: 1px solid var(--ln) } .kh .d-the td { display: block; height: auto; border: 0; padding: 2px 0; text-align: left; max-width: none !important; box-shadow: none }
+  .kh .d-the td:empty { display: none } .kh .d-the td.act { position: static; padding-top: 8px; text-align: left; white-space: normal }
+}

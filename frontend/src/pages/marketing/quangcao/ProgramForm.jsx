@@ -7,7 +7,7 @@ import { getServices } from '../../../api/letan'
 import { useCan, useCatalog } from '../../../store/configStore'
 import { Btn, Field, Modal, Seg, showErr } from '../../../components/khung'
 import { EMPTY, TemplatePick, useTemplateTasks } from '../doluong/BoMau'
-import { PeopleOptions } from '../viec/dialogs'
+import { PeopleOptions } from '../viec/han'
 import { useMkt } from '../viec/shared'
 import { NumIn, addMonth, monthName, nf, thisMonth, usePlatforms, vnd } from '../ads'
 

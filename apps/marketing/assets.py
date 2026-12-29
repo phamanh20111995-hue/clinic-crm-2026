@@ -19,7 +19,7 @@ from apps.quyen.views import needs
 from apps.services.models import Service
 
 from .flow import DjangoError, Team, URLValidator, fail
-from .models import Asset, AssetVersion, ContentTask
+from .models import Asset, AssetVersion
 
 IMAGE, VIDEO = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'}, {'.mp4', '.mov', '.webm'}
 SHOW = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}      # trình duyệt nào cũng xem được
@@ -123,7 +123,7 @@ def replies_waiting(user, team):
 
 # ---- lưu ----
 def add_version(a, user, file=None, link='', text='', team=None):
-    from .views import FILE_MAX, FILE_TYPES
+    from .sources import check_file
     v = AssetVersion(asset=a, no=(a.versions.order_by('-no').values_list('no', flat=True).first() or 0) + 1, created_by=user)
     if is_text(a.kind):
         v.text = str(text or '').strip()
@@ -138,8 +138,7 @@ def add_version(a, user, file=None, link='', text='', team=None):
         if not file and not v.link:
             fail('Chọn file hoặc dán link.')
         if file:
-            if Path(file.name).suffix.lower() not in FILE_TYPES or file.size > FILE_MAX:
-                fail('Chỉ nhận ảnh, video, âm thanh, tài liệu, file nén, tối đa 50 MB. File lớn hơn thì dán link.')
+            check_file(file)
             v.file, v.file_name = file, file.name[:200]
     v.save()
     if v.text and not v.approved_at:

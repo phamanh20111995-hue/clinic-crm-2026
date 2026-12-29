@@ -39,5 +39,6 @@ urlpatterns = [
     path('api/marketing/',    include('apps.marketing.urls')),
     path('api/inbox/',        include('apps.inbox.urls')),
     path('api/duyet/',        include('apps.duyet.urls')),
+    path('api/don/',          include('apps.attendance.don_urls')),
     path('media/<path:path>', media_view),
 ]

@@ -4,8 +4,11 @@ import { getTasks, updateTask } from '../../../api/marketing2'
 import { Avatar, Bar, Body, Check, DataTable, Empty, Btn, Failed, Kanban, Loading, Menu, Pick, SavedViews, Search, Seg, Tag, dm, useUrlState } from '../../../components/khung'
 import TimeFilter from '../../../components/common/TimeFilter'
 import useTimeRange from '../../../components/common/useTimeRange'
-import { AssignModal, EditInfo, ReasonModal } from './dialogs'
-import { Channels, Clock, GROUPS, NextBtn, Person, StepTag, curStep, groupOf, isOpen, taskMenu, useMkt } from './shared'
+import { ReasonModal } from './dialogs'
+import { AssignModal } from './han'
+import { EditInfo } from './TaoViec'
+import { dg, dur, stepMinutes, useWork } from './gio'
+import { Channels, Clock, GROUPS, NextBtn, Person, StepTag, Urgent, curStep, groupOf, isOpen, taskMenu, useMkt } from './shared'
 
 const TONES = ['bl', 'wa', '', 'bl', '', 'wa', 'wa', 'ok']
 const BASE = { xem: 'kb', q: '', loai: '', ct: '', kenh: '', nguoi: '', tre: '', huy: '', day: '', an: 'creator,created', xep: '' }
@@ -16,18 +19,18 @@ export function TaskCard({ t, drag, full, menu }) {
   return <article className={`kh-kc${t.late ? ' late' : ''}${drag?.['data-drag'] ? ' drag' : ''}`} tabIndex={0} onClick={() => m.show(t.id)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) m.show(t.id) }} {...drag}>
     <Menu label={`Thao tác ${t.title}`} items={taskMenu(t, m, menu)} />
     <h4>{t.title}</h4>
-    <div className="kh-fx" style={{ gap: 4 }}><Tag plain>{m.typeOf[t.type]?.name ?? t.type}</Tag><Channels codes={t.channels} /></div>
+    <div className="kh-fx" style={{ gap: 4 }}><Urgent t={t} /><Tag plain>{m.typeOf[t.type]?.name ?? t.type}</Tag><Channels codes={t.channels} /></div>
     <div className="kh-mu kh-sm">{t.program_name || 'Không thuộc chương trình'}</div>
     {t.has_customer && !t.consent && isOpen(t) && <div><Tag tone="rd">Thiếu đồng ý dùng ảnh</Tag></div>}
-    {s && <div><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b>{t.status === 'cho' && t.brief_missing > 0 && <span className="kh-bad">, thiếu {t.brief_missing} mục</span>}{t.back_count > 0 && <span className="kh-bad">, bị trả {t.back_count} lần</span>}{t.open_fixes > 0 && <span className="kh-bad">, còn {t.open_fixes} ghi chú sửa</span>}</div>}
+    {s && <div><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b>{t.status === 'cho' && t.brief_missing > 0 && <span className="kh-bad">, chưa đủ yêu cầu</span>}{t.back_count > 0 && <span className="kh-bad">, bị trả {t.back_count} lần</span>}{t.open_fixes > 0 && <span className="kh-bad">, còn {t.open_fixes} ghi chú sửa</span>}</div>}
     <Bar done={t.status === 'xong' ? 1 : t.current} total={t.status === 'xong' ? 1 : t.steps.length} />
-    {full && <div className="kh-sm">{t.steps.map(x => <div key={x.id} style={{ display: 'flex', gap: 6, color: x.done_at ? 'var(--ok)' : undefined }}><span style={{ flex: 1 }}>{x.done_at ? '✓ ' : ''}{x.name}</span><span className="kh-mu">{x.assignee_name || 'Chưa giao'}, {dm(x.due)}</span></div>)}</div>}
+    {full && <div className="kh-sm">{t.steps.map(x => <div key={x.id} style={{ display: 'flex', gap: 6, color: x.done_at ? 'var(--ok)' : undefined }}><span style={{ flex: 1 }}>{x.done_at ? '✓ ' : ''}{x.name}</span><span className="kh-mu">{x.assignee_name || 'Chưa giao'}, {dg(x.end)}</span></div>)}</div>}
     <div className="kh-kf"><Clock t={t} /><span className="kh-fx" style={{ gap: 6 }}><span className="kh-mu kh-sm" title="Ngày đăng">{t.status !== 'xong' && dm(t.due)}</span><Avatar name={(s ?? t.steps.at(-1)).assignee_name} /></span></div>
   </article>
 }
 
 export default function CongViec({ onNew }) {
-  const m = useMkt(), { stamp, run, next, back, manage } = m
+  const m = useMkt(), { stamp, run, next, back, manage } = m, { day } = useWork()
   const [f, set, apply] = useUrlState(BASE)
   const t = useTimeRange('mkt-viec', { def: 'mo' })
   const [data, setData] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null), [retry, setRetry] = useState(0)
@@ -50,8 +53,8 @@ export default function CongViec({ onNew }) {
     if (!flow) return [...GROUPS.map(([key, label, tone]) => ({ key, label, tone })), ...huy]
     const known = new Set(flow.map(s => s.key)), extra = new Map()
     rows.forEach(x => { const s = curStep(x); if (s && !known.has(s.key)) extra.set(s.key, s.name) })
-    return [...flow.map((s, i) => ({ key: s.key, label: s.name, tone: TONES[i % 8], sub: `${m.depts[s.dept]?.name ?? s.dept}, ${s.days} ngày` })), ...[...extra].map(([key, label]) => ({ key, label, sub: 'Bước của quy trình cũ' })), { key: 'xong', label: 'Đã đăng', tone: 'vi' }, ...huy]
-  }, [flow, rows, f.huy, m.depts])
+    return [...flow.map((s, i) => ({ key: s.key, label: s.name, tone: TONES[i % 8], sub: `${m.depts[s.dept]?.name ?? s.dept}, ${dur(stepMinutes(s, day), day)}` })), ...[...extra].map(([key, label]) => ({ key, label, sub: 'Bước của quy trình cũ' })), { key: 'xong', label: 'Đã đăng', tone: 'vi' }, ...huy]
+  }, [flow, rows, f.huy, m.depts, day])
   const colOf = x => (flow && curStep(x) ? curStep(x).key : groupOf(x))
 
   const drop = (x, key) => {
@@ -74,16 +77,16 @@ export default function CongViec({ onNew }) {
   const editable = { can: x => manage && isOpen(x) }
   const columns = [
     { key: 'code', label: 'Mã', render: x => <span className="kh-mu" style={{ whiteSpace: 'nowrap' }}>{x.code}</span>, sort: x => x.id },
-    { key: 'title', label: 'Việc', lock: true, min: 210, render: x => <button type="button" className="kh-lnk" onClick={() => m.show(x.id)}>{x.title}</button>, sort: x => x.title },
+    { key: 'title', label: 'Việc', lock: true, min: 210, render: x => <><button type="button" className="kh-lnk" onClick={() => m.show(x.id)}>{x.title}</button> <Urgent t={x} /></>, sort: x => x.title },
     { key: 'type', label: 'Loại', render: x => <span style={{ whiteSpace: 'nowrap' }}>{m.typeOf[x.type]?.name ?? x.type}</span>, sort: x => m.typeOf[x.type]?.name },
     { key: 'channels', label: 'Kênh', min: 150, render: x => <span className="kh-fx" style={{ gap: 4 }}><Channels codes={x.channels} /></span> },
     { key: 'program', label: 'Chương trình', min: 130, render: x => x.program_name || <span className="kh-mu">—</span>, sort: x => x.program_name || null, edit: { can: x => x.can_info, value: x => x.program ?? '', type: x => [['', 'Không thuộc chương trình'], ...m.team.programs.filter(p => p.is_active || p.id === x.program).map(p => [p.id, p.name])], save: async (x, v) => { await updateTask(x.id, { program: v ? +v : null }); m.refresh(); toast.success('Đã lưu') } } },
     { key: 'step', label: 'Bước hiện tại', render: x => <StepTag t={x} />, sort: x => x.current },
     { key: 'who', label: 'Người làm', min: 150, render: x => <Person name={(curStep(x) ?? x.steps.at(-1)).assignee_name} />, sort: x => (curStep(x) ?? x.steps.at(-1)).assignee_name,
       edit: { ...editable, value: x => curStep(x).assignee ?? '', type: x => [['', 'Chưa giao'], ...options(m, curStep(x).dept)], save: (x, v) => run(x, 'assign', { step: curStep(x).id, person: v || null }, 'Đã giao') } },
-    { key: 'sdue', label: 'Hạn bước', render: x => (isOpen(x) ? <span className={x.late ? 'kh-bad' : ''}>{dm(curStep(x).due)}</span> : '—'), sort: x => (isOpen(x) ? curStep(x).due : null) },
+    { key: 'sdue', label: 'Hạn bước', render: x => (isOpen(x) ? <span className={x.late ? 'kh-bad' : ''}>{dg(curStep(x).end)}</span> : '—'), min: 130, sort: x => (isOpen(x) ? new Date(curStep(x).end).getTime() : null) },
     { key: 'due', label: 'Hạn đăng', render: x => dm(x.due), sort: x => x.due, edit: { ...editable, value: x => x.due, type: 'date', save: (x, v) => run(x, 'due', { due: v }, 'Đã đổi hạn, các bước còn lại dời theo') } },
-    { key: 'clock', label: 'Tình trạng', render: x => <Clock t={x} />, min: 130, sort: x => x.late * 1000 + x.in_step },
+    { key: 'clock', label: 'Tình trạng', render: x => <Clock t={x} />, min: 130, sort: x => (isOpen(x) ? (x.late || -x.left) : null) },
     { key: 'back', label: 'Bị trả', num: true, render: x => x.back_count || '—', sort: x => x.back_count },
     { key: 'prog', label: 'Tiến độ', min: 100, render: x => { const n = x.status === 'xong' ? x.steps.length : x.current; return <>{n}/{x.steps.length}<Bar done={n} total={x.steps.length} /></> } },
     { key: 'creator', label: 'Người tạo', render: x => x.created_by_name || '—', sort: x => x.created_by_name },

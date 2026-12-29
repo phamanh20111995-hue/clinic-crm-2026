@@ -170,7 +170,7 @@ def todos(month, user, book, lines):
     n, cost = campaigns.loose()
     if n:
         add('wa', 'Chưa gom', f'{n} chiến dịch chưa biết thuộc chương trình nào, đã tiêu {dots(cost)}đ', tab='cd', phan='ads', gom='0')
-    late = TaskStep.objects.filter(task__status__in=ContentTask.OPEN, order=F('task__current'), due__lt=today).count()
+    late = TaskStep.objects.filter(task__status__in=ContentTask.OPEN, order=F('task__current'), end__lt=timezone.now()).count()
     if late:
         add('rd', 'Trễ hạn', f'{late} việc nội dung đang trễ', tab='viec', tre='1')
     busy = [p['name'] for p in people_load(Team()) if p['days'] > get_setting('mkt.capacity')]
@@ -192,7 +192,7 @@ def todos(month, user, book, lines):
     n = Hire.objects.filter(status=Hire.SENT).count()
     if n and can(user, 'mkt.hire'):
         add('wa', 'Nghiệm thu', f'{n} việc cộng tác viên đã nộp, chờ nghiệm thu', tab='freelancer')
-    n = MktRequest.objects.filter(status=MktRequest.NEW).count()
+    n = MktRequest.objects.filter(dept=MktRequest.MKT, status=MktRequest.NEW).count()
     if n:
         add('wa', 'Yêu cầu mới', f'{n} yêu cầu từ bộ phận khác chờ xét', tab='yeucau')
     nxt = P.next_month(P.first_of(today))

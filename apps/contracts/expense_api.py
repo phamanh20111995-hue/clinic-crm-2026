@@ -19,7 +19,7 @@ from apps.cauhinh.services import get_setting
 from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
 from config.media import media_name
-from . import cashbook
+from . import budget, cashbook
 from .models import CashDeposit, ExpenseApproval, ExpensePayout, ExpenseRequest
 
 
@@ -89,16 +89,43 @@ def _notify_step(e):
                e.title, {'kind': 'expense', 'expense_id': e.id})
 
 
-def _chain(requester, amount):
-    """[{step_order, role, label}] theo Cai dat > Luong duyet."""
-    return [{'step_order': i, **s}
-            for i, s in enumerate(build_chain('expense', requester.role if requester else 'CHU_DN', amount), 1)]
+def _chain(requester, amount, category=None, month=None, skip=None):
+    """[{step_order, role, label}] theo Cai dat > Luong duyet; tien Marketing thi so them voi ke hoach thang (budget.py)."""
+    role = requester.role if requester else 'CHU_DN'
+    steps, kind = build_chain('expense', role, amount), budget.kind_of(category)
+    if kind:
+        steps = budget.adjust(steps, role, budget.state(kind, month or budget.this_month(), skip), amount)
+    return [{'step_order': i, **s} for i, s in enumerate(steps, 1)]
+
+
+def _month(d, category, old=None):
+    """Thang ke hoach cua khoan nay; khong phai tien Marketing thi trong."""
+    if not budget.kind_of(category):
+        return None
+    return budget.parse_month(d['plan_month']) if d.get('plan_month') else old or budget.this_month()
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def expense_preview(request):
+    """?category=&amount=&month=2027-01&id= -> {chain, budget}: ai se duyet va khoan nay so voi ngan sach. id: phieu dang sua."""
+    p = request.query_params
+    e = ExpenseRequest.objects.filter(pk=_num(p.get('id'))).select_related('requested_by').first() if p.get('id') else None
+    if e and e.requested_by_id != request.user.id and not can(request.user, 'expense.manage'):
+        e = None
+    who, amount, kind = e.requested_by if e else request.user, max(0, _num(p.get('amount'))), budget.kind_of(p.get('category'))
+    month = budget.parse_month(p.get('month'))
+    st = budget.state(kind, month, e.pk if e else None) if kind else None
+    chain = _chain(who, amount, p.get('category'), month, e.pk if e else None)
+    show = {'kind': kind, 'has': st['has'], 'over': st['has'] and amount > st['left'], **(st if budget.can_see(request.user) else {})} if kind else None
+    return Response({'chain': chain, 'budget': show})
 
 
 def create_expense(user, amount, title, category=None, **fields):
     """Đề xuất chi do phần khác sinh ra (nghiệm thu cộng tác viên, phí nhóm). Đi đúng luồng duyệt như tạo tay. Gọi trong transaction."""
-    chain = _chain(user, amount)
-    e = ExpenseRequest.objects.create(code=next_code('expense', fields.get('clinic_id')), category=_category(category), title=title[:200], amount=amount,
+    month = fields.pop('plan_month', None) or _month({}, category)
+    chain = _chain(user, amount, category, month)
+    e = ExpenseRequest.objects.create(code=next_code('expense', fields.get('clinic_id')), category=_category(category), plan_month=month, title=title[:200], amount=amount,
                                       status='cho_duyet' if chain else 'da_duyet', requested_by=user, **fields)
     for step in chain:
         ExpenseApproval.objects.create(request=e, **step)
@@ -184,6 +211,7 @@ def _expense_row(e, user=None):
         'category_label': e.get_category_display(),
         'program': e.program_id,
         'program_name': e.program.name if e.program_id else '',
+        'plan_month': e.plan_month.isoformat()[:7] if e.plan_month else '',
         'title': e.title,
         'reason': e.reason,
         'amount': int(e.amount),
@@ -245,13 +273,15 @@ def expense_list_create(request):
         if not title:
             return Response({'detail': 'Thieu noi dung chi.'}, status=400)
         category = _category(d.get('category') or 'khac')
-        chain = _chain(request.user, amount)
+        month = _month(d, category)
+        chain = _chain(request.user, amount, category, month)
         with transaction.atomic():
             e = ExpenseRequest.objects.create(
                 code=next_code('expense', _num(d.get('clinic_id')) or None),
                 clinic_id=d.get('clinic_id') or None,
                 category=category,
                 program=_program(d.get('program')),
+                plan_month=month,
                 title=title,
                 reason=d.get('reason', ''),
                 amount=amount,
@@ -324,6 +354,8 @@ def expense_approve(request, pk):
         step.acted_at = timezone.now()
         step.note = request.data.get('note', '')
         step.save(update_fields=['status', 'approver', 'acted_at', 'note'])
+        if e.is_fully_approved and budget.needs_owner(e):       # luc nay da vuot ngan sach: them buoc Chu DN
+            ExpenseApproval.objects.create(request=e, step_order=step.step_order + 1, **budget.OWNER_STEP)
         if e.is_fully_approved:
             e.status = 'da_duyet'
             e.save(update_fields=['status'])
@@ -424,7 +456,8 @@ def expense_edit(request, pk):
     d = request.data or {}
     amount = _num(d.get('amount')) or int(e.amount)
     category = _category(d.get('category') or e.category, e.category)
-    chain = _chain(e.requested_by, amount)
+    month = _month(d, category, e.plan_month)
+    chain = _chain(e.requested_by, amount, category, month, e.pk)
     before = snapshot(e, EXPENSE_LOG_FIELDS)
     with transaction.atomic():
         e.title = (d.get('title') or e.title).strip()
@@ -433,6 +466,7 @@ def expense_edit(request, pk):
         e.category = category
         if 'program' in d:
             e.program = _program(d.get('program'))
+        e.plan_month = month
         e.payment_method = d.get('payment_method', e.payment_method)
         e.co_hoa_don_vat = bool(d.get('co_hoa_don_vat', e.co_hoa_don_vat))
         if category == 'luong_ung':

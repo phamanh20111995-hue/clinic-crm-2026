@@ -6,7 +6,7 @@ import { Body, Btn, Card, Check, Failed, Field, Loading, Menu, Modal, Tag, dm, s
 import { nf, vnd } from '../ads'
 import { Table } from '../quangcao/theodoi'
 import '../quangcao/theodoi.css'
-import { PeopleOptions } from '../viec/dialogs'
+import { PeopleOptions } from '../viec/han'
 import { ProgramOptions, addDays, today, useMkt } from '../viec/shared'
 
 /** Một việc chốt ở họp tuần. Người làm hoặc Lead tích xong. */

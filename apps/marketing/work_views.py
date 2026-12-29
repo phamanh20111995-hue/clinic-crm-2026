@@ -1,6 +1,7 @@
 """Các kênh, lịch quay, công suất đội. Số lấy từ việc nội dung, không nhập riêng."""
 from collections import defaultdict
 from datetime import timedelta
+from statistics import median
 
 from django.db import transaction
 from django.db.models import Q
@@ -21,7 +22,8 @@ from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
 from . import planning as P
-from .flow import Team, fail, step_of, visible_q
+from .clock import Clock
+from .flow import Team, fail, late_of, step_of, visible_q
 from .models import ContentTask, Shoot, TaskStep
 from .quality import RESULT, outputs
 
@@ -39,8 +41,9 @@ def _all_only(user):
 def channels_view(request):
     """?month=: mỗi kênh đã đăng bao nhiêu so với chỉ tiêu, kết quả, hàng chờ."""
     _all_only(request.user)
-    month, today = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat()), timezone.localdate()
+    month = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat())
     tasks = list(T.objects.exclude(status=T.CANCELLED).filter(Q(status__in=T.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps').order_by('due', 'id'))
+    clock = Clock()
     names, out, out_of = {u.pk: u.display_name for u in User.objects.all()}, [], outputs()
     for i in catalog_items('mkt_channel'):
         mine = [t for t in tasks if i.code in t.channels]
@@ -54,26 +57,38 @@ def channels_view(request):
             else:
                 cur = step_of(t)
                 queue.append({'id': t.pk, 'title': t.title, 'due': t.due, 'time': t.times.get(i.code) or (t.time.strftime('%H:%M') if t.time else ''),
-                              'step': 'Chờ đề bài' if t.status == T.WAIT else cur.name if cur else '', 'late': max(0, (today - cur.due).days) if cur else 0})
+                              'step': 'Chờ đề bài' if t.status == T.WAIT else cur.name if cur else '', 'late': late_of(cur, clock)})
         out.append({'code': i.code, 'owner': names.get(i.data.get('owner'), ''), 'target': i.data.get('target') or 0, 'queue': queue, 'posted': posted[::-1],
                     **{k: sum(p[k] or 0 for p in posted) for k in ('view', 'react', 'msg')}, 'late': sum(q['late'] > 0 for q in queue),
                     'no_result': sum(all(p[k] is None for k in ('view', 'react', 'msg')) for p in posted)})
     return Response({'month': f'{month:%Y-%m}', 'results': out, 'can_result': can(request.user, 'mkt.create')})
 
 
+# ---- thời gian làm thật ----
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, needs('mkt.settings')])
+def step_times_view(request):
+    """?type=: mức giữa thời gian làm thật của từng bước, từ lúc nhận bước tới lúc bấm Xong, gồm cả lúc nằm chờ."""
+    last, few, by = get_setting('mkt.real_last'), get_setting('mkt.real_min'), defaultdict(list)
+    for key, n in TaskStep.objects.filter(task__type=request.query_params.get('type', ''), done_at__isnull=False, worked__isnull=False).order_by('-done_at').values_list('key', 'worked')[:last * 15]:
+        if len(by[key]) < last:
+            by[key].append(n)
+    return Response({k: {'n': len(v), 'minutes': round(median(v)) if len(v) >= few else None} for k, v in by.items()})
+
+
 # ---- công suất ----
 def people_load(team):
     """Từng người: ngày công phải làm trong 7 ngày tới (gồm việc trễ), số việc, số trễ."""
-    today = timezone.localdate()
+    today, now = timezone.localdate(), timezone.now()
     end, by = today + timedelta(days=6), defaultdict(lambda: {'days': 0, 'tasks': set(), 'late': 0, 'now': None})
     for s in TaskStep.objects.filter(task__status__in=T.OPEN, assignee__isnull=False, done_at=None, due__lte=end).select_related('task').order_by('due', 'id'):
         if s.order < s.task.current:
             continue
         x = by[s.assignee_id]
-        x['days'] += s.days
+        x['days'] += s.minutes / team.clock.day
         x['tasks'].add(s.task_id)
         if s.order == s.task.current:
-            x['late'] += s.due < today
+            x['late'] += s.end < now
             x['now'] = x['now'] or s.task_id
     seen, out = {}, []
     for code, people in team.people.items():
@@ -83,7 +98,7 @@ def people_load(team):
                     seen[u.pk]['depts'].append(code)
                     continue
                 x = by[u.pk]
-                seen[u.pk] = {'id': u.pk, 'name': u.display_name, 'depts': [code], 'days': x['days'], 'tasks': len(x['tasks']), 'late': x['late'], 'move': x['now']}
+                seen[u.pk] = {'id': u.pk, 'name': u.display_name, 'depts': [code], 'days': round(x['days'], 1), 'tasks': len(x['tasks']), 'late': x['late'], 'move': x['now']}
                 out.append(seen[u.pk])
     return out
 
@@ -95,8 +110,8 @@ def capacity_view(request):
     _all_only(request.user)
     since = timezone.now() - timedelta(days=90)
     done, slow = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-    for name, who, due, at in TaskStep.objects.filter(done_at__gte=since).exclude(task__status=T.CANCELLED).values_list('name', 'done_by', 'due', 'done_at'):
-        late = timezone.localtime(at).date() > due
+    for name, who, due, at in TaskStep.objects.filter(done_at__gte=since).exclude(task__status=T.CANCELLED).values_list('name', 'done_by', 'end', 'done_at'):
+        late = at > due
         done[who][0] += 1
         done[who][1] += late
         slow[name][0] += 1

@@ -22,21 +22,23 @@ const FIELD = {
   so_sach: 'Sổ sách', lech: 'Lệch két', total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
   title: 'Tên', start_time: 'Bắt đầu', end_time: 'Kết thúc', allowed_late_minutes: 'Cho phép muộn (phút)',
+  need: 'Yêu cầu', sizes: 'Kích thước', pics: 'Số ảnh', length: 'Thời lượng', want: 'Muốn khách làm gì', must: 'Bắt buộc có', avoid: 'Không được có', caption: 'Chữ đăng kèm', refs: 'Bài tham khảo', shots: 'Nội dung chi tiết',
   program: 'Chương trình', brief: 'Đề bài', due: 'Ngày đăng', channels: 'Kênh', pillar: 'Trụ cột', stage: 'Giai đoạn khách', time: 'Giờ đăng', medical: 'Có chuyên môn', has_customer: 'Có ảnh khách', type: 'Loại việc', need_by: 'Cần trước', why: 'Vì sao cần', impact: 'Tác động', urgent: 'Độ gấp',
   user: 'Người phụ trách', name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
 const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
 const SCOPE = { mine: 'của mình', team: 'nhóm mình', all: 'tất cả' }
-const SUB = { sources: 'nguồn khách', need: 'bắt buộc', cols: 'cột nhập', steps: 'quy trình', members: 'người', default: 'giao mặc định', roles: 'vai', target: 'chỉ tiêu', aud: 'đối tượng', pain: 'điều khách lo', msg: 'thông điệp', proof: 'bằng chứng', cta: 'lời mời', bank: 'ngân hàng', number: 'số tài khoản', owner: 'chủ tài khoản', prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
+const SUB = { detail: 'nội dung chi tiết', size_anh: 'cỡ ảnh', size_canh: 'cỡ video', sources: 'nguồn khách', need: 'bắt buộc', cols: 'cột nhập', steps: 'quy trình', members: 'người', default: 'giao mặc định', roles: 'vai', target: 'chỉ tiêu', aud: 'đối tượng', pain: 'điều khách lo', msg: 'thông điệp', proof: 'bằng chứng', cta: 'lời mời', bank: 'ngân hàng', number: 'số tài khoản', owner: 'chủ tài khoản', prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
   self: 'giảm trừ bản thân', dependent: 'người phụ thuộc', brackets: 'biểu thuế', bhxh: 'BHXH', bhyt: 'BHYT', bhtn: 'BHTN', cap: 'trần BHXH, BHYT', cap_bhtn: 'trần BHTN', law: 'văn bản' }
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 function show(v, key) {
   if (key === 'salary.late_mode') return { off: 'không trừ', personal: 'chỉ mức riêng', all: 'trừ mọi người' }[v]
   if (key === 'appt.hours' || key === 'inbox.hours') return `${v[0]}:00 đến ${v[1]}:00`
-  if (key === 'salary.days_off' || key === 'skip') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không có'
-  if (key === 'steps') return v.map(x => `${x.name} (${x.days} ngày)`).join(', ')
+  if (key === 'mkt.work_am' || key === 'mkt.work_pm') return v.join(' đến ')
+  if (key === 'salary.days_off' || key === 'skip' || key === 'mkt.work_off') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không có'
+  if (key === 'steps') return v.map(x => `${x.name} (${show(x.time ?? x.days)} ${x.unit === 'gio' ? 'giờ' : 'ngày'}${x.src ? ', cần tư liệu gốc' : ''})`).join(', ')
   if (key === 'default') return v ? 'đã chọn' : 'không'
   if (key === 'members') return v.length ? `${v.length} người` : 'theo vai'
   if (v === null || v === undefined || v === '') return '(trống)'

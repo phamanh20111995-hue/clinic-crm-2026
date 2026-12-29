@@ -15,7 +15,9 @@ import { getProgramChoices } from '../../api/marketing2'
 import InlineTextCell from '../common/InlineTextCell'
 import InlineMultiSelectCell from '../common/InlineMultiSelectCell'
 import InlineCourseCell from '../common/InlineCourseCell'
+import toast from 'react-hot-toast'
 import { updateAppointment } from '../../api/appointments'
+import { getClosed } from '../../api/don'
 import { useCan, useCatalog, useVisitTypes, catalogOptions } from '../../store/configStore'
 
 const DATA_TYPE_LABELS = { nong: '🔥 Nóng', am: '🌤 Ấm', thuong: '❄ Thường' }
@@ -208,6 +210,7 @@ export default function CustomerTable({ baseParams = {}, columnKeys, onCountChan
   const handleSaveAppt = useCallback(async (c, { date, time }) => {
     await updateCustomerFrom(c.id, { appointment_date: date || null, appointment_time: time || '' }, fromContext === 'cskh' ? 'cskh' : null)
     load()
+    if (date) getClosed({ date, time: time || undefined }).then(r => r.data.closed && toast(`Ngày này ${r.data.closed.clinic || 'cơ sở'} đóng cửa: ${r.data.closed.name}. Lịch vẫn được lưu.`, { icon: '⚠️', duration: 7000 })).catch(() => {})
   }, [load])
 
   const handleSaveField = useCallback(async (c, field, value) => {

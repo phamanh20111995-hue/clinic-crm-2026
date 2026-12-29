@@ -4,22 +4,23 @@ import { createTasks } from '../../../api/marketing2'
 import { useCatalog } from '../../../store/configStore'
 import { Check, Field, Modal } from '../../../components/khung'
 import { addDays, today, useMkt } from '../viec/shared'
+import { stepMinutes, useWork } from '../viec/gio'
 
 export const EMPTY = { tpl: '', start: today(), time: '19:00', ov: {} }
 
 /** Danh sách việc sẽ tạo từ bộ mẫu đang chọn. dv: tên dịch vụ thay vào chỗ {dv}. */
 export function useTemplateTasks(v, dv) {
-  const { typeOf, channelOf } = useMkt(), tpls = useCatalog('mkt_template')
+  const { typeOf, channelOf } = useMkt(), { day } = useWork(), tpls = useCatalog('mkt_template')
   return useMemo(() => {
     const items = tpls.find(t => t.code === v.tpl)?.data.items ?? [], start = v.start || today()
     const lines = items.map((x, n) => {
-      const o = v.ov[n] ?? {}, type = typeOf[x.type], days = (type?.data.steps ?? []).filter(s => !s.cond).slice(1).reduce((s, k) => s + k.days, 0)
+      const o = v.ov[n] ?? {}, type = typeOf[x.type], days = (type?.data.steps ?? []).filter(s => !s.cond).slice(1).reduce((s, k) => s + stepMinutes(k, day), 0) / day
       const r = { n, on: true, title: x.title.replaceAll('{dv}', dv || 'dịch vụ'), type: x.type, stage: x.stage, pillar: x.pillar, channels: x.channels.filter(c => channelOf[c]?.is_active), ...o, due: o.due || addDays(start, x.days) }
-      return { ...r, tight: addDays(r.due, -days) < today(), dead: !type?.is_active }
+      return { ...r, tight: addDays(r.due, -Math.ceil(days)) < today(), dead: !type?.is_active }
     })
     const picked = lines.filter(l => l.on && !l.dead)
     return { tpls: tpls.filter(t => t.is_active), lines, picked, ok: picked.every(l => l.title.trim() && l.channels.length && l.due >= today()), body: picked.map(l => ({ title: l.title.trim(), type: l.type, stage: l.stage, pillar: l.pillar, channels: l.channels, due: l.due, time: v.time || null })) }
-  }, [v, dv, tpls, typeOf, channelOf])
+  }, [v, dv, tpls, typeOf, channelOf, day])
 }
 
 /** Chọn bộ mẫu, ngày bắt đầu, sửa từng việc trước khi tạo. t: kết quả của useTemplateTasks. */

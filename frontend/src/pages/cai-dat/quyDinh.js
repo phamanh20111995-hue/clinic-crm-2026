@@ -16,6 +16,14 @@ export const LICH_HEN = [
   ] },
 ]
 
+export const NGAY_NGHI = [
+  { title: 'Ngày nghỉ, nghỉ phép', Icon: IconCalendarCog, rows: [
+    ['work.notice_days', 'Báo người được nghỉ trước', 'Báo qua chuông. Để 0 thì không báo.', { min: 0, max: 30, unit: 'ngày' }],
+    ['work.leave_off', 'Tính cả đơn nghỉ phép đã duyệt', 'Người có đơn được duyệt thì hạn việc cũng tránh ngày đó. Tắt thì chỉ tránh ngày nghỉ chung.'],
+    ['mkt.holiday', 'Hạn việc Marketing bỏ qua ngày nghỉ của người làm', 'Tắt thì hạn chỉ tính theo giờ làm chung.'],
+  ] },
+]
+
 export const TINH_CONG = [
   { title: 'Tính công', Icon: IconCalendarStats, rows: [
     ['salary.hours_per_day', 'Một ngày công', 'Dùng để đổi đơn nghỉ theo giờ ra công. Nghỉ nửa ngày luôn tính nửa công.', { min: 1, max: 24, unit: 'giờ' }],
@@ -64,7 +72,7 @@ export const CHAM = [
   ] },
   { title: 'Bài đăng', Icon: IconListCheck, rows: [
     ['mkt.post_days', 'Chấm khi bài đăng đủ', 'Bài mới đăng số chưa ổn định nên chưa kết luận.', { min: 0, max: 60, unit: 'ngày' }],
-    ['mkt.post_good', 'Tốt khi đạt từ', 'So với mức giữa của các bài cùng kênh, cùng loại. Bài chấm theo lượt xem, quan tâm hay tin nhắn thì đặt ở Đề bài, lỗi, kiểm tra, mục Giai đoạn khách.', { min: 100, max: 1000, unit: '% mức giữa' }],
+    ['mkt.post_good', 'Tốt khi đạt từ', 'So với mức giữa của các bài cùng kênh, cùng loại. Bài chấm theo lượt xem, quan tâm hay tin nhắn thì đặt ở Yêu cầu, lỗi, kiểm tra, mục Giai đoạn khách.', { min: 100, max: 1000, unit: '% mức giữa' }],
     ['mkt.post_bad', 'Kém khi dưới', '', { min: 0, max: 100, unit: '% mức giữa' }],
     ['mkt.post_min', 'Cần ít nhất', 'Ít bài quá thì ghi Ít bài để so.', { min: 1, max: 50, unit: 'bài khác để so' }],
     ['mkt.post_window', 'So với các bài đăng trong', '', { min: 30, max: 730, unit: 'ngày gần nhất' }],
@@ -77,8 +85,19 @@ export const CHAM = [
 ]
 
 export const MARKETING = [
+  { title: 'Giờ làm, hạn từng bước', Icon: IconClock, rows: [
+    ['mkt.work_am', 'Buổi sáng', 'Hạn từng bước chỉ đếm trong giờ làm. Thời gian mặc định của mỗi bước đặt ở Quy trình, kanban.', 'span'],
+    ['mkt.work_pm', 'Buổi chiều', 'Đổi giờ làm thì việc đang chạy giữ hạn cũ, việc tạo sau và lần xếp lại hạn sau mới theo giờ mới.', 'span'],
+    ['mkt.work_off', 'Nghỉ các ngày', '', 'weekdays'],
+    ['mkt.holiday', 'Bỏ qua ngày nghỉ của người làm', 'Ngày nghỉ chung và đơn nghỉ đã duyệt. Tắt thì hạn chỉ tính theo giờ làm chung.'],
+    ['mkt.remind', 'Báo người làm trước hạn', 'Tính theo giờ làm. Để 0 thì không báo trước. Quá hạn thì báo người làm và Lead, tắt ở trang Thông báo.', { min: 0, max: 24, unit: 'giờ' }],
+    ['mkt.clash', 'Cảnh báo khi giao việc trùng giờ', 'Chỉ báo và gợi ý người đang rảnh, vẫn giao được.'],
+    ['mkt.real_last', 'Thời gian làm thật lấy từ', 'Hiện ở Quy trình, kanban để so với thời gian mặc định.', { min: 5, max: 200, unit: 'lần gần nhất' }],
+    ['mkt.real_min', 'Chỉ hiện khi đã có', '', { min: 1, max: 50, unit: 'lần làm' }],
+    ['mkt.real_gap', 'Tô đỏ khi lệch quá', '', { min: 5, max: 200, unit: '%' }],
+  ] },
   { title: 'Việc nội dung', Icon: IconSpeakerphone, rows: [
-    ['mkt.brief_min', 'Đề bài cần ít nhất', 'Đủ số mục này mới bắt đầu làm được. Danh sách mục đặt ở trang Đề bài, lỗi, kiểm tra.', { min: 0, max: 20, unit: 'mục' }],
+    ['mkt.brief_min', 'Mục đề bài cần ít nhất', 'Chỉ áp cho loại việc có bật Mục đề bài ở Quy trình. Để 0 thì không bắt buộc. Ô Yêu cầu thì việc nào cũng phải có.', { min: 0, max: 20, unit: 'mục' }],
     ['mkt.need_version', 'Phải nộp bản làm mới được gửi duyệt', 'Bật thì việc chưa có file hoặc link nào sẽ không sang bước duyệt được.'],
     ['mkt.fix_block', 'Còn ghi chú sửa chưa xong thì không chuyển bước', 'Người làm đánh dấu xong từng ghi chú trước khi gửi lại.'],
     ['mkt.need_consent', 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', 'Nên để bật. Dùng ảnh khách khi chưa có đồng ý là vi phạm quyền hình ảnh. Ảnh trong kho hết hạn cũng bị chặn theo.'],
@@ -118,7 +137,7 @@ export const QUANG_CAO = (kinds) => [
     ['mkt.lead_slow_pct', 'Báo chậm hơn nhịp khi dưới', 'Nên cao hơn mức báo thiếu. Dưới mức này thì dòng đó là Cần để ý.', { min: 0, max: 100, unit: '% nhịp' }],
     ['mkt.do_pct', 'Thẻ số ở Điều hành tô đỏ khi dưới', 'Nhịp là phần tháng đã qua. Đạt đủ nhịp thì xanh.', { min: 0, max: 100, unit: '% nhịp' }],
     ['mkt.min_sample', 'Kết luận điểm nghẽn khi có từ', 'Ít người quá thì tỷ lệ chưa nói lên gì.', { min: 1, max: 200, unit: 'người' }],
-    ['mkt.mix_gap', 'Báo trụ cột nội dung lệch quá', 'So tỷ lệ bài thật với tỷ lệ muốn có. Tỷ lệ muốn có đặt ở Đề bài, lỗi, kiểm tra.', { min: 0, max: 50, unit: '%' }],
+    ['mkt.mix_gap', 'Báo trụ cột nội dung lệch quá', 'So tỷ lệ bài thật với tỷ lệ muốn có. Tỷ lệ muốn có đặt ở Yêu cầu, lỗi, kiểm tra.', { min: 0, max: 50, unit: '%' }],
   ] },
   { title: 'Chi phí lấy từ đề xuất chi', Icon: IconCreditCard, rows: [
     ['mkt.expense_ads', 'Loại chi là nạp tài khoản quảng cáo', 'Dùng để đối chiếu với chi phí đã nhập, không cộng vào chi phí lần nữa.', { many: kinds.map(k => [k.code, k.name]) }],

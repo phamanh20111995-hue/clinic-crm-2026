@@ -26,7 +26,7 @@ export default function LuongDuyetPage({ onDirty }) {
   if (failed) return <><Head title="Luồng duyệt" /><LoadError onRetry={load} /></>
   if (!data) return <><Head title="Luồng duyệt" /><Loading /></>
 
-  const tabs = [...data.flows.map(f => ({ key: f.code, label: f.label })), { key: 'thu-tien', label: 'Xác nhận thu, cọc' }]
+  const tabs = [...data.flows.map(f => ({ key: f.code, label: f.label })), { key: 'ngan-sach', label: 'Tiền Marketing theo kế hoạch' }, { key: 'thu-tien', label: 'Xác nhận thu, cọc' }]
   const tab = (tabs.find(t => t.key === params.get('tab')) ?? tabs[0]).key
   const flow = data.flows.find(f => f.code === tab)
 
@@ -43,7 +43,7 @@ export default function LuongDuyetPage({ onDirty }) {
       {flow
         ? <FlowForm key={flow.code} flow={flow} who={data.who} roles={data.roles} isOwner={isOwner} onDirty={mark}
             onSaved={(f) => setData(d => ({ ...d, flows: d.flows.map(x => (x.code === f.code ? f : x)) }))} />
-        : <ThuTien isOwner={isOwner} onDirty={mark} />}
+        : <CongTac key={tab} {...(tab === 'ngan-sach' ? NGAN_SACH : THU_TIEN)} isOwner={isOwner} onDirty={mark} />}
     </>
   )
 }
@@ -167,22 +167,27 @@ const TACH = [
   ['sell.refund_separate', 'Người gửi hoặc duyệt phiếu hoàn không được tự ghi đã chi', 'Hoàn tiền khách luôn có ít nhất hai người.'],
   ['pay.expense_separate', 'Người duyệt đề xuất chi không được tự ghi đã chi', 'Bật khi có người khác giữ quyền ghi chi, nếu không phiếu sẽ kẹt.'],
 ]
-const KEYS = TACH.map(t => t[0])
-function ThuTien({ isOwner, onDirty }) {
-  const f = useSettingsForm(KEYS, null, onDirty)
+const THU_TIEN = { title: 'Tách người ghi, người duyệt, người chi', rows: TACH, note: 'Ai được xác nhận thì bật ở Phân quyền: "Xác nhận thu, tiền trả góp về" và "Xác nhận, trừ vào đơn, ghi mất cọc".' }
+const NGAN_SACH = { title: 'Đề xuất chi của Marketing so với kế hoạch tháng', note: 'Áp cho loại chi nạp quảng cáo và chi phí khác của Marketing. Khoản đã xin tính cả phiếu đang chờ. Các bước còn lại theo tab Đề xuất chi.', rows: [
+  ['mkt.budget_skip', 'Trong ngân sách thì bỏ bước Chủ doanh nghiệp', 'Chủ doanh nghiệp đã duyệt ngân sách ở Kế hoạch tháng.'],
+  ['mkt.budget_over', 'Vượt ngân sách hoặc chưa có kế hoạch thì thêm bước Chủ doanh nghiệp', 'Kể cả khoản nhỏ hơn mức phải qua Chủ doanh nghiệp.'],
+] }
+/** Trang chỉ gồm công tắc mà Chủ doanh nghiệp giữ. */
+function CongTac({ title, rows, note, isOwner, onDirty }) {
+  const f = useSettingsForm(rows.map(r => r[0]), null, onDirty)
   if (f.failed) return <LoadError onRetry={f.load} />
   if (!f.info) return <Loading />
   return (
     <>
       <section className="cd-card">
-        <div className="cd-ct"><span className="cd-ci"><IconShieldCheck size={17} /></span>Tách người ghi, người duyệt, người chi</div>
-        {TACH.map(([key, label, help]) => (
+        <div className="cd-ct"><span className="cd-ci"><IconShieldCheck size={17} /></span>{title}</div>
+        {rows.map(([key, label, help]) => (
           <div className="cd-row" key={key}>
             <div><b>{label}</b><div className="cd-mut cd-sm">{help} {!isOwner && 'Chỉ Chủ doanh nghiệp đổi được.'}</div></div>
             <Switch label={label} checked={f.value(key)} disabled={!isOwner || f.busy} onChange={v => f.set(key, v)} />
           </div>))}
       </section>
-      <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Ai được xác nhận thì bật ở Phân quyền: "Xác nhận thu, tiền trả góp về" và "Xác nhận, trừ vào đơn, ghi mất cọc". Cần ít nhất hai người có quyền này để không bị kẹt phiếu.</div>
+      <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />{note}</div>
       <SaveBar form={f} />
     </>
   )

@@ -18,7 +18,7 @@ import KhoTab from './tabs/KhoTab'
 import HoSoThueTab from './tabs/HoSoThueTab'
 import Luong3PTab from './tabs/Luong3PTab'
 import ChamCongTab from './tabs/ChamCongTab'
-import CaLamViecTab from '../schedule/tabs/CaLamViecTab'
+import Lich from '../schedule/don/Lich'
 
 const ACCENT = '#b45309'
 
@@ -35,7 +35,7 @@ const TABS = [
   { k: 'thue', perm: ['screen.ketoan'], l: 'Hồ sơ thuế', icon: IconFileCertificate },
   null,
   { k: 'chamcong', perm: ['attendance.manage'], l: 'Chấm công', icon: IconFingerprint },
-  { k: 'ca', perm: ['attendance.manage'], l: 'Ca làm việc', icon: IconCalendarTime },
+  { k: 'ca', perm: ['attendance.manage'], l: 'Lịch & ca', icon: IconCalendarTime },
   null,
   { k: 'tao_hd', perm: ['contracts.create'], l: 'Tạo HĐ', icon: IconFileInvoice },
 ]
@@ -113,7 +113,7 @@ export default function KetoanPage() {
         {tab === 'duyet'  && <div style={scrollWrap}><DuyetHDTab /></div>}
         {tab === 'thue'   && <div style={scrollWrap}><HoSoThueTab /></div>}
         {tab === 'chamcong' && <div style={scrollWrap}><ChamCongTab /></div>}
-        {tab === 'ca'     && <div style={scrollWrap}><CaLamViecTab /></div>}
+        {tab === 'ca'     && <div className="kh kh-page"><Lich all /></div>}
         {tab === 'tao_hd' && <div style={scrollWrap}><HoaDonTab /></div>}
       </div>
     </div>

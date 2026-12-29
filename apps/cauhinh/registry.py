@@ -86,6 +86,18 @@ def _code(v):
     return {'prefix': prefix, 'date': date, 'reset': reset, 'digits': digits}
 
 
+def _span(v):
+    """Khoảng giờ ['08:30', '12:00']."""
+    from datetime import time
+    try:
+        a, b = (time.fromisoformat(x) for x in v)
+    except (TypeError, ValueError):
+        raise ValueError('Giờ không hợp lệ.')
+    if len(v) != 2 or a >= b:
+        raise ValueError('Giờ sau phải lớn hơn giờ trước.')
+    return [f'{a:%H:%M}', f'{b:%H:%M}']
+
+
 def _slots(v):
     if not isinstance(v, list) or not v or any(isinstance(x, bool) or not isinstance(x, int) or not 0 <= x <= 23 for x in v):
         raise ValueError('Chọn ít nhất một khung giờ.')
@@ -98,6 +110,23 @@ def _expense_codes(v):
     if not isinstance(v, list) or any(x not in known for x in v):
         raise ValueError('Có loại chi không còn trong danh mục.')
     return [c for c in known if c in v]
+
+
+def _dept_groups(v):
+    """Nhóm bộ phận hay chọn cùng nhau khi thêm ngày nghỉ: [{name, depts}]."""
+    from .services import catalog_items
+    known, out = [i.code for i in catalog_items('work_dept')], []
+    if not isinstance(v, list) or len(v) > 10:
+        raise ValueError('Tối đa 10 nhóm.')
+    for g in v:
+        name = ' '.join(str(g.get('name') or '').split())[:60] if isinstance(g, dict) else ''
+        depts = g.get('depts') if isinstance(g, dict) else None
+        if not name or not isinstance(depts, list) or any(x not in known for x in depts):
+            raise ValueError('Nhóm phải có tên và các bộ phận có trong danh mục.')
+        if any(name.lower() == x['name'].lower() for x in out):
+            raise ValueError(f'Có hai nhóm cùng tên "{name}".')
+        out.append({'name': name, 'depts': [c for c in known if c in depts]})
+    return out
 
 
 def _lead_codes(v):
@@ -147,8 +176,26 @@ SETTINGS = {
     'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    # Ngày nghỉ, nghỉ phép (luật: apps/attendance/off.py)
+    'work.groups': Def([{'name': 'Khối văn phòng', 'depts': ['mkt', 'seeding', 'truc', 'tele', 'cskh', 'ke_toan', 'hcns']},
+                        {'name': 'Khối cơ sở', 'depts': ['sale', 'le_tan', 'bs', 'ktv', 'quan_ly']}], _dept_groups, 'Nhóm bộ phận khi thêm ngày nghỉ', per_clinic=False),
+    'work.notice_days': Def(3, _int(0, 30), 'Báo người được nghỉ trước mấy ngày', per_clinic=False),
+    'work.leave_off': Def(True, _bool, 'Hạn việc tránh cả ngày nghỉ phép đã duyệt', per_clinic=False),
+    # Tiền Marketing theo kế hoạch tháng (luật: apps/contracts/budget.py)
+    'mkt.budget_skip': Def(True, _bool, 'Trong ngân sách thì bỏ bước Chủ doanh nghiệp', per_clinic=False, owner_only=True),
+    'mkt.budget_over': Def(True, _bool, 'Vượt ngân sách hoặc chưa có kế hoạch thì thêm bước Chủ doanh nghiệp', per_clinic=False, owner_only=True),
     # Marketing
-    'mkt.brief_min': Def(4, _int(0, 20), 'Đề bài cần ít nhất mấy mục mới bắt đầu làm', per_clinic=False),
+    'mkt.holiday': Def(True, _bool, 'Hạn việc bỏ qua ngày nghỉ của người làm', per_clinic=False),
+    'mkt.brief_min': Def(0, _int(0, 20), 'Loại việc có mục đề bài thì cần ít nhất mấy mục mới bắt đầu làm', per_clinic=False),
+    # giờ làm và hạn (luật: apps/marketing/clock.py)
+    'mkt.work_am': Def(['08:30', '12:00'], _span, 'Giờ làm buổi sáng của Marketing', per_clinic=False),
+    'mkt.work_pm': Def(['13:30', '17:30'], _span, 'Giờ làm buổi chiều của Marketing', per_clinic=False),
+    'mkt.work_off': Def([6], _weekdays, 'Ngày nghỉ trong tuần của Marketing', per_clinic=False),
+    'mkt.remind': Def(2, _int(0, 24), 'Báo người làm trước hạn mấy giờ làm việc', per_clinic=False),
+    'mkt.clash': Def(True, _bool, 'Báo khi giao việc trùng giờ', per_clinic=False),
+    'mkt.real_last': Def(30, _int(5, 200), 'Thời gian làm thật lấy từ mấy lần gần nhất', per_clinic=False),
+    'mkt.real_min': Def(5, _int(1, 50), 'Có từ mấy lần làm mới hiện thời gian làm thật', per_clinic=False),
+    'mkt.real_gap': Def(20, _int(5, 200), 'Thời gian làm thật lệch quá mấy % thì tô đỏ', per_clinic=False),
     'mkt.need_version': Def(False, _bool, 'Phải nộp bản làm mới được gửi duyệt', per_clinic=False),
     'mkt.need_consent': Def(True, _bool, 'Có ảnh khách thì phải có đồng ý dùng ảnh mới được đăng', per_clinic=False),
     'mkt.fix_block': Def(True, _bool, 'Còn ghi chú sửa chưa xong thì không chuyển bước', per_clinic=False),
@@ -238,7 +285,7 @@ SETTINGS = {
     'code.refund': Def(_c('HT', '', 'none', 4), _code, 'Mã phiếu hoàn tiền'),
     'code.expense': Def(_c('DXC', '', 'none', 4), _code, 'Mã đề xuất chi'),
     'code.mkt_task': Def(_c('ND', '', 'none', 4), _code, 'Mã việc Marketing', per_clinic=False),
-    'code.mkt_request': Def(_c('YC', '', 'none', 4), _code, 'Mã yêu cầu Marketing', per_clinic=False),
+    'code.mkt_request': Def(_c('YC', '', 'none', 4), _code, 'Mã nhờ bộ phận khác', per_clinic=False),
     'code.mkt_seed': Def(_c('SD', '', 'none', 4), _code, 'Mã bài seeding', per_clinic=False),
     'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
 }

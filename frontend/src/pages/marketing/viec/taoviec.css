@@ -1,0 +1,18 @@
+.tv-x { border: 1px solid var(--ln); border-radius: 10px; padding: 12px; display: grid; gap: 9px; align-content: start; min-width: 0 }
+.tv-x.fo { padding: 0; gap: 0 } .tv-x.fo > div { margin: 0 12px 12px; display: grid; gap: 9px; min-width: 0 }
+.kh .tv-h { border: 0; background: none; display: flex; gap: 9px; padding: 12px; text-align: left; align-items: flex-start } .tv-h svg { margin-top: 2px; flex: none } .tv-h > span { display: grid; gap: 2px }
+.tv-w { display: grid; gap: 6px }
+.tv-s { display: grid; grid-template-columns: minmax(0, 1fr) 150px 200px 130px; gap: 10px; align-items: center } .tv-s.hd, .tv-c.hd { color: var(--mu); font-size: 12.5px }
+.tv-d { display: inline-flex; gap: 6px } .tv-d input { width: 66px } .tv-d select { width: 78px } .kh .tv-d .ed { color: var(--c1); border-color: var(--c1); font-weight: 600 }
+.kh .kh-in.tv-bad { border-color: var(--rd); color: var(--rd) }
+.tv-k { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--wab); color: #78350f; border-radius: 8px; padding: 7px 10px; font-size: 12.5px } .tv-k .kh-btn { flex: none }
+.tv-r { display: flex; gap: 8px; align-items: flex-start } .tv-r > div { flex: 1; min-width: 0; display: grid; gap: 6px }
+.tv-b { display: grid; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 8px } .kh .tv-b > .kh-btn, .kh .tv-b > select { width: 100%; height: 34px; justify-content: center; text-align: center; font-weight: 500; font-size: 13px; cursor: pointer }
+.tv-c { display: grid; grid-template-columns: 30px 62px minmax(0, 1fr) minmax(0, 1fr) 130px 62px; gap: 8px; align-items: start } .tv-c.anh { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 130px 62px }
+.tv-c > b { padding-top: 7px } .tv-c > span:last-child { display: flex } .tv-c .kh-ic:disabled { opacity: .3 }
+.tv-i { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 7px 12px } .tv-i > span { overflow-wrap: anywhere }
+.kh-body .tv-l, .tv-l { padding: 14px; display: grid; gap: 10px; margin-bottom: 9px; overflow: visible }
+@media (max-width: 700px) {
+  .tv-s { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .tv-s.hd, .tv-c.hd { display: none } .tv-k { flex-wrap: wrap }
+  .tv-c, .tv-c.anh { grid-template-columns: 30px 1fr 62px; border-bottom: 1px solid var(--ln2); padding-bottom: 10px } .tv-c textarea, .tv-c select { grid-column: 1 / -1 } .tv-c > span:last-child { grid-row: 1; grid-column: 3 }
+}

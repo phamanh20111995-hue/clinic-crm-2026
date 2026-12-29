@@ -8,7 +8,7 @@ import { Head, Loading, LoadError } from './ui'
 
 /** Khung chung cho trang chỉ gồm các quy tắc bật tắt, chọn, nhập số. blocks khai ở quyDinh.js.
  *  rows: [khoá, tên, giải thích, kiểu?] — kiểu: xem Control.jsx.
- *  children(f): phần riêng của trang, dùng chung nút Lưu. */
+ *  children(f, cơ sở đang chọn): phần riêng của trang, dùng chung nút Lưu. */
 export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirty }) {
   const keys = [...blocks.flatMap(b => b.rows.map(r => r[0])), ...(extraKeys ?? [])]
   const [clinics, setClinics] = useState([])
@@ -41,7 +41,7 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
             )
           })}
         </section>
-      ))}{children?.(f)}</>}
+      ))}{children?.(f, clinic)}</>}
       <SaveBar form={f} />
     </>
   )

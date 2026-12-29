@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { IconX, IconUpload } from '@tabler/icons-react'
+import ClosedNote from '../../../components/common/ClosedNote'
 import { logCall, createReturnRequest, createAppointment, getServices } from '../../../api/tele'
 import toast from 'react-hot-toast'
 
@@ -243,6 +244,7 @@ export default function LogCallModal({ customer, onClose, onDone, accent = '#036
                     </p>
                   )}
 
+                  <ClosedNote date={apptDate} time={apptTime} onPick={setApptDate} style={{ marginBottom: 8 }} />
                   {/* Service dropdown */}
                   <div>
                     <label style={{ fontSize: 12, color: '#374151', display: 'block', marginBottom: 4 }}>Dịch vụ</label>

@@ -398,11 +398,11 @@ def media_view(request):
     ids = {pk for x in by.values() for k, pk in (*x['video'], *x['image']) if k == 't'}
     back = dict(T.objects.filter(pk__in=ids).values_list('pk', 'back_count'))
     ontime = defaultdict(lambda: [0, 0])
-    for who, due, at in S.objects.filter(assignee__in=list(by), done_at__isnull=False).exclude(task__status=T.CANCELLED).values_list('assignee', 'due', 'done_at'):
+    for who, due, at in S.objects.filter(assignee__in=list(by), done_at__isnull=False).exclude(task__status=T.CANCELLED).values_list('assignee', 'end', 'done_at'):
         day = timezone.localtime(at).date()
         if (not start or day >= start) and (not end or day <= end):
             ontime[who][0] += 1
-            ontime[who][1] += day <= due
+            ontime[who][1] += at <= due
     pv, pi, avg = get_setting('mkt.point_video'), get_setting('mkt.point_image'), lambda a: round(sum(a) / len(a)) if a else None
     people = [{'id': k, 'name': x['name'], 'video': len(x['video']), 'image': len(x['image']), 'points': len(x['video']) * pv + len(x['image']) * pi,
                'on_time': round(ontime[k][1] / ontime[k][0] * 100) if ontime[k][0] else None, 'back': sum(back.get(pk, 0) for t, pk in (*x['video'], *x['image']) if t == 't'),
@@ -449,7 +449,7 @@ def meeting_view(request):
                      max(d for d in (month, x.start, i.program.start) if d), i.program.end, month)
         if h and h['level'] == 'rd':
             lines.append({'program': i.program_id, 'name': f'{i.program.name}, {catalog_name("mkt_platform", x.platform)}', 'text': h['text']})
-    late = Counter(S.objects.filter(task__status__in=T.OPEN, order=F('task__current'), due__lt=today).values_list('name', flat=True))
+    late = Counter(S.objects.filter(task__status__in=T.OPEN, order=F('task__current'), end__lt=timezone.now()).values_list('name', flat=True))
     ads = [{'id': a['id'], 'angle': f'{a["angle"]}, bản {a["version"]}', 'verdict': a['verdict']} for a in ad_rows(AdCreative.objects.filter(is_off=False)) if a['verdict'][0] in JUDGED]
     done_from = timezone.now() - week
     decisions = Decision.objects.select_related('user')

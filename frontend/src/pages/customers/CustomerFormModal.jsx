@@ -1,3 +1,4 @@
+import ClosedNote from '../../components/common/ClosedNote'
 import { useState, useEffect, useRef } from 'react'
 import Modal from '../../components/ui/Modal'
 import { createCustomer, updateCustomer, checkPhone } from '../../api/customers'
@@ -253,6 +254,7 @@ export default function CustomerFormModal({ onClose, customer, onSaved }) {
               disabled={!canEditInfo} style={!canEditInfo ? lockStyle : undefined}
               onChange={(e) => set('appointment_time', e.target.value)} />
           </div>
+          {canEditInfo && form.appointment_date && <div style={{ gridColumn: '1 / -1' }}><ClosedNote date={form.appointment_date} time={form.appointment_time} onPick={d => set('appointment_date', d)} /></div>}
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Tỉnh/TP</label>

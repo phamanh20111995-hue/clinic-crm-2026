@@ -2,12 +2,13 @@
 
 cho (chờ đề bài) -> lam (đi từng bước) -> xong (đã đăng) · huy (đã huỷ). Đường lùi: trả lại bước trước,
 mở lại bài đã đăng, khôi phục việc đã huỷ. Mọi hàm chạy trong transaction, việc đã khoá dòng."""
-from datetime import timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError as DjangoError
 from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -18,6 +19,7 @@ from apps.chat.notifications import notify_event
 from apps.quyen.registry import OWNER
 from apps.quyen.services import can, scope, users_with_q
 
+from .clock import Clock
 from .models import ContentTask, FixNote, MktRequest, TaskStep
 
 T, S = ContentTask, TaskStep
@@ -34,7 +36,7 @@ class Team:
     def __init__(self):
         self.depts = {i.code: i for i in catalog_items('mkt_dept')}
         users = list(User.objects.filter(is_active=True).order_by('first_name', 'email'))
-        self.people = {}
+        self.people, self.clock = {}, Clock()
         for code, i in self.depts.items():
             members, roles = i.data.get('members') or [], i.data.get('roles') or []
             self.people[code] = [u for u in users if (u.pk in members if members else u.role in roles)]
@@ -110,16 +112,82 @@ def _tell_turn(task, step, team, by):
     _tell('mkt_step', f'Tới lượt: {step.name}' if not step.assignee_id else f'Tới lượt bạn: {step.name}', task, people, by)
 
 
+# ---- giờ, hạn ----
+def publish_at(day, at, clock):
+    """Giờ đăng; chưa ghi giờ thì hết giờ làm hôm đó."""
+    return datetime.combine(day, at, clock.tz) if at else clock.close(day)
+
+
+def late_of(step, clock, now=None):
+    """Trễ bao nhiêu phút làm việc, 0 là chưa trễ. Quá hạn mà chưa tới giờ làm thì tính là 1."""
+    now = now or timezone.now()
+    return max(1, clock.between(step.end, now, step.assignee_id)) if step and step.end and step.end < now else 0
+
+
+def lay(rows, end, clock):
+    """Xếp hạn lùi từ giờ đăng, tránh ngày nghỉ của người làm từng bước. rows: [{minutes, assignee}], thêm start, end cho từng bước.
+    Giờ đăng do người đặt nên giữ nguyên dù hôm đó người đăng nghỉ."""
+    for n, x in enumerate(reversed(rows)):
+        who = x.get('assignee')
+        x['end'] = clock.settle(end, who) if n and who else end
+        end = x['start'] = clock.back(x['end'], x['minutes'], who)
+    return rows
+
+
+def pin(rows, key, at, end, clock):
+    """Đặt hạn cho một bước: bước ngay sau nhận phần giờ còn lại, các bước trước dời theo."""
+    lay(rows, end, clock)
+    n = next((i for i, x in enumerate(rows) if x['key'] == key), None)
+    if n is None or n == len(rows) - 1:
+        fail('Hạn của bước cuối theo ngày, giờ đăng.')
+    if at > rows[n + 1]['end']:
+        fail(f'Phải trước {rows[n + 1]["end"]:%H:%M %d/%m}, hạn của bước "{rows[n + 1]["name"]}".')
+    rows[n + 1]['minutes'] = clock.between(at, rows[n + 1]['end'], rows[n + 1].get('assignee'))
+    return lay(rows, end, clock)
+
+
+def _minutes(raw, name):
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 0 <= raw <= 30000:
+        fail(f'Thời gian làm của bước "{name}" không hợp lệ.')
+    return raw
+
+
+def _windows(skip=None):
+    """Ai đang bận việc nào, từ giờ nào tới giờ nào."""
+    clock, out = Clock(), defaultdict(list)
+    qs = S.objects.filter(task__status__in=T.OPEN, order__gte=F('task__current'), assignee__isnull=False, end__gte=timezone.now()).select_related('task')
+    for s in qs.exclude(task=skip) if skip else qs:
+        out[s.assignee_id].append((clock.back(s.end, s.minutes, s.assignee_id), s.end, s))
+    return out
+
+
+def clashes(rows, team, user, skip=None):
+    """Bước nào giao cho người đang kín việc, và ai cùng bộ phận còn rảnh. Chỉ báo, không chặn."""
+    if not get_setting('mkt.clash'):
+        return {}
+    busy, clock, names, out = _windows(skip), team.clock, scope(user, 'mkt.read') in ('all', 'team'), {}
+
+    def hits(person, x):
+        return [(clock.between(max(a, x['start']), min(b, x['end']), person), b, s) for a, b, s in busy.get(person, []) if a < x['end'] and b > x['start']]
+    for x in rows:
+        found = [h for h in hits(x['assignee'], x) if h[0]] if x['assignee'] and x['minutes'] else []
+        if found:
+            free = next((u for u in team.people.get(x['dept'], []) if u.pk != x['assignee'] and not any(h[0] for h in hits(u.pk, x))), None)
+            out[x['key']] = {'items': [{'title': s.task.title if names else 'việc khác', 'end': b} for _, b, s in found[:3]], 'more': max(0, len(found) - 3),
+                             'minutes': min(x['minutes'], sum(h[0] for h in found)), 'free': {'id': free.pk, 'name': free.display_name} if free else None}
+    return out
+
+
 # ---- quy trình ----
-def _plan(type_code, medical, due):
-    """Các bước của loại việc kèm hạn, tính lùi từ ngày đăng."""
+def _plan(type_code, medical, clock, minutes=None):
+    """Các bước của loại việc kèm thời gian làm. minutes: {key bước: số phút} sửa riêng cho việc này."""
     steps = [x for x in catalog_data('mkt_type', type_code).get('steps', []) if not x['cond'] or medical]
     if not steps:
         fail('Loại việc này chưa có quy trình. Đặt trong Cài đặt, Marketing, Quy trình.')
-    out = []
-    for x in reversed(steps):
-        out.insert(0, {**x, 'due': due})
-        due -= timedelta(days=x['days'])
+    minutes, out = minutes or {}, []
+    for x in steps:
+        base = clock.minutes(x)
+        out.append({**x, 'base': base, 'minutes': _minutes(minutes[x['key']], x['name']) if x['key'] in minutes else base})
     return out
 
 
@@ -144,29 +212,106 @@ def _writer_posts(task, team, step, before):
             s.save(update_fields=['assignee'])
 
 
-def preview(type_code, medical, due, team):
-    out, plan = [], _plan(type_code, medical, due)
-    for x, who in zip(plan, _defaults(plan, team)):
-        out.append({'key': x['key'], 'name': x['name'], 'dept': x['dept'], 'kind': x['kind'], 'due': x['due'],
-                    'assignee': who.pk if who else None, 'assignee_name': who.display_name if who else ''})
+def preview(user, team, data, task=None):
+    """Xem trước các bước, hạn, người làm, trùng việc. Chưa có việc thì theo loại việc; có rồi thì các bước chưa xong.
+    data: {type, medical, due, time, who: {key: id}, minutes: {key: phút}, pin: {key, end}}"""
+    clock, who, end = team.clock, data['who'], publish_at(data['due'], data['time'], team.clock)
+    if task:
+        rows = [{'key': s.key, 'name': s.name, 'dept': s.dept, 'kind': s.kind, 'src': s.src, 'base': s.minutes, 'assignee': s.assignee_id,
+                 'minutes': _minutes(data['minutes'][s.key], s.name) if s.key in data['minutes'] else s.minutes} for s in task.steps.all() if s.order >= task.current]
+    else:
+        rows = _plan(data['type'], data['medical'], clock, data['minutes'])
+        for x, u in zip(rows, _defaults(rows, team, who)):
+            x['assignee'] = u.pk if u else None
+    for x in rows:
+        x['assignee'] = who.get(x['key'], x['assignee'])
+    lay(rows, end, clock) if not data['pin'] else pin(rows, *data['pin'], end, clock)
+    names, clash = {u.pk: u.display_name for p in team.people.values() for u in p}, clashes(rows, team, user, task)
+    keys = ('key', 'name', 'dept', 'kind', 'src', 'base', 'minutes', 'start', 'end', 'assignee')
+    return {'steps': [{**{k: x[k] for k in keys}, 'assignee_name': names.get(x['assignee'], ''), 'clash': clash.get(x['key'])} for x in rows],
+            'start': clock.opening(rows[0]['start'], rows[0]['assignee']), 'end': end, 'late': rows[0]['start'] < timezone.now() if not task else any(x['end'] < timezone.now() for x in rows)}
+
+
+def build_steps(task, team, who=None, minutes=None):
+    """who: {key bước: id người} chọn tay lúc tạo; không chọn thì theo mặc định của bộ phận. minutes: {key bước: phút} đổi riêng cho việc này."""
+    who, clock = who or {}, team.clock
+    plan, rows = _plan(task.type, task.medical or task.has_customer, clock, minutes), []
+    auto = _defaults(plan, team, who)
+    for n, x in enumerate(plan):
+        x['assignee'] = who[x['key']] if x['key'] in who else auto[n].pk if auto[n] else None
+    lay(plan, publish_at(task.due, task.time, clock), clock)
+    for x in plan:
+        if x['key'] in who:
+            if x['assignee'] is not None and not team.anywhere(x['assignee']):
+                fail(f'Người làm bước "{x["name"]}" không thuộc Marketing.')
+        rows.append(S(task=task, order=len(rows), key=x['key'], name=x['name'], dept=x['dept'], kind=x['kind'], minutes=x['minutes'], src=x['src'],
+                      strict=x['strict'], shoot=x.get('shoot', False), due=timezone.localtime(x['end']).date(), end=x['end'], assignee_id=x['assignee']))
+    S.objects.bulk_create(rows)
+
+
+def _set_end(step, end, minutes=None):
+    """Hạn mới của một bước. Trả True nếu có đổi. Đổi hạn thì được nhắc lại từ đầu."""
+    minutes = step.minutes if minutes is None else minutes
+    if (step.end, step.minutes) == (end, minutes):
+        return False
+    moved = step.end != end
+    step.end, step.minutes, step.due = end, minutes, timezone.localtime(end).date()
+    if moved:
+        step.warned = 0
+    step.save(update_fields=['end', 'minutes', 'due', 'warned'])
+    return moved
+
+
+def _relay(task, team, minutes=None):
+    """Xếp lại hạn các bước chưa xong theo ngày, giờ đăng hiện tại. Trả các bước có hạn thay đổi."""
+    clock, steps, minutes = team.clock, [s for s in task.steps.all() if s.order >= task.current], minutes or {}
+    rows = lay([{'step': s, 'assignee': s.assignee_id, 'minutes': minutes.get(s.pk, s.minutes)} for s in steps], publish_at(task.due, task.time, clock), clock)
+    return [x['step'] for x in rows if _set_end(x['step'], x['end'], x['minutes'])]
+
+
+def _tell_due(task, steps, by):
+    """Mỗi người một tin, ghi hạn mới của bước gần nhất."""
+    first = {}
+    for s in steps:
+        if s.assignee_id:
+            first.setdefault(s.assignee_id, s)
+    for s in first.values():
+        _tell('mkt_due', f'Đổi hạn: {s.name}', task, [s.assignee], by, body=f'{task.code} {task.title}. Xong trước {timezone.localtime(s.end):%H:%M %d/%m}')
+
+
+def _hit(clock, step):
+    """Hạn của bước đang rơi vào lúc người làm nghỉ."""
+    return bool(step.assignee_id) and clock.settle(step.end, step.assignee_id) != step.end
+
+
+def off_steps(clock, people, first, last):
+    """Các bước chưa xong mà hạn rơi vào ngày nghỉ của người làm: [(bước, hạn mới hoặc None nếu xếp lại thì không còn kịp)].
+    Hạn mới tính cho cả việc, đúng như khi lưu. Bước cuối theo giờ đăng nên không tính."""
+    qs = S.objects.filter(task__status__in=T.OPEN, order__gte=F('task__current'), assignee__in=people, end__date__range=(first, last), end__gt=timezone.now()).select_related('task', 'assignee')
+    out, now = [], timezone.now()
+    plans = {}
+    for s in qs.order_by('task', 'order'):
+        t = s.task
+        if t.pk not in plans:
+            steps = [x for x in t.steps.all() if x.order >= t.current]
+            plans[t.pk] = (steps[-1].order, dict(zip((x.pk for x in steps), lay([{'assignee': x.assignee_id, 'minutes': x.minutes} for x in steps], publish_at(t.due, t.time, clock), clock))))
+        final, rows = plans[t.pk]
+        if s.order < final and _hit(clock, s):
+            out.append((s, None if any(x['end'] < now for x in rows.values()) else rows[s.pk]['end']))
     return out
 
 
-def build_steps(task, team, who=None):
-    """who: {key bước: id người} chọn tay lúc tạo; không chọn thì theo mặc định của bộ phận."""
-    who = who or {}
-    rows, plan = [], _plan(task.type, task.medical or task.has_customer, task.due)
-    auto = _defaults(plan, team, who)
-    for n, x in enumerate(plan):
-        if x['key'] in who:
-            person = who[x['key']]
-            if person is not None and not team.anywhere(person):
-                fail(f'Người làm bước "{x["name"]}" không thuộc Marketing.')
-        else:
-            person = auto[n].pk if auto[n] else None
-        rows.append(S(task=task, order=n, key=x['key'], name=x['name'], dept=x['dept'], kind=x['kind'], days=x['days'],
-                      strict=x['strict'], shoot=x.get('shoot', False), due=x['due'], assignee_id=person))
-    S.objects.bulk_create(rows)
+def avoid_off(people, first, last, user):
+    """Có người nghỉ thêm: việc nào có hạn trúng ngày nghỉ thì xếp lại cả việc. Xếp lại mà không còn kịp thì giữ nguyên. Trả số việc đã xếp."""
+    team, n = Team(), 0
+    ids = {s.task_id for s, end in off_steps(team.clock, people, first, last) if end}
+    for t in T.objects.select_for_update().filter(pk__in=ids):
+        moved = _relay(t, team)
+        if moved:
+            n += 1
+            log(user, 'mkt.due', t, summary='Xếp lại hạn để tránh ngày nghỉ')
+            _tell_due(t, moved, user)
+    return n
 
 
 def brief_count(task):
@@ -175,9 +320,12 @@ def brief_count(task):
 
 
 def brief_missing(task):
-    """Còn thiếu bao nhiêu mục đề bài. Danh mục có ít mục hơn mức yêu cầu thì chỉ đòi đủ số mục đang có."""
-    have, total = brief_count(task)
-    return max(0, min(get_setting('mkt.brief_min'), total) - have)
+    """Còn thiếu mấy mục mới bắt đầu được: ô Yêu cầu, và các mục đề bài nếu loại việc có dùng."""
+    out = 0 if task.need.strip() else 1
+    if catalog_data('mkt_type', task.type).get('brief'):
+        have, total = brief_count(task)
+        out += max(0, min(get_setting('mkt.brief_min'), total) - have)
+    return out
 
 
 def lock(pk, user, team):
@@ -198,10 +346,11 @@ def _here(task, step_id):
 
 
 def start(task, user, team, step):
+    if not task.need.strip():
+        fail('Chưa có yêu cầu. Ghi muốn làm gì rồi mới bắt đầu.')
     missing = brief_missing(task)
     if missing:
-        have, total = brief_count(task)
-        fail(f'Đề bài mới có {have} trên {total} mục, còn thiếu {missing}.')
+        fail(f'Đề bài còn thiếu {missing} mục.')
     task.status, task.step_since = T.DOING, timezone.now()
     task.save(update_fields=['status', 'step_since'])
     log(user, 'mkt.start', task, summary='Bắt đầu làm')
@@ -225,6 +374,8 @@ def advance(task, user, team, step_id, links=None, checks=None):
     after = following[0] if following else None
     if step.kind == S.WORK and after and after.kind == S.REVIEW and get_setting('mkt.need_version') and not task.versions.exists():
         fail('Chưa nộp bản nào để duyệt.')
+    if after and after.src and not task.sources.exists():
+        fail(f'Thêm tư liệu gốc trước khi chuyển sang "{after.name}".')
     if task.has_customer and not task.consent and get_setting('mkt.need_consent') and (
             step.kind == S.PUBLISH or after is None or after.kind == S.PUBLISH):
         fail('Bài có ảnh khách nhưng chưa có đồng ý dùng ảnh.')
@@ -232,7 +383,8 @@ def advance(task, user, team, step_id, links=None, checks=None):
         _publish(task, links or {}, checks or [])
     now = timezone.now()
     step.done_at, step.done_by = now, user
-    step.save(update_fields=['assignee', 'done_at', 'done_by'])
+    step.worked = (step.worked or 0) + team.clock.between(task.step_since, now, step.assignee_id)
+    step.save(update_fields=['assignee', 'done_at', 'done_by', 'worked'])
     task.current, task.step_since = step.order + 1, now
     if after is None:
         task.status, task.finished_at = T.DONE, now
@@ -287,13 +439,15 @@ def send_back(task, user, team, step_id, to_id, error, text, at=''):
         fail('Ghi cần sửa gì.')
     if not any(i.code == error and i.is_active for i in catalog_items('mkt_error')):
         fail('Chọn loại lỗi.')
-    now, today = timezone.now(), timezone.localdate()
+    now = timezone.now()
+    step.worked = (step.worked or 0) + team.clock.between(task.step_since, now, step.assignee_id)
+    step.save(update_fields=['worked'])
     for s in steps:
         if s.order >= to.order:
             s.done_at = s.done_by = None
             if s is to:
-                s.due = max(s.due, today + timedelta(days=s.days))     # cho lại đủ ngày để sửa, ngày đăng giữ nguyên
-            s.save(update_fields=['done_at', 'done_by', 'due'])
+                _set_end(s, max(s.end, team.clock.ahead(now, s.minutes, s.assignee_id)))     # cho lại đủ giờ để sửa, giờ đăng giữ nguyên
+            s.save(update_fields=['done_at', 'done_by'])
     task.current, task.step_since, task.back_count = to.order, now, task.back_count + 1
     task.save(update_fields=['current', 'step_since', 'back_count'])
     FixNote.objects.create(task=task, error=error, at=at.strip()[:80], text=text.strip()[:500], from_step=step.name, created_by=user)
@@ -321,21 +475,129 @@ def assign(task, user, team, step_id, person_id):
         _tell_turn(task, step, team, user)
 
 
-def move_due(task, user, day):
-    """Đổi ngày đăng: các bước chưa xong dời theo đúng số ngày."""
+def move_due(task, user, team, day, at=False):
+    """Đổi ngày đăng, giờ đăng: các bước chưa xong xếp lại. at=False là giữ giờ cũ."""
     need_manage(user)
     if task.status not in T.OPEN:
         fail('Việc này đã đóng.')
-    shift = day - task.due
-    if not shift:
+    old = (task.due, task.time)
+    task.due, task.time = day, task.time if at is False else at
+    if (task.due, task.time) == old:
         return
-    for s in task.steps.all():
-        if s.order >= task.current:
-            s.due += shift
-            s.save(update_fields=['due'])
-    log(user, 'mkt.due', task, summary='Đổi ngày đăng', changes={'due': [task.due.isoformat(), day.isoformat()]})
-    task.due = day
-    task.save(update_fields=['due'])
+    task.save(update_fields=['due', 'time'])
+    show = lambda d, t: f'{d:%d/%m/%Y}' + (f' {t:%H:%M}' if t else '')
+    log(user, 'mkt.due', task, summary='Đổi ngày đăng', changes={'due': [show(*old), show(task.due, task.time)]})
+    _tell_due(task, _relay(task, team), user)
+
+
+def _hm(m, clock):
+    return f'{m / clock.day:.4g} ngày'.replace('.', ',') if m >= clock.day else f'{m / 60:.3g} giờ'.replace('.', ',')
+
+
+def replan(task, user, team, day, at, rows):
+    """Lưu cả bảng Giao người, đổi hạn một lần. rows: [{key, minutes, person}] của các bước chưa xong."""
+    need_manage(user)
+    if task.status not in T.OPEN:
+        fail('Việc này đã đóng.')
+    if day < timezone.localdate() and day != task.due:
+        fail('Ngày đăng đã qua.')
+    steps, minutes, changes = {s.key: s for s in task.steps.all() if s.order >= task.current}, {}, {}
+    if {x['key'] for x in rows} != set(steps):
+        fail('Việc vừa sang bước khác. Tải lại để xem.')
+    for x in rows:
+        s = steps[x['key']]
+        minutes[s.pk] = _minutes(x['minutes'], s.name)
+        if minutes[s.pk] != s.minutes:
+            changes[f'{s.name}, thời gian làm'] = [_hm(s.minutes, team.clock), _hm(minutes[s.pk], team.clock)]
+    for x in rows:                                           # đổi người trước để báo hạn mới cho đúng người
+        if x['person'] != steps[x['key']].assignee_id:
+            assign(task, user, team, steps[x['key']].pk, x['person'])
+    old, new = (task.due, task.time), (day, at)
+    if old != new:
+        show = lambda d, t: f'{d:%d/%m/%Y}' + (f' {t:%H:%M}' if t else '')
+        changes['due'] = [show(*old), show(*new)]
+        task.due, task.time = new
+        task.save(update_fields=['due', 'time'])
+    task = T.objects.get(pk=task.pk)
+    moved = _relay(task, team, minutes)
+    if changes:
+        log(user, 'mkt.due', task, summary='Đổi hạn', changes=changes)
+    _tell_due(task, moved, user)
+
+
+
+# ---- cứu việc trễ ----
+def tight(task, team):
+    """Bước đang làm đã trễ, hoặc phần giờ còn lại không đủ cho các bước sau."""
+    steps = [s for s in task.steps.all() if s.order >= task.current]
+    if task.status != T.DOING or len(steps) < 2:
+        return False
+    return steps[0].end < timezone.now() or any(a.end > b.end for a, b in zip(steps, steps[1:]))
+
+
+def rescue(task, team, need):
+    """Bước đang làm cần thêm `need` phút nữa. Hai cách: giữ giờ đăng và rút giờ các bước sau, hoặc lùi ngày đăng. Chỉ tính, không lưu."""
+    clock, steps = team.clock, [s for s in task.steps.all() if s.order >= task.current]
+    done, rest = clock.ahead(timezone.now(), need, steps[0].assignee_id), steps[1:]
+    want, have = sum(s.minutes for s in rest), clock.between(done, publish_at(task.due, task.time, clock))
+    rate = min(1, have / want) if want else 1
+    cut = {s.pk: s.minutes if rate == 1 else min(s.minutes, max(30, int(s.minutes * rate // 30 * 30))) for s in rest}
+    day = max(task.due, timezone.localdate())
+    for _ in range(366):
+        rows = lay([{'minutes': s.minutes, 'assignee': s.assignee_id} for s in steps], publish_at(day, task.time, clock), clock)
+        if rows[0]['end'] >= done and day.weekday() not in clock.off:
+            break
+        day += timedelta(days=1)
+    return {'done': done, 'want': want, 'have': have, 'rate': rate, 'cut': cut, 'ok': have > 0 and sum(cut.values()) <= have, 'day': day}
+
+
+def rescue_view(task, team, need):
+    x = rescue(task, team, need)
+    steps = [s for s in task.steps.all() if s.pk in x['cut']]
+    return {'done': x['done'], 'want': x['want'], 'have': x['have'], 'rate': round(x['rate'], 2), 'ok': x['ok'], 'due': x['day'], 'moved': x['day'] != task.due,
+            'steps': [{'name': s.name, 'from': s.minutes, 'to': x['cut'][s.pk]} for s in steps]}
+
+
+def apply_rescue(task, user, team, need, how):
+    need_manage(user)
+    if not tight(task, team):
+        fail('Việc này không còn trễ. Tải lại để xem.')
+    x = rescue(task, team, need)
+    if how == 'keep':
+        if not x['ok']:
+            fail('Không còn đủ giờ cho các bước sau. Lùi ngày đăng.')
+        moved = _relay(task, team, x['cut'])
+        log(user, 'mkt.due', task, summary='Giữ giờ đăng, rút giờ các bước sau')
+    elif how == 'move':
+        old, task.due = task.due, x['day']
+        task.save(update_fields=['due'])
+        moved = _relay(task, team)
+        log(user, 'mkt.due', task, summary='Lùi ngày đăng vì có bước trễ', changes={'due': [f'{old:%d/%m/%Y}', f'{task.due:%d/%m/%Y}']})
+    else:
+        fail('Chọn một cách.')
+    _tell_due(task, moved, user)
+
+
+def remind():
+    """Báo bước sắp tới hạn và bước đã trễ, mỗi hạn báo một lần. Chạy khi có người mở Marketing và theo lệnh lay_so."""
+    now, clock, soon, bosses = timezone.now(), Clock(), get_setting('mkt.remind') * 60, None
+    qs = S.objects.filter(task__status=T.DOING, order=F('task__current'), end__lte=now + timedelta(days=10)).exclude(warned=2).select_related('task', 'assignee')
+    n = 0
+    for s in qs[:300]:
+        level = 2 if s.end < now else 1 if soon and not s.warned and clock.between(now, s.end, s.assignee_id) <= soon else 0
+        if not level or not S.objects.filter(pk=s.pk, warned=s.warned).update(warned=level):      # hai người mở cùng lúc thì chỉ một bên báo
+            continue
+        n += 1
+        what, data = f'{s.task.code} {s.task.title}', {'task_id': s.task_id}
+        if level == 1:
+            notify_event('mkt_soon', f'Sắp tới hạn: {s.name}', body=f'{what}. Xong trước {timezone.localtime(s.end):%H:%M %d/%m}', data=data, people=[s.assignee])
+        else:
+            if bosses is None:                              # có người quản lý riêng thì không làm phiền Chủ doanh nghiệp
+                everyone = Team.managers(None)
+                bosses = [u for u in everyone if u.role != OWNER] or everyone
+            notify_event('mkt_late', f'Trễ hạn: {s.name}', body=f'{what}. {s.assignee.display_name if s.assignee else "Chưa giao ai"}, hạn {timezone.localtime(s.end):%H:%M %d/%m}',
+                         data=data, people=[s.assignee, *bosses])
+    return n
 
 
 def cancel(task, user, reason):

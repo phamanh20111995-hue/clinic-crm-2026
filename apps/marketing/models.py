@@ -23,6 +23,17 @@ class ContentTask(models.Model):
     program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='tasks')
     pillar = models.CharField(max_length=60, blank=True)
     stage = models.CharField(max_length=60, blank=True)
+    need = models.TextField(max_length=3000, blank=True, help_text='Yêu cầu. Chưa có thì việc chưa bắt đầu')
+    urgent = models.BooleanField(default=False, help_text='Việc gấp')
+    sizes = models.JSONField(default=list, blank=True, help_text='Mã kích thước (mkt_size)')
+    pics = models.PositiveSmallIntegerField(null=True, blank=True, help_text='Số ảnh')
+    length = models.CharField(max_length=60, blank=True, help_text='Mã thời lượng (mkt_length)')
+    want = models.CharField(max_length=60, blank=True, help_text='Muốn khách làm gì (mkt_want)')
+    must = models.CharField(max_length=300, blank=True, help_text='Bắt buộc có')
+    avoid = models.CharField(max_length=300, blank=True, help_text='Không được có')
+    refs = models.JSONField(default=list, blank=True, help_text='Bài tham khảo [{url, note}]')
+    shots = models.JSONField(default=list, blank=True, help_text='Từng cảnh, từng ảnh [{sec, pic, text, src: id TaskSource}]')
+    caption = models.TextField(max_length=5000, blank=True, help_text='Chữ đăng kèm bài, dùng chung mọi kênh')
     brief = models.JSONField(default=dict, blank=True, help_text='{mã mục đề bài: nội dung}')
     medical = models.BooleanField(default=False, help_text='Có nội dung chuyên môn')
     has_customer = models.BooleanField(default=False, help_text='Có ảnh, video của khách')
@@ -62,17 +73,43 @@ class TaskStep(models.Model):
     name = models.CharField(max_length=60)
     dept = models.CharField(max_length=60, help_text='Mã bộ phận (mkt_dept)')
     kind = models.CharField(max_length=5)
-    days = models.PositiveSmallIntegerField(default=1)
+    days = models.PositiveSmallIntegerField(default=1, help_text='Bản cũ tính theo ngày, chỉ còn dùng để chuyển dữ liệu')
+    minutes = models.PositiveIntegerField(default=0, help_text='Thời gian làm, phút làm việc')
     strict = models.BooleanField(default=False, help_text='Chỉ người của bộ phận này được bấm, Lead không làm thay')
     shoot = models.BooleanField(default=False, help_text='Bước này cần xếp lịch quay')
     assignee = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='mkt_steps')
-    due = models.DateField()
+    src = models.BooleanField(default=False, help_text='Phải có tư liệu gốc mới chuyển sang bước này')
+    due = models.DateField(help_text='Ngày của end, để lọc theo ngày')
+    end = models.DateTimeField(null=True, blank=True, help_text='Phải xong trước giờ này')
+    worked = models.PositiveIntegerField(null=True, blank=True, help_text='Đã làm bao nhiêu phút làm việc, cộng cả các lần phải sửa')
+    warned = models.PositiveSmallIntegerField(default=0, help_text='1 đã báo sắp tới hạn, 2 đã báo trễ')
     done_at = models.DateTimeField(null=True, blank=True)
     done_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
 
     class Meta:
         ordering = ['order']
         constraints = [models.UniqueConstraint(fields=['task', 'order'], name='mkt_step_order_uniq')]
+
+
+def _source_path(_, name):
+    """Tên ngẫu nhiên: có thể là ảnh khách nên đường dẫn không được đoán ra."""
+    return f'marketing/nguon/{uuid.uuid4().hex}{Path(name).suffix.lower()}'
+
+
+class TaskSource(models.Model):
+    """Tư liệu gốc của một việc: link, file tải lên hoặc tư liệu trong kho. Có asset thì ContentTask.assets luôn đi theo."""
+    task = models.ForeignKey(ContentTask, on_delete=models.CASCADE, related_name='sources')
+    link = models.URLField(max_length=500, blank=True)
+    file = models.FileField(upload_to=_source_path, blank=True)
+    file_name = models.CharField(max_length=200, blank=True)
+    asset = models.ForeignKey('marketing.Asset', null=True, blank=True, on_delete=models.CASCADE, related_name='+')
+    note = models.CharField(max_length=300, blank=True, help_text='Dùng đoạn nào, ảnh nào')
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+        constraints = [models.UniqueConstraint(fields=['task', 'asset'], condition=models.Q(asset__isnull=False), name='mkt_source_asset_uniq')]
 
 
 class TaskVersion(models.Model):
@@ -139,13 +176,23 @@ class Shoot(models.Model):
 
 
 class MktRequest(models.Model):
-    """Bộ phận khác nhờ Marketing làm. Lead chấm điểm rồi nhận, để sau hoặc từ chối."""
-    NEW, LATER, ACCEPTED, REJECTED, WITHDRAWN = 'moi', 'sau', 'nhan', 'tu_choi', 'rut'
-    STATUS = [(NEW, 'Mới gửi'), (LATER, 'Để sau'), (ACCEPTED, 'Đã nhận'), (REJECTED, 'Từ chối'), (WITHDRAWN, 'Đã rút')]
+    """Việc một bộ phận nhờ bộ phận khác làm (dept: bên nhận). Tên lớp giữ từ hồi chỉ có Marketing để khỏi chuyển bảng.
+    Marketing: Lead chấm điểm rồi nhận bằng cách tạo việc (views.py). Bộ phận khác: nhận, giao người, báo xong (asks.py)."""
+    NEW, LATER, ACCEPTED, FINISHED, REJECTED, WITHDRAWN = 'moi', 'sau', 'nhan', 'xong', 'tu_choi', 'rut'
+    STATUS = [(NEW, 'Mới gửi'), (LATER, 'Để sau'), (ACCEPTED, 'Đang làm'), (FINISHED, 'Đã xong'), (REJECTED, 'Từ chối'), (WITHDRAWN, 'Đã rút')]
+    MKT = 'mkt'
 
     code = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=200)
-    why = models.CharField(max_length=500)
+    why = models.TextField()
+    dept = models.CharField(max_length=60, default=MKT, db_index=True, help_text='Bộ phận nhận việc (danh mục work_dept)')
+    kind = models.CharField(max_length=80, blank=True, help_text='Loại việc, giữ chữ lúc gửi')
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    docs = models.JSONField(default=list, blank=True, help_text='Đính kèm: [{name, path}]')
+    worker = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    promise = models.DateField(null=True, blank=True, help_text='Bên nhận hẹn xong ngày nào')
+    result = models.CharField(max_length=500, blank=True)
+    done_at = models.DateTimeField(null=True, blank=True)
     need_by = models.DateField()
     impact = models.PositiveSmallIntegerField(default=3)
     urgent = models.PositiveSmallIntegerField(default=3)
@@ -157,7 +204,7 @@ class MktRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Yêu cầu Marketing'
+        verbose_name = 'Nhờ bộ phận khác'
         ordering = ['-created_at', '-id']
 
     def __str__(self):

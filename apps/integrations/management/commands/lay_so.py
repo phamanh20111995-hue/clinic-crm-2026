@@ -7,7 +7,11 @@ class Command(BaseCommand):
     help = 'Lấy số từ các nơi đã nối nếu tới giờ, báo Lead khi khách nhắn chờ quá lâu. Đặt lịch chạy mỗi 15 phút trên máy chủ.'
 
     def handle(self, *args, **options):
+        from apps.attendance.holidays import tell_soon
         from apps.inbox.core import warn_late
+        from apps.marketing.flow import remind
         warn_late()
+        remind()
+        tell_soon()
         for ok, text in run_due():
             self.stdout.write(f'{"Xong" if ok else "Hong"}: {text}')

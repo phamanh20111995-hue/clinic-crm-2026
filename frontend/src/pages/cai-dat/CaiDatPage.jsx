@@ -17,9 +17,11 @@ import LuongDuyetPage from './LuongDuyetPage'
 import ThuePage from './ThuePage'
 import CaLamPanel from './CaLamPanel'
 import BacPhut from './BacPhut'
+import BoPhanPage from './BoPhanPage'
+import NhomBoPhan from './NhomBoPhan'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
+import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import BoMauPage from './BoMauPage'
@@ -35,6 +37,8 @@ const VIEWS = {
   'luong-duyet': (p) => <LuongDuyetPage {...p} />,
   'nhan-vien': (p) => <NhanVienPage {...p} />,
   'phan-quyen': (p) => <PhanQuyenPage {...p} />,
+  'bo-phan': () => <BoPhanPage />,
+  'ngay-nghi': (p) => <QuyDinhPage key="nghi" title="Ngày nghỉ, nghỉ phép" blocks={NGAY_NGHI} extraKeys={['work.groups']} {...p}>{(f, clinic) => <NhomBoPhan value={f.value('work.groups')} disabled={f.busy || clinic != null} onChange={v => f.set('work.groups', v)} />}</QuyDinhPage>,
   'danh-ma': () => <DanhMaPage />,
   'quy-dinh-lich': (p) => <QuyDinhPage key="lich" title="Quy định lịch hẹn" blocks={LICH_HEN} {...p} />,
   'ca-cong': (p) => <QuyDinhPage key="cong" title="Ca làm, tính công" blocks={TINH_CONG} {...p}>{() => <CaLamPanel />}</QuyDinhPage>,
@@ -66,7 +70,7 @@ const VIEWS = {
   'mkt-quang-cao': (p) => <QuangCaoPage {...p} />,
   'mkt-quy-trinh': (p) => <QuyTrinhPage {...p} />,
   'mkt-bo-phan': () => <NhieuDanhMuc key="bp" title="Bộ phận, kênh" tabs={[['mkt_dept', 'Bộ phận'], ['mkt_channel', 'Kênh']]} />,
-  'mkt-noi-dung': () => <NhieuDanhMuc key="nd" title="Đề bài, lỗi, kiểm tra" tabs={[['mkt_brief', 'Mục đề bài'], ['mkt_error', 'Loại lỗi khi trả lại'], ['mkt_check', 'Kiểm tra trước khi đăng'], ['mkt_pillar', 'Trụ cột nội dung'], ['mkt_stage', 'Giai đoạn khách']]} />,
+  'mkt-noi-dung': () => <NhieuDanhMuc key="nd" title="Yêu cầu, lỗi, kiểm tra" tabs={[['mkt_size', 'Kích thước'], ['mkt_length', 'Thời lượng video'], ['mkt_want', 'Muốn khách làm gì'], ['mkt_brief', 'Mục đề bài'], ['mkt_error', 'Loại lỗi khi trả lại'], ['mkt_check', 'Kiểm tra trước khi đăng'], ['mkt_pillar', 'Trụ cột nội dung'], ['mkt_stage', 'Giai đoạn khách']]} />,
   'mkt-mau': (p) => <BoMauPage {...p} />,
   'mkt-cham': (p) => <QuyDinhPage key="cham" title="Chấm mẫu, bài, video" blocks={CHAM} {...p} />,
   'mkt-kho': () => <DanhMucPage kind="mkt_asset" />,

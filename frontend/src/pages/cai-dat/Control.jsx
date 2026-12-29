@@ -2,7 +2,7 @@ import { Switch } from './ui'
 
 export const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-/** Một ô cài đặt. kind: bỏ trống = công tắc, mảng [giá trị, nhãn] = ô chọn, {min, max, unit} = ô số, {many: [[giá trị, nhãn]]} = chọn nhiều, 'weekdays' = chọn thứ, 'hours' = [giờ mở, giờ đóng]. */
+/** Một ô cài đặt. kind: bỏ trống = công tắc, mảng [giá trị, nhãn] = ô chọn, {min, max, unit} = ô số, {many: [[giá trị, nhãn]]} = chọn nhiều, 'weekdays' = chọn thứ, 'hours' = [giờ mở, giờ đóng], 'span' = [từ, đến] có phút. */
 export default function Control({ kind, label, value, disabled, onChange }) {
   if (!kind) return <Switch label={label} checked={value} disabled={disabled} onChange={onChange} />
   if (Array.isArray(kind)) return <select className="cd-in" aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value)}>{kind.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -13,6 +13,7 @@ export default function Control({ kind, label, value, disabled, onChange }) {
       return <button key={v} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={disabled} onClick={() => onChange(many.map(m => m[0]).filter(x => (x === v ? !on : value.includes(x))))}>{l}</button>
     })}</div>
   )
+  if (kind === 'span') return <span className="cd-unit">{['từ', 'đến'].map((l, i) => <span key={l}>{l} <input type="time" className="cd-in" style={{ width: 'auto' }} aria-label={`${label}, ${l}`} disabled={disabled} value={value[i]} onChange={e => e.target.value && onChange(value.map((x, k) => (k === i ? e.target.value : x)))} /> </span>)}</span>
   if (kind === 'hours') {
     const pick = (i, name, from, to) => <select className="cd-in" style={{ width: 'auto' }} aria-label={name} disabled={disabled} value={value[i]} onChange={e => onChange(value.map((h, k) => (k === i ? Number(e.target.value) : h)))}>
       {Array.from({ length: to - from + 1 }, (_, h) => <option key={h} value={h + from}>{String(h + from).padStart(2, '0')}:00</option>)}</select>

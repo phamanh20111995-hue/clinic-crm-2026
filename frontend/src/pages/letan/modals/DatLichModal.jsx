@@ -2,6 +2,7 @@ import { useVisitTypes } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { createAppointment, getServices } from '../../../api/letan'
+import ClosedNote from '../../../components/common/ClosedNote'
 import toast from 'react-hot-toast'
 
 const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: 16 }
@@ -75,6 +76,7 @@ export default function DatLichModal({ appt, onClose, onDone }) {
             </div>
           </div>
 
+          <ClosedNote date={date} time={time} onPick={setDate} style={{ marginTop: 10 }} />
           <label style={fl}>Loại lượt</label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {visits.active.map(({ code: v, name: label }) => (

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconPlus, IconSettings } from '@tabler/icons-react'
 import { Btn, Page, Seg } from '../../components/khung'
-import { useCan, useScope } from '../../store/configStore'
+import useAuthStore from '../../store/authStore'
+import { useCan, useCatalog, useScope } from '../../store/configStore'
 import AppointmentsTab from '../shared/AppointmentsTab'
 import ChuongTrinh from './quangcao/ChuongTrinh'
 import ChiPhiKhac from './quangcao/ChiPhiKhac'
@@ -24,7 +25,7 @@ import LichDang from './viec/LichDang'
 import KhoTuLieu from './viec/KhoTuLieu'
 import LichQuay from './viec/LichQuay'
 import CuaToi, { VongDuyet } from './viec/CuaToi'
-import { NewTask } from './viec/dialogs'
+import { NewTask } from './viec/TaoViec'
 import { MktProvider, useMkt } from './viec/shared'
 import TaskDrawer from './viec/TaskDrawer'
 import YeuCau from './viec/YeuCau'
@@ -33,6 +34,7 @@ const OLD = { kanban: 'viec', vongduyet: 'duyet', baocao: 'tq' }          // đ�
 const SETTING = { calendar: 'mkt-quy-dinh', kenh: 'mkt-bo-phan', lichquay: 'mkt-quy-dinh', congsuat: 'mkt-quy-dinh', kho: 'mkt-kho', freelancer: 'mkt-quang-cao', viec: 'mkt-quy-trinh', toi: 'mkt-bo-phan', duyet: 'mkt-noi-dung', yeucau: 'mkt-quy-dinh', kehoach: 'mkt-quang-cao', cd: 'mkt-quang-cao', nhap: 'mkt-quang-cao', dieuhanh: 'mkt-quang-cao', muctieu: 'mkt-quang-cao', pheu: 'khach-chuong-trinh', tq: 'khach-chuong-trinh', mau: 'mkt-cham', noidung: 'mkt-cham', media: 'mkt-cham', hop: 'mkt-cham' }
 
 function Screen() {
+  const role = useAuthStore(s => s.user?.role), inside = useCatalog('work_dept').find(d => d.code === 'mkt')?.data.roles?.includes(role)
   const m = useMkt(), can = useCan(), navigate = useNavigate(), all = ['all', 'team'].includes(useScope('mkt.read')), c = m.team.counts, boss = all && can('mkt.manage')
   const [params, setParams] = useSearchParams(), [form, setForm] = useState(null), [prog, setProg] = useState(false)
   const groups = [
@@ -48,7 +50,7 @@ function Screen() {
   const tab = keys.includes(want) ? want : boss ? 'dieuhanh' : 'toi', setTab = k => setParams({ tab: k })
   const actions = <>
     {SETTING[tab] && can('settings.update', 'mkt.settings') && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => navigate(`/cai-dat?trang=${SETTING[tab]}`)}><IconSettings size={16} />Cài đặt</Btn>}
-    {tab === 'yeucau' && <Btn p onClick={() => setForm('yeucau')}><IconPlus size={16} />Gửi yêu cầu</Btn>}
+    {tab === 'yeucau' && !inside && <Btn p onClick={() => setForm('yeucau')}><IconPlus size={16} />Nhờ Marketing</Btn>}
     {(tab === 'viec' || tab === 'calendar' || (tab === 'toi' && all)) && can('mkt.create') && <Btn p onClick={() => setForm('viec')}><IconPlus size={16} />Tạo việc</Btn>}
   </>
   const goPlan = (thang, muc) => setParams({ tab: 'kehoach', thang, ...(muc && { muc }) })

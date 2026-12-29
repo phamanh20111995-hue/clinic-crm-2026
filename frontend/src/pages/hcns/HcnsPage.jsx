@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  IconLayoutDashboard, IconUsers, IconFingerprint, IconCalendarTime, IconCalendarOff,
+  IconLayoutDashboard, IconUsers, IconFingerprint, IconCalendarTime,
   IconChartBar, IconCoin, IconFileText, IconUserPlus, IconSchool, IconDeviceLaptop,
   IconReportAnalytics, IconRobot,
 } from '@tabler/icons-react'
@@ -10,9 +9,7 @@ import AppLayout from '../../components/layout/AppLayout'
 // Tái dùng component có sẵn (không duplicate) — HCNS = admin view của cùng dữ liệu
 import ChamCongTab from '../ketoan/tabs/ChamCongTab'
 import Luong3PTab from '../ketoan/tabs/Luong3PTab'
-import NghiPhepTab from '../schedule/tabs/NghiPhepTab'
-import CaLamViecTab from '../schedule/tabs/CaLamViecTab'
-import LichBoPhanTab from '../schedule/tabs/LichBoPhanTab'
+import Lich from '../schedule/don/Lich'
 
 const ACCENT = '#0891b2'
 
@@ -20,8 +17,7 @@ const TABS = [
   { k: 'tongquan', l: 'Tổng quan',        icon: IconLayoutDashboard },
   { k: 'nhansu',   l: 'Nhân sự',          icon: IconUsers },
   { k: 'chamcong', l: 'Chấm công',        icon: IconFingerprint,   reuse: 1, perm: 'attendance.manage' },
-  { k: 'lichca',   l: 'Lịch & Ca',        icon: IconCalendarTime,  reuse: 1 },
-  { k: 'phepvang', l: 'Phép & Vắng mặt',  icon: IconCalendarOff,   reuse: 1 },
+  { k: 'lich',     l: 'Lịch & phép',      icon: IconCalendarTime,  reuse: 1 },
   { k: 'kpi',      l: 'KPI & Đánh giá',   icon: IconChartBar },
   { k: 'luong',    l: 'Lương & Chính sách', icon: IconCoin,        reuse: 1, perm: 'salary.manage' },
   { k: 'hdld',     l: 'Hợp đồng lao động', icon: IconFileText },
@@ -31,7 +27,7 @@ const TABS = [
   { k: 'baocao',   l: 'Báo cáo',          icon: IconReportAnalytics },
   { k: 'hcnsai',   l: 'HCNS AI',          icon: IconRobot },
 ]
-const REUSE = ['chamcong', 'lichca', 'phepvang', 'luong']
+const REUSE = ['chamcong', 'lich', 'luong'], OLD = { lichca: 'lich', phepvang: 'lich' }          // địa chỉ cũ
 const scrollWrap = { flex: 1, minHeight: 0, minWidth: 0, overflowX: 'hidden', overflowY: 'auto' }
 
 export default function HcnsPage() {
@@ -39,13 +35,11 @@ export default function HcnsPage() {
   const tabs = TABS.filter(t => !t.perm || can(t.perm))
   const VALID = tabs.map(t => t.k)
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = VALID.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'tongquan'
+  const want = OLD[searchParams.get('tab')] ?? searchParams.get('tab'), tab = VALID.includes(want) ? want : 'tongquan'
   const setTab = (k) => setSearchParams({ tab: k }, { replace: true })
-  const [lichSub, setLichSub] = useState('ca')
 
   const cur = TABS.find(t => t.k === tab)
   const isReuse = REUSE.includes(tab)
-  const subBtn = (active) => ({ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 7, border: `1px solid ${active ? ACCENT : '#dde3ef'}`, background: active ? '#ecfeff' : '#fff', color: active ? '#0e7490' : '#64748b', fontWeight: active ? 700 : 500, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' })
 
   return (
     <AppLayout title="HCNS — Hành chính · Nhân sự" bare>
@@ -69,20 +63,8 @@ export default function HcnsPage() {
       {isReuse ? (
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {tab === 'chamcong' && <div style={scrollWrap}><ChamCongTab /></div>}
-          {tab === 'phepvang' && <NghiPhepTab />}
           {tab === 'luong' && <Luong3PTab />}
-          {tab === 'lichca' && (
-            <>
-              <div style={{ display: 'flex', gap: 8, padding: '8px 12px', borderBottom: '1px solid #eef1f6', flexShrink: 0 }}>
-                <button onClick={() => setLichSub('ca')} style={subBtn(lichSub === 'ca')}><IconCalendarTime size={13} /> Ca làm việc</button>
-                <button onClick={() => setLichSub('bophan')} style={subBtn(lichSub === 'bophan')}><IconCalendarTime size={13} /> Lịch bộ phận</button>
-                <span style={{ fontSize: 10.5, color: '#94a3b8', alignSelf: 'center' }}>Admin view — xem toàn công ty. Nhân viên tự đăng ký ở màn Lịch &amp; Đề xuất.</span>
-              </div>
-              <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                {lichSub === 'bophan' ? <LichBoPhanTab /> : <CaLamViecTab />}
-              </div>
-            </>
-          )}
+          {tab === 'lich' && <div className="kh kh-page"><Lich all /></div>}
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', padding: 20 }}>

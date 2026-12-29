@@ -518,6 +518,7 @@ class ExpenseRequest(models.Model):
     clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='expense_requests')
     category = models.CharField(max_length=20, default='khac', help_text="Ma trong danh muc 'expense' (Cai dat > Loai chi)")
     program = models.ForeignKey('marketing.Program', null=True, blank=True, on_delete=models.SET_NULL, related_name='expenses', help_text='Chuong trinh quang cao, chi dung cho loai chi cua Marketing')
+    plan_month = models.DateField(null=True, blank=True, help_text='Ngay dau thang cua ke hoach Marketing ma khoan nay tinh vao (contracts/budget.py)')
     title = models.CharField(max_length=200, help_text='Noi dung chi')
     reason = models.TextField(blank=True, help_text='Ly do / dien giai chi tiet')
     amount = models.DecimalField(max_digits=15, decimal_places=0, default=0)

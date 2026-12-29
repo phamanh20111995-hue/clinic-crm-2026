@@ -51,8 +51,16 @@ export default function NotifBell() {
       path = '/cskh?tab=hd'
     } else if (nType === 'room_assigned') {
       path = '/appointments'
-    } else if (nType === 'shift_pending' || nType === 'leave_pending' || nType === 'absence_alert' || (nType || '').includes('shift')) {
-      path = '/lich-lam-viec'
+    } else if (nType === 'shift_pending' || nType === 'leave_pending' || (nType || '').includes('shift')) {
+      path = '/lich-lam-viec?tab=xuly'
+    } else if (nType === 'absence_alert') {
+      path = '/lich-lam-viec?tab=don'
+    } else if (nType === 'holiday') {
+      path = '/lich-lam-viec?tab=lich&xem=nghi'
+    } else if (nType === 'ask_todo') {
+      path = '/lich-lam-viec?tab=xuly&dv=nho'
+    } else if (nType === 'ask_mine') {
+      path = '/lich-lam-viec?tab=don&loai=ask'
     } else if (nType === 'hd_pending_kt') {
       path = '/ketoan?tab=duyet'
     } else if (nType === 'refund' && n.data?.work && can('refunds.pay', 'contracts.approve')) {
@@ -80,9 +88,9 @@ export default function NotifBell() {
     } else if (nType === 'mkt_plan') {
       path = `/marketing?tab=kehoach&thang=${n.data?.month}`
     } else if (nType === 'mkt_request') {
-      path = can('mkt.manage') ? '/marketing?tab=yeucau' : '/lich-lam-viec?tab=yeucau'
+      path = can('mkt.manage') ? '/marketing?tab=yeucau' : '/lich-lam-viec?tab=don&loai=ask'
     } else if (nType === 'general') {
-      path = n.data?.kind === 'message_new' ? '/chat' : '/lich-lam-viec'
+      path = n.data?.kind === 'message_new' ? '/chat' : n.data?.expense_id ? `/lich-lam-viec?tab=${/chờ (bạn duyệt|ghi chi)/.test(n.title) ? 'xuly' : 'don'}` : n.data?.mine ? '/lich-lam-viec?tab=don' : '/lich-lam-viec'
     }
     if (path) navigate(path)
   }

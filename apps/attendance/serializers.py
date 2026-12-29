@@ -164,13 +164,13 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             'leave_type', 'leave_type_display',
             'duration_type', 'duration_type_display',
             'start_time', 'end_time',
-            'reason',
+            'reason', 'days', 'skipped',
             'status', 'status_display',
             'approved_by', 'approved_by_name', 'approved_at', 'reject_reason',
             'can_approve', 'steps',
             'created_at',
         )
-        read_only_fields = ('id', 'user', 'status', 'approved_by', 'approved_at', 'reject_reason', 'created_at')
+        read_only_fields = ('id', 'user', 'days', 'skipped', 'status', 'approved_by', 'approved_at', 'reject_reason', 'created_at')
 
     def get_user_name(self, obj):
         return obj.user.get_full_name() or obj.user.email
@@ -193,16 +193,26 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
         return can_approve(getattr(self.context.get('request'), 'user', None), obj, 'leave')
 
     def validate(self, attrs):
-        if attrs.get('end_date') and attrs.get('start_date'):
-            if attrs['end_date'] < attrs['start_date']:
-                raise serializers.ValidationError('Ngày kết thúc phải sau ngày bắt đầu.')
-            if attrs['start_date'] < timezone.now().date():
-                raise serializers.ValidationError('Không thể đăng ký nghỉ phép ngày đã qua.')
-        if attrs.get('duration_type') == 'hourly':
-            if not attrs.get('start_time') or not attrs.get('end_time'):
-                raise serializers.ValidationError('Nghỉ theo giờ cần nhập start_time và end_time.')
-            if attrs['end_time'] <= attrs['start_time']:
-                raise serializers.ValidationError('end_time phải sau start_time.')
+        get = lambda f: attrs.get(f, getattr(self.instance, f, None))
+        fail = lambda text: serializers.ValidationError({'detail': text})
+        first, last, user = get('start_date'), get('end_date'), self.instance.user if self.instance else self.context['request'].user
+        if last < first:
+            raise fail('Đến ngày phải sau từ ngày.')
+        if (last - first).days > 366:
+            raise fail('Mỗi đơn nghỉ tối đa một năm.')
+        if first < timezone.localdate():
+            raise fail('Không thể đăng ký nghỉ phép ngày đã qua.')
+        kind = get('duration_type') or 'full_day'
+        if kind == 'hourly':
+            if not get('start_time') or not get('end_time'):
+                raise fail('Nghỉ theo giờ thì nhập từ giờ, đến giờ.')
+            if get('end_time') <= get('start_time'):
+                raise fail('Đến giờ phải sau từ giờ.')
+        else:
+            attrs['start_time'] = attrs['end_time'] = None
+        same = LeaveRequest.objects.filter(user=user, status__in=('pending', 'approved'), start_date__lte=last, end_date__gte=first).exclude(pk=getattr(self.instance, 'pk', None))
+        if any(kind == 'full_day' or x.duration_type in ('full_day', kind) and kind != 'hourly' or x.duration_type == 'full_day' for x in same):
+            raise fail('Bạn đã có đơn nghỉ trùng ngày này.')
         return attrs
 
     def create(self, validated_data):

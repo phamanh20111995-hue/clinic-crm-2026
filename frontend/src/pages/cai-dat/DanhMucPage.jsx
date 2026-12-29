@@ -53,7 +53,12 @@ Object.assign(KINDS, {
     { key: 'owner', label: 'Phụ trách', kind: 'user', init: null },
     { key: 'target', label: 'Chỉ tiêu bài mỗi tháng', kind: { min: 0, max: 999 }, init: 0 },
     { key: 'sources', label: 'Nguồn khách', kind: 'sources', init: [], help: 'Tạo khách có nguồn này thì chọn được khách đến từ bài nào của kênh.' },
+    { key: 'size_anh', label: 'Kích thước ảnh gợi ý', kind: 'size', init: '', help: 'Chọn kênh này lúc tạo việc thì kích thước tự chọn theo.' },
+    { key: 'size_canh', label: 'Kích thước video gợi ý', kind: 'size', init: '' },
   ] },
+  mkt_size: { title: 'Kích thước', add: 'Thêm kích thước', ph: 'Ví dụ: Ngang 1,91:1', used: 'Số việc' },
+  mkt_length: { title: 'Thời lượng video', add: 'Thêm thời lượng', ph: 'Ví dụ: 3 phút', used: 'Số việc' },
+  mkt_want: { title: 'Muốn khách làm gì', add: 'Thêm mục', ph: 'Ví dụ: Tải ứng dụng', used: 'Số việc' },
   mkt_brief: { title: 'Mục đề bài', add: 'Thêm mục', ph: 'Ví dụ: Từ khoá chính', used: 'Số việc' },
   mkt_asset: { title: 'Loại tư liệu', add: 'Thêm loại', ph: 'Ví dụ: Âm thanh', used: 'Số tư liệu', fields: [
     { key: 'text', label: 'Là câu chữ để chép', help: 'Bật thì tư liệu là chữ, phải duyệt rồi Tele, Sale, Trực page mới chép được. Tắt thì là file hoặc link.', init: false },
@@ -91,8 +96,11 @@ const cell = (f, d, users) => {
 }
 
 export default function DanhMucPage({ kind, embedded }) {
-  const sources = useCatalog('source')
-  const k = useMemo(() => { const x = KINDS[kind]; return x.fields?.some(f => ['source', 'sources'].includes(f.kind)) ? { ...x, fields: x.fields.map(f => { const l = sources.map(s => [s.code, s.name]); return f.kind === 'sources' ? { ...f, kind: { many: l } } : f.kind === 'source' ? { ...f, kind: l } : f }) } : x }, [kind, sources])
+  const sources = useCatalog('source'), sizes = useCatalog('mkt_size')
+  const k = useMemo(() => {
+    const x = KINDS[kind], l = sources.map(s => [s.code, s.name]), made = { sources: { many: l }, source: l, size: [['', 'Không gợi ý'], ...sizes.map(s => [s.code, s.name])] }
+    return x.fields?.some(f => f.kind in made) ? { ...x, fields: x.fields.map(f => (f.kind in made ? { ...f, kind: made[f.kind] } : f)) } : x
+  }, [kind, sources, sizes])
   const [rows, setRows] = useState(null)
   const [failed, setFailed] = useState(false)
   const [clinics, setClinics] = useState([])

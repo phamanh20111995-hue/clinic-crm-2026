@@ -29,7 +29,9 @@ class Flow(Base):
         return self.call(who, 'post', f'/api/contracts/expenses/{eid}/{what}/', data or {})
 
     def leave(self, who):
-        d = (timezone.localdate() + timedelta(days=3)).isoformat()
+        self.day = getattr(self, 'day', timezone.localdate() + timedelta(days=2)) + timedelta(days=1)      # mỗi đơn một ngày làm việc khác nhau
+        self.day += timedelta(days=self.day.weekday() == 6)
+        d = self.day.isoformat()
         with self.captureOnCommitCallbacks(execute=True):
             return self.call(who, 'post', '/api/attendance/leaves/', {'start_date': d, 'end_date': d, 'leave_type': 'annual', 'reason': 'việc nhà'})
 

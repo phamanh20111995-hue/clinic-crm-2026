@@ -1,4 +1,8 @@
+import logging
+from decimal import Decimal
+
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -13,7 +17,7 @@ from apps.cauhinh.period import in_period
 from apps.customers.pagination import CustomerPagination
 from apps.quyen.services import can
 from apps.quyen.views import needs
-from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveRequest
+from .models import WorkShift, ShiftAssignment, AttendanceRecord, LeaveCancel, LeaveRequest
 from .pagination import ShiftAssignmentPagination
 from .serializers import (
     WorkShiftSerializer, ShiftAssignmentSerializer, ShiftAssignmentCreateSerializer,
@@ -366,7 +370,13 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
 
 
 def _submit_leave(leave, title):
-    """Chup cac buoc duyet va bao nguoi duyet dau tien. Khong can ai duyet thi thong qua luon."""
+    """Chup so ngay phep, cac buoc duyet va bao nguoi duyet dau tien. Khong can ai duyet thi thong qua luon."""
+    from .off import leave_days
+    leave.clinic_id = _clinic(leave.user, leave.clinic_id)
+    days, leave.skipped = leave_days(leave.user, leave.start_date, leave.end_date, leave.duration_type)
+    if days == 0:
+        raise ValidationError({'detail': 'Những ngày này đã nghỉ sẵn, không cần gửi đơn.'})
+    leave.days = None if days is None else Decimal(str(days))
     start(leave, 'leave')
     if leave.steps:
         leave.save()
@@ -394,6 +404,20 @@ def _finish_leave(leave, user):
         AttendanceRecord.objects.get_or_create(
             user=leave.user, date=day, defaults={'status': 'leave', 'source': 'manual', 'manual_reason': note})
         day += timedelta(days=1)
+    _move_tasks(leave, user)
+
+
+def _move_tasks(leave, user):
+    """Viec Marketing co han trung ngay nghi thi xep lai. Loi phan nay khong lam hong viec duyet don."""
+    from apps.cauhinh.services import get_setting
+    if not (get_setting('work.leave_off') and get_setting('mkt.holiday')):
+        return
+    from apps.marketing.flow import avoid_off
+    try:
+        with transaction.atomic():
+            avoid_off([leave.user_id], leave.start_date, leave.end_date, user or leave.user)
+    except Exception:
+        logging.getLogger(__name__).exception('Xep lai han viec khi duyet nghi that bai')
 
 
 def _delete_overlapping_shifts(leave):
@@ -425,40 +449,115 @@ def _delete_overlapping_shifts(leave):
         pass
 
 
+def _my_leave(request, pk):
+    """Khoá đơn của mình. Trả (đơn, lỗi)."""
+    leave = LeaveRequest.objects.select_for_update(of=('self',)).filter(pk=pk).select_related('user').first()
+    if not leave:
+        return None, Response({'detail': 'Không tìm thấy đơn nghỉ phép.'}, status=404)
+    if leave.user_id != request.user.id:
+        return None, Response({'detail': 'Chỉ người gửi sửa, rút hoặc xin huỷ được đơn này.'}, status=403)
+    return leave, None
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def resubmit_leave(request, pk):
-    """POST /api/attendance/leaves/{id}/resubmit/ — người tạo SỬA LẠI đơn bị từ chối rồi gửi lại (về 'pending').
-    Giống luồng maker-checker của đề xuất/hóa đơn: từ chối có lý do → người tạo sửa → chờ duyệt lại."""
-    from django.utils.dateparse import parse_date
-    leave = LeaveRequest.objects.filter(pk=pk).select_related('user').first()
-    if not leave:
-        return Response({'detail': 'Không tìm thấy đơn nghỉ phép.'}, status=404)
-    if leave.user_id != request.user.id and not can(request.user, 'attendance.read_all'):
-        return Response({'detail': 'Chỉ người tạo (hoặc quản lý) được sửa lại đơn.'}, status=403)
-    if leave.status != 'rejected':
-        return Response({'detail': 'Chỉ sửa lại được đơn đang bị từ chối.'}, status=400)
-    d = request.data or {}
-    for f in ('leave_type', 'duration_type', 'reason'):
-        if f in d:
-            setattr(leave, f, d[f])
-    if d.get('start_date'):
-        leave.start_date = parse_date(d['start_date']) or leave.start_date
-    if d.get('end_date'):
-        leave.end_date = parse_date(d['end_date']) or leave.end_date
-    if 'clinic' in d:
-        leave.clinic_id = d.get('clinic') or None
-    if 'start_time' in d:
-        leave.start_time = d.get('start_time') or None
-    if 'end_time' in d:
-        leave.end_time = d.get('end_time') or None
-    leave.status = 'pending'
-    leave.reject_reason = ''
-    leave.approved_by = None
-    leave.approved_at = None
-    with transaction.atomic():
-        _submit_leave(leave, 'Đơn nghỉ (sửa & gửi lại) từ')
+    """Người gửi sửa đơn đang chờ mà chưa ai duyệt, hoặc đơn bị từ chối, rồi gửi lại từ đầu luồng duyệt."""
+    leave, bad = _my_leave(request, pk)
+    if bad:
+        return bad
+    if leave.status not in ('pending', 'rejected') or (leave.status == 'pending' and any(x['status'] == 'duyet' for x in leave.steps)):
+        return Response({'detail': 'Đơn đã có người duyệt nên không sửa được. Rút đơn rồi gửi đơn mới.'}, status=400)
+    s = LeaveRequestSerializer(leave, data=request.data, partial=True, context={'request': request})
+    s.is_valid(raise_exception=True)
+    again = leave.status == 'rejected'
+    leave = s.save()
+    leave.status, leave.reject_reason, leave.approved_by, leave.approved_at = 'pending', '', None, None
+    _submit_leave(leave, 'Đơn nghỉ sửa và gửi lại từ' if again else 'Đơn nghỉ vừa sửa của')
     return Response(LeaveRequestSerializer(leave, context={'request': request}).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def withdraw_leave(request, pk):
+    leave, bad = _my_leave(request, pk)
+    if bad:
+        return bad
+    if leave.status != 'pending':
+        return Response({'detail': 'Chỉ rút được đơn đang chờ duyệt.'}, status=400)
+    leave.status = 'withdrawn'
+    leave.save(update_fields=['status'])
+    log(request.user, 'leave.withdraw', leave, summary=f'Rút đơn nghỉ {leave.start_date:%d/%m/%Y}')
+    return Response(LeaveRequestSerializer(leave, context={'request': request}).data)
+
+
+# ---- xin huỷ đơn nghỉ đã duyệt ----
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def cancel_leave(request, pk):
+    """{reason}. Gửi xin huỷ; người giữ quyền duyệt nghỉ xác nhận xong mới tính là đi làm lại."""
+    leave, bad = _my_leave(request, pk)
+    if bad:
+        return bad
+    reason = ' '.join(str(request.data.get('reason') or '').split())[:300]
+    if leave.status != 'approved' or leave.start_date <= timezone.localdate():
+        return Response({'detail': 'Chỉ xin huỷ được đơn đã duyệt và chưa tới ngày nghỉ.'}, status=400)
+    if not reason:
+        return Response({'detail': 'Ghi lý do huỷ.'}, status=400)
+    if leave.cancels.filter(status='pending').exists():
+        return Response({'detail': 'Đơn này đang chờ xác nhận huỷ.'}, status=400)
+    c = LeaveCancel(leave=leave, user=leave.user, clinic=leave.clinic, reason=reason)
+    start(c, 'leave')
+    c.save()
+    if c.steps:
+        _notify_next(c, 'leave_pending', f'{_who(c.user)} xin huỷ nghỉ', f'{leave.start_date:%d/%m} đến {leave.end_date:%d/%m/%Y}. {reason}', {'leave_id': leave.id})
+    else:
+        _finish_cancel(c, request.user)
+    return Response({'ok': True}, status=201)
+
+
+def _finish_cancel(c, user):
+    c.status, c.approved_by, c.approved_at = 'approved', user, timezone.now()
+    c.save()
+    leave = c.leave
+    leave.status = 'cancelled'
+    leave.save(update_fields=['status'])
+    AttendanceRecord.objects.filter(user=leave.user, date__range=(leave.start_date, leave.end_date), status='leave', source='manual', check_in__isnull=True).delete()
+    log(user, 'leave.cancel', leave, summary=f'Huỷ đơn nghỉ {leave.start_date:%d/%m/%Y} của {_who(leave.user)}', reason=c.reason)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def answer_cancel(request, pk):
+    """{action: approve | reject | withdraw, reason}"""
+    c = LeaveCancel.objects.select_for_update(of=('self',)).select_related('user', 'leave').filter(pk=pk).first()
+    if c and request.data.get('action') == 'withdraw':
+        if c.user_id != request.user.id or c.status != 'pending':
+            return Response({'detail': 'Không rút được yêu cầu này.'}, status=400)
+        c.status = 'withdrawn'
+        c.save(update_fields=['status'])
+        return Response({'ok': True})
+    s = LeaveApproveSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    ok, reason = s.validated_data['action'] == 'approve', s.validated_data.get('reason', '')
+    blocked = _check_sign(request.user, c, 'yêu cầu huỷ nghỉ')
+    if blocked:
+        return blocked
+    done, days = sign(c, 'leave', request.user, ok, reason), f'{c.leave.start_date:%d/%m} đến {c.leave.end_date:%d/%m/%Y}'
+    if done and ok:
+        _finish_cancel(c, request.user)
+    elif done:
+        _reject(c, request.user, reason)
+    else:
+        c.save(update_fields=['steps'])
+        _notify_next(c, 'leave_pending', f'{_who(c.user)} xin huỷ nghỉ, chờ bạn duyệt', days, {'leave_id': c.leave_id})
+    if done:
+        _tell(c.user, ok, 'Xin huỷ nghỉ', days, reason, {'leave_id': c.leave_id, 'mine': True})
+    return Response({'ok': True})
 
 
 @api_view(['POST'])
@@ -487,7 +586,7 @@ def approve_leave(request, pk):
             _notify_next(leave, 'leave_pending', f'Đơn nghỉ của {_who(leave.user)} chờ bạn duyệt',
                          f'{leave.get_leave_type_display()} · {leave.start_date} → {leave.end_date}', {'leave_id': leave.id})
         if done:
-            _tell(leave.user, ok, 'Đơn nghỉ phép', f'{leave.start_date} ~ {leave.end_date}', reason, {'leave_id': leave.id})
+            _tell(leave.user, ok, 'Đơn nghỉ phép', f'{leave.start_date:%d/%m} đến {leave.end_date:%d/%m/%Y}', reason, {'leave_id': leave.id, 'mine': True})
     return Response(LeaveRequestSerializer(leave, context={'request': request}).data)
 
 
@@ -583,3 +682,106 @@ def department_week_shifts(request):
 
     serializer = ShiftAssignmentSerializer(qs, many=True, context={'request': request})
     return Response({'department': dept, 'week_start': str(week_start), 'assignments': serializer.data})
+
+
+# ─── Đăng ký nhiều ca trong một đơn ───────────────────────────────────────────
+
+def batch_q(gid):
+    """Các ca của một đơn. Ca gửi từ trước khi có đơn nhiều ca thì mỗi ca là một đơn."""
+    return Q(batch=gid) | Q(pk=gid, batch__isnull=True)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def shift_batch(request):
+    """{clinic, items: [{shift, date}], batch?}. batch: sửa đơn cũ của mình (chưa ai duyệt hoặc bị từ chối)."""
+    from django.utils.dateparse import parse_date
+
+    from .off import OffDays
+    d, user = request.data, request.user
+    items, gid = d.get('items'), d.get('batch')
+    if not isinstance(items, list) or not 1 <= len(items) <= 60:
+        raise ValidationError({'detail': 'Chọn ít nhất một ca.'})
+    old = list(ShiftAssignment.objects.select_for_update().filter(batch_q(gid), user=user)) if isinstance(gid, int) else []
+    if gid and not old:
+        return Response({'detail': 'Không tìm thấy đơn đăng ký ca.'}, status=404)
+    if any(a.status not in ('pending', 'rejected') or (a.status == 'pending' and any(x['status'] == 'duyet' for x in a.steps)) for a in old):
+        raise ValidationError({'detail': 'Đơn đã có người duyệt nên không sửa được.'})
+    shifts, off, seen = {s.pk: s for s in WorkShift.objects.filter(is_active=True)}, OffDays(leaves=True), set()
+    for x in items:
+        day, shift = parse_date(str(x.get('date') or '')) if isinstance(x, dict) else None, shifts.get(x.get('shift')) if isinstance(x, dict) else None
+        if day is None or shift is None:
+            raise ValidationError({'detail': 'Có ca không hợp lệ hoặc đã ngưng dùng. Tải lại để xem.'})
+        if day < timezone.localdate():
+            raise ValidationError({'detail': f'Ngày {day:%d/%m} đã qua.'})
+        if (day, shift.pk) in seen:
+            continue
+        part, row = off.common(user.pk, day)
+        if part == 'ca' or any(v.duration_type == 'full_day' for v in off.leave(user.pk, day)):
+            raise ValidationError({'detail': f'Ngày {day:%d/%m} bạn đang nghỉ{f" ({row.name})" if row and part else ""}.'})
+        seen.add((day, shift.pk))
+    ShiftAssignment.objects.filter(pk__in=[a.pk for a in old]).delete()
+    for day, sid in seen:                                         # ca từng bị từ chối, đã rút thì được đăng ký lại
+        ShiftAssignment.objects.filter(user=user, date=day, shift_id=sid, status__in=('rejected', 'withdrawn')).delete()
+        if ShiftAssignment.objects.filter(user=user, date=day, shift_id=sid).exists():
+            raise ValidationError({'detail': f'Bạn đã có ca {shifts[sid].title} ngày {day:%d/%m}.'})
+    rows, first = [], old and (old[0].batch or old[0].pk) or None         # sửa đơn thì giữ mã cũ
+    for day, sid in sorted(seen):
+        a = ShiftAssignment(user=user, clinic_id=_clinic(user, d.get('clinic')), shift=shifts[sid], date=day)
+        start(a, 'leave')
+        if not a.steps:
+            a.status, a.approved_at = 'approved', timezone.now()
+        a.save()
+        first = first or a.pk
+        rows.append(a)
+    ShiftAssignment.objects.filter(pk__in=[a.pk for a in rows]).update(batch=first)
+    _notify_next(rows[0], 'shift_pending', f'{_who(user)} đăng ký {len(rows)} ca', ', '.join(f'{a.shift.title} {a.date:%d/%m}' for a in rows[:6]), {'shift_batch': first})
+    return Response({'batch': first, 'count': len(rows)}, status=201)
+
+
+def _clinic(user, raw):
+    from apps.accounts.scoping import accessible_clinic_ids
+    if raw in (None, ''):
+        return user.home_clinic_id
+    allowed = accessible_clinic_ids(user)
+    if not str(raw).isdigit() or (allowed is not None and int(raw) not in {*allowed, user.home_clinic_id}):
+        raise ValidationError({'detail': 'Cơ sở ngoài phạm vi của bạn.'})
+    return int(raw)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def answer_batch(request, gid):
+    """{action: approve | reject | withdraw, reason} cho cả đơn."""
+    rows = list(ShiftAssignment.objects.select_for_update(of=('self',)).filter(batch_q(gid), status='pending').select_related('user', 'shift').order_by('date'))
+    if not rows:
+        return Response({'detail': 'Đơn này không còn chờ duyệt.'}, status=400)
+    if request.data.get('action') == 'withdraw':
+        if rows[0].user_id != request.user.id:
+            return Response({'detail': 'Chỉ người gửi rút được đơn.'}, status=403)
+        ShiftAssignment.objects.filter(pk__in=[a.pk for a in rows]).update(status='withdrawn')
+        return Response({'ok': True})
+    s = LeaveApproveSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    ok, reason, done = s.validated_data['action'] == 'approve', s.validated_data.get('reason', ''), False
+    for a in rows:
+        blocked = _check_sign(request.user, a, 'đơn đăng ký ca')
+        if blocked:
+            return blocked
+    for a in rows:
+        done = sign(a, 'leave', request.user, ok, reason)
+        if done and ok:
+            a.status, a.approved_by, a.approved_at = 'approved', request.user, timezone.now()
+            a.save()
+        elif done:
+            _reject(a, request.user, reason)
+        else:
+            a.save(update_fields=['steps'])
+    text = ', '.join(f'{a.shift.title} {a.date:%d/%m}' for a in rows[:6])
+    if done:
+        _tell(rows[0].user, ok, 'Đăng ký ca', text, reason, {'shift_batch': gid, 'mine': True})
+    else:
+        _notify_next(rows[0], 'shift_pending', f'Đăng ký ca của {_who(rows[0].user)} chờ bạn duyệt', text, {'shift_batch': gid})
+    return Response({'ok': True})

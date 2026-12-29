@@ -1,7 +1,7 @@
 import { useRoleLabel } from '../../store/configStore'
 import { MonthFilter } from '../../components/common/TimeFilter'
 import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   IconUserCircle, IconChartBar, IconFingerprint, IconCalendarTime,
   IconCoin, IconCalendarOff, IconDeviceLaptop, IconId, IconCalendarStats,
@@ -100,6 +100,7 @@ export default function MeProfilePage() {
   const user = useAuthStore(s => s.user)
   const role = getUserRole(user)
   const roleLabel = useRoleLabel()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const VALID = TABS.map(t => t.k)
   const tab = VALID.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'luong'
@@ -170,7 +171,7 @@ export default function MeProfilePage() {
         {TABS.map(t => {
           const Icon = t.icon; const active = tab === t.k
           return (
-            <button key={t.k} onClick={() => setTab(t.k)}
+            <button key={t.k} onClick={() => (t.k === 'nghiphep' ? navigate('/lich-lam-viec?tab=don') : setTab(t.k))}
               style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', border: 'none', borderBottom: `2px solid ${active ? ACCENT : 'transparent'}`, background: 'transparent', color: active ? ACCENT : '#64748b', fontWeight: active ? 700 : 400, fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, fontFamily: 'inherit', height: 40 }}>
               <Icon size={13} /> {t.l}
             </button>

@@ -17,7 +17,6 @@ import TeleQueuePage    from './pages/tele/TeleQueuePage'
 import AppointmentsPage from './pages/appointments/AppointmentsPage'
 import RoomsPage        from './pages/rooms/RoomsPage'
 import ContractsPage    from './pages/contracts/ContractsPage'
-import AttendancePage   from './pages/attendance/AttendancePage'
 import SalaryPage       from './pages/salary/SalaryPage'
 import LetanPage        from './pages/letan/LetanPage'
 import KpiPage          from './pages/kpi/KpiPage'
@@ -129,7 +128,7 @@ export default function App() {
         <Route path="/appointments" element={<PrivateRoute perm="screen.letan"><AppointmentsPage /></PrivateRoute>} />
         <Route path="/rooms"        element={<PrivateRoute perm="screen.letan"><RoomsPage /></PrivateRoute>} />
         <Route path="/contracts"    element={<PrivateRoute perm="contracts.read"><ContractsPage /></PrivateRoute>} />
-        <Route path="/attendance"   element={<PrivateRoute><AttendancePage /></PrivateRoute>} />
+        <Route path="/attendance"   element={<Navigate to="/lich-lam-viec" replace />} />
         <Route path="/salary"       element={<PrivateRoute><SalaryPage /></PrivateRoute>} />
         <Route path="/dashboard"    element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
         <Route path="/layout-demo"  element={<PrivateRoute><LayoutDemoPage /></PrivateRoute>} />

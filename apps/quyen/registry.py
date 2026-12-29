@@ -129,7 +129,7 @@ GROUPS = [
         P('mkt.shoot', 'Xếp lịch quay', _on(QL, LM, M)),
         P('mkt.hire', 'Cộng tác viên: xem đơn giá, giao việc, nghiệm thu', _on(QL, LM)),
         P('mkt.reply', 'Xem, chép câu trả lời mẫu', _on(QL, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, LSD, SD, BS), help='Nút Câu trả lời mẫu trên thanh đầu trang, màn nào cũng mở được.'),
-        P('mkt.request', 'Gửi yêu cầu cho Marketing', _on(*_STAFF)),
+        P('mkt.request', 'Nhờ bộ phận khác làm việc', _on(*_STAFF)),
     ]),
     ('Seeding', 'seeding', [
         P('seed.read', 'Xem khách nhắn, khách đã có số, báo cáo', _sc(all=(QL, LM, LSD), mine=(SD,)), True, 'Của mình: khách mình đang nói chuyện hoặc đã xin số.'),
@@ -177,6 +177,7 @@ GROUPS = [
         P('salary.manage', 'Tính lương, đặt mức, xem lương mọi người', _on(QL, KT)),
         P('attendance.manage', 'Quản lý ca, chấm công', _on(QL, KT)),
         P('attendance.read_all', 'Xem ca và đơn nghỉ mọi bộ phận', _on(QL)),
+        P('holiday.manage', 'Thêm, sửa ngày nghỉ chung', _sc(mine=(QL,)), True, 'Của mình hoặc bộ phận mình: chỉ cơ sở được gán. Tất cả: mọi cơ sở, mọi bộ phận.'),
     ]),
     ('Ghi chú, sơ đồ', 'clinical', [
         P('notes.consult', 'Xem và ghi kênh Khai thác, lịch sử gọi', _on(*_FRONT, LM, M)),
