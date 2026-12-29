@@ -55,6 +55,11 @@ def compute_care_flag(customer, today=None):
     if cs == 'khieu_nai':
         return {'kind': 'complaint', 'label': 'Xu ly khieu nai gap'}
 
+    # Lan gan nhat khach co phan ung sau khi lam - goi hoi, bat ke dich vu hay da co lich sau
+    react = customer.appointments.filter(status='done', checked_out_at__isnull=False).exclude(reaction='').order_by('-checked_out_at').first()
+    if react and care_d <= (today - timezone.localtime(react.checked_out_at).date()).days <= care_d + 6 and not (note and note.created_at > react.checked_out_at):
+        return {'kind': 'care', 'label': 'Hoi phan ung sau khi lam'}
+
     # Tam dung - moi quay lai lam tiep
     if cs == 'tam_dung':
         return {'kind': 'winback', 'label': 'Moi quay lai lam tiep'}
@@ -80,13 +85,15 @@ def compute_care_flag(customer, today=None):
     # Dang theo lieu trinh - nhip chuan
     if has_missed and not has_upcoming:
         return {'kind': 'missed', 'label': 'Lo hen - goi lai'}
-    if has_upcoming:
-        return {'kind': 'ok', 'label': 'Da co lich'}
+    # hoi tham sau buoi ke ca khi da co lich buoi sau
     if days is not None and care_d <= days <= care_d + 1 and not cared_after_treat:
         return {'kind': 'care', 'label': f'Goi cham soc ({days}d)'}
+    if has_upcoming:
+        return {'kind': 'ok', 'label': 'Da co lich'}
     if remain > 0 and days is not None and days >= risk_d:
         return {'kind': 'risk', 'label': f'Qua han {days}d'}
-    if remain > 0 and days is not None and days >= book_d:
+    done = customer.appointments.filter(status='done').order_by('-scheduled_at').first()      # khach bao khong can hen thi khong nhac, qua han moi bao
+    if remain > 0 and days is not None and days >= book_d and not (done and done.next_plan == 'khong'):
         return {'kind': 'book', 'label': 'Nhac dat lich'}
     if 0 < remain <= get_setting('care.low_sessions'):
         return {'kind': 'low', 'label': f'Sap het goi ({remain})'}

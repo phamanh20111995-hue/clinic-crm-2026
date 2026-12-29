@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 
+from . import health
 from .access import get_viewable_customer
 from .models import IntakeForm, Customer
 
@@ -46,6 +47,9 @@ def customer_intake(request, pk):
             'status': f.status,
             'created_at': f.created_at,
             'submitted_at': f.submitted_at,
+            'expires_at': f.expires_at,
+            'expired': f.status != 'submitted' and f.expires_at < timezone.now(),
+            'token': f.token if f.status != 'submitted' and f.expires_at >= timezone.now() else '',      # để mở lại mã đang chờ khách quét
         }
         for f in forms
     ]
@@ -87,6 +91,7 @@ def intake_public(request, token):
             'language': form.language,
             'status': form.status,
             'services': services,
+            'questions': [{'code': q.code, 'name': q.name} for q in health.questions()],
             'prefill': {
                 'full_name': form.customer.full_name,
                 'phone': form.customer.phone,
@@ -131,5 +136,7 @@ def intake_public(request, token):
     form.status = 'submitted'
     form.submitted_at = timezone.now()
     form.save()
+    said = health.from_form(answers)
+    health.save(customer, None, {'answers': said['answers'], **{k: said[k] for k in health.TEXTS if said[k]}}, 'Khách tự khai qua QR')
 
     return Response({'detail': 'Đã gửi thông tin'})

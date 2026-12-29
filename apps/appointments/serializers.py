@@ -96,6 +96,76 @@ class AppointmentRangeSerializer(AppointmentListSerializer):
     customer_detail = VisitCustomerSerializer(source='customer', read_only=True)
 
 
+class AppointmentRowSerializer(AppointmentRangeSerializer):
+    """Dòng của màn Lịch hẹn (rows.py nạp sẵn context)."""
+    code = serializers.CharField(read_only=True)
+    minutes = serializers.IntegerField(source='duration', read_only=True)
+    is_new = serializers.SerializerMethodField()
+    alerts = serializers.SerializerMethodField()
+    last_note = serializers.SerializerMethodField()
+    course_progress = serializers.SerializerMethodField()
+    treatment_course_names = serializers.SerializerMethodField()
+
+    def get_is_new(self, obj):
+        return not self.context['visits'].get(obj.customer_id)
+
+    def get_alerts(self, obj):
+        return self.context['alerts'].get(obj.customer_id, [])
+
+    def get_last_note(self, obj):
+        return self.context['notes'].get(obj.customer_id, '')
+
+    def _courses(self, obj):
+        return [c for c in (self.context['courses'].get(i) for i in obj.treatment_course_ids or []) if c]
+
+    def get_course_progress(self, obj):
+        return self._courses(obj)
+
+    def get_treatment_course_names(self, obj):
+        return [c['name'] for c in self._courses(obj)]
+
+    class Meta(AppointmentRangeSerializer.Meta):
+        fields = AppointmentRangeSerializer.Meta.fields + ['code', 'booked_by', 'minutes', 'arrived_at', 'started_at', 'no_session_reason', 'is_new', 'alerts', 'last_note', 'course_progress']
+
+
+class BookSerializer(serializers.ModelSerializer):
+    """Một form đặt lịch cho mọi bộ phận. now: khách đang ở quầy, vào thẳng hàng chờ."""
+    now = serializers.BooleanField(required=False, default=False, write_only=True)
+    minutes = serializers.IntegerField(required=False, allow_null=True, min_value=5, max_value=720)
+
+    class Meta:
+        model = Appointment
+        fields = ['customer', 'scheduled_at', 'minutes', 'services', 'visit_type', 'room', 'doctor', 'sale', 'treatment_room', 'bs_dieu_tri', 'ktv',
+                  'machines', 'treatment_course_ids', 'notes', 'now']
+        extra_kwargs = {'scheduled_at': {'required': False}, 'services': {'required': False}, 'machines': {'required': False}}
+
+    def validate_visit_type(self, value):
+        return check_catalog_code('visit_type', value)
+
+    def validate_treatment_course_ids(self, value):
+        return check_courses(self.initial_data.get('customer'), value)
+
+    def validate(self, data):
+        if data['customer'].is_deleted:
+            raise serializers.ValidationError({'detail': 'Khách này đã xoá.'})
+        if data['now']:
+            data['scheduled_at'] = timezone.now()
+        elif not data.get('scheduled_at'):
+            raise serializers.ValidationError({'detail': 'Chọn ngày giờ hẹn.'})
+        elif data['scheduled_at'] < timezone.now():
+            raise serializers.ValidationError({'detail': 'Giờ hẹn đã qua. Chọn giờ khác.'})
+        return data
+
+
+def check_courses(customer_id, value):
+    from apps.contracts.models import TreatmentCourse
+    if not isinstance(value, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in value):
+        raise serializers.ValidationError('Danh sách gói không hợp lệ.')
+    if TreatmentCourse.objects.filter(pk__in=value, customer_id=customer_id, is_deleted=False).count() != len(set(value)):
+        raise serializers.ValidationError('Có gói không phải của khách này.')
+    return value
+
+
 class AppointmentCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
@@ -122,7 +192,7 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
         fields = [
-            'scheduled_at', 'service', 'services', 'status', 'visit_type',
+            'scheduled_at', 'minutes', 'service', 'services', 'status', 'visit_type',
             'room', 'treatment_room', 'machines',
             'doctor', 'bs_dieu_tri', 'ktv', 'sale', 'notes',
             'treatment_course_ids', 'cancel_reason', 'cancel_note', 'end_reason',
@@ -130,6 +200,9 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
 
     def validate_visit_type(self, value):
         return check_catalog_code('visit_type', value, self.instance.visit_type)
+
+    def validate_treatment_course_ids(self, value):
+        return check_courses(self.instance.customer_id, value)
 
     def validate(self, attrs):
         """'done' chi vao bang checkout (tru buoi + chia tua). Mo lai can quyen 'appointments.reopen'."""
@@ -146,6 +219,8 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
                 and not can(self.context['request'].user, 'appointments.reschedule')
                 and get_setting('appt.walkin_edit_only', self.instance.clinic_id)):
             raise serializers.ValidationError({'detail': 'Lịch này do bộ phận khác đặt, bộ phận đó mới đổi giờ được. Bạn chỉ đổi giờ được lịch khách vãng lai.'})
+        if 'services' in attrs and 'service' not in attrs:      # dich vu chinh = cai dau trong danh sach
+            attrs['service'] = next(iter(attrs['services']), None)
         return self._validate_end(attrs, old, new)
 
     def _validate_end(self, attrs, old, new):
@@ -179,7 +254,6 @@ class AssignRoomSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         instance.visit_type = validated_data.get('visit_type', instance.visit_type)
-        validated_data['status'] = 'in_progress' if instance.is_treatment else 'consulting'
         return super().update(instance, validated_data)
 
 

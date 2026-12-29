@@ -19,6 +19,7 @@ import RoomsPage        from './pages/rooms/RoomsPage'
 import ContractsPage    from './pages/contracts/ContractsPage'
 import SalaryPage       from './pages/salary/SalaryPage'
 import LetanPage        from './pages/letan/LetanPage'
+import BacSiPage        from './pages/bacsi/BacSiPage'
 import KpiPage          from './pages/kpi/KpiPage'
 import ChatPage         from './pages/chat/ChatPage'
 import CustomerDetailPage from './pages/customer-detail/CustomerDetailPage'
@@ -112,7 +113,7 @@ export default function App() {
 
         {/* ── Module shell mới (Phase A — chưa nối backend) ── */}
         <Route path="/data"        element={Shell('Data', 'Quản lý data thô theo nguồn — tách từ Tele (cùng nguồn dữ liệu, khác view).', '🔀', 'screen.data')} />
-        <Route path="/bac-si-ktv"  element={Shell('Bác sĩ / KTV', 'Workspace chuyên môn Bác sĩ & KTV.', '🩺', 'screen.bskt')} />
+        <Route path="/bac-si-ktv"  element={<PrivateRoute perm="screen.bskt"><BacSiPage /></PrivateRoute>} />
         <Route path="/quan-ly"     element={Shell('Quản lý', 'Khu điều hành của Quản lý cơ sở.', '🛡️', 'screen.quanly')} />
         <Route path="/live-chat"   element={<Navigate to="/truc-page" replace />} />
         <Route path="/rio-rewards" element={Shell('RIO Rewards', 'Loyalty khách hàng: tích điểm, ví điểm, hạng, đổi quà, voucher, referral.', '🎁')} />

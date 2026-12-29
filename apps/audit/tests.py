@@ -118,7 +118,7 @@ class Dot0Tests(APITestCase):
     def test_tua_failure_rolls_back(self):
         course, appt = self.course(), self.appt()
         with mock.patch('apps.contracts.tua_sync.sync_tua_allocations', side_effect=ValueError('hỏng')), \
-                self.assertLogs('apps.appointments.views', 'ERROR'):
+                self.assertLogs('apps.appointments.flow', 'ERROR'):
             r = self.checkout(appt, course)
         self.assertEqual(r.status_code, 400)
         self.assertIn('tua', str(r.data['detail']))
@@ -153,8 +153,8 @@ class Dot0Tests(APITestCase):
         course, appt = self.course(), self.appt()
         self.checkout(appt, course)
         self.assertEqual(self.patch('LE_TAN', appt, status='in_progress').status_code, 400)
-        self.assertEqual(self.patch('LE_TAN', appt, treatment_course_ids=[]).status_code, 200)   # vốn rỗng, không đổi
-        self.assertEqual(self.patch('LE_TAN', appt, treatment_course_ids=[course.id]).status_code, 400)
+        self.assertEqual(self.patch('LE_TAN', appt, treatment_course_ids=[course.id]).status_code, 200)   # đúng gói vừa trừ, không đổi
+        self.assertEqual(self.patch('LE_TAN', appt, treatment_course_ids=[]).status_code, 400)
         self.assertEqual(self.patch('LE_TAN', appt, ktv=self.u['KTV'].id).status_code, 200)
         self.assertEqual(self.used(course), 1)
         self.assertEqual(self.patch('QUAN_LY', appt, status='in_progress').status_code, 200)
@@ -181,7 +181,7 @@ class Dot0Tests(APITestCase):
             self.assertEqual(APIClient().post(url, {'token': token}, format='json').status_code, code)
         appt.refresh_from_db()
         self.assertEqual((appt.status, appt.tua_confirmed), ('in_progress', False))
-        self.checkout(appt)
+        self.checkout(appt, self.course())
         self.assertEqual(APIClient().post(url, {'token': good}, format='json').status_code, 200)
 
     # ---- hợp đồng / gói

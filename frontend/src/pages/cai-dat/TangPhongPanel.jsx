@@ -38,7 +38,7 @@ export default function TangPhongPanel({ clinicId }) {
 
   const open = (kind, item, ctx) => {
     if (kind === 'floor') setForm(item || { name: '', order: floors.length, is_active: true })
-    else if (kind === 'room') setForm(item || { name: '', room_type: 'treatment', floor: (ctx && ctx.floorId) || null, is_active: true })
+    else if (kind === 'room') setForm(item || { name: '', room_type: 'treatment', capacity: 1, floor: (ctx && ctx.floorId) || null, is_active: true })
     else setForm(item || { name: '', est_minutes: 0, room: ctx && ctx.roomId, is_active: true })
     setModal({ kind, item: item || null })
   }
@@ -53,7 +53,7 @@ export default function TangPhongPanel({ clinicId }) {
         const p = { clinic: clinicId, name: form.name, order: Number(form.order) || 0, is_active: form.is_active }
         if (item) await updateFloor(item.id, p); else await createFloor(p)
       } else if (kind === 'room') {
-        const p = { clinic: clinicId, floor: form.floor || null, name: form.name, room_type: form.room_type, is_active: form.is_active }
+        const p = { clinic: clinicId, floor: form.floor || null, name: form.name, room_type: form.room_type, capacity: Math.max(1, Number(form.capacity) || 1), is_active: form.is_active }
         if (item) await updateRoom(item.id, p); else await createRoom(p)
       } else {
         const p = { room: form.room, name: form.name, est_minutes: Number(form.est_minutes) || 0, is_active: form.is_active }
@@ -76,7 +76,7 @@ export default function TangPhongPanel({ clinicId }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <IconDoor size={15} color="#6d28d9" />
         <b style={{ fontSize: 13, color: '#0f2044' }}>{r.name}</b>
-        <span style={{ fontSize: 11, color: '#94a3b8' }}>{(ROOM_TYPES.find((t) => t.value === r.room_type) || {}).label}</span>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>{(ROOM_TYPES.find((t) => t.value === r.room_type) || {}).label}{r.capacity > 1 && `, ${r.capacity} giường`}</span>
         {!r.is_active && <span style={{ fontSize: 10, color: '#b91c1c' }}>ngừng</span>}
         <button onClick={() => open('room', r)} title="Sửa phòng" style={iconBtn}><IconPencil size={13} /></button>
         <button onClick={() => open('machine', null, { roomId: r.id })} style={{ ...miniBtn, marginLeft: 'auto' }}><IconPlus size={12} /> Máy</button>
@@ -150,6 +150,7 @@ export default function TangPhongPanel({ clinicId }) {
                     <select style={inp} value={form.room_type || 'treatment'} onChange={(e) => set('room_type', e.target.value)}>
                       {ROOM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                     </select></div>
+                  <div><label style={lbl}>Số giường, ghế làm được cùng lúc</label><input style={inp} type="number" min={1} max={50} aria-label="Số giường" value={form.capacity ?? 1} onChange={(e) => set('capacity', e.target.value)} /></div>
                   <div><label style={lbl}>Tầng</label>
                     <select style={inp} value={form.floor || ''} onChange={(e) => set('floor', e.target.value ? Number(e.target.value) : null)}>
                       <option value="">— Chưa gán —</option>

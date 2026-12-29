@@ -11,6 +11,10 @@ class Service(models.Model):
     sessions = models.IntegerField(default=1)
     tua_rate = models.DecimalField(max_digits=10, decimal_places=0, default=0,
                                    help_text='Tien tua tra BS/KTV moi buoi thuc hien dich vu nay (P3)')
+    minutes = models.PositiveSmallIntegerField(default=0, help_text='So phut mot buoi, dung de tinh gio ket thuc. 0 = theo loai luot')
+    machines = models.ManyToManyField('clinics.Machine', blank=True, related_name='services', help_text='May dung khi lam dich vu nay')
+    params = models.JSONField(default=list, blank=True, help_text='Cac o thong so ghi moi buoi: nang luong, dau ban, so luot...')
+    aftercare = models.TextField(blank=True, default='', help_text='Huong dan cham soc tai nha, in cho khach cam ve')
     is_active = models.BooleanField(default=True)
     class Meta: verbose_name='Dịch vụ'
     def __str__(self): return self.name

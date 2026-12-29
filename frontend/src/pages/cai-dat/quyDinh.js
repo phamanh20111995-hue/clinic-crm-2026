@@ -3,16 +3,29 @@ import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats,
 export const LICH_HEN = [
   { title: 'Giờ mở cửa', Icon: IconClock, rows: [
     ['appt.hours', 'Mở cửa từ', 'Màn Lịch vẽ theo khung giờ này. Lịch đặt ngoài giờ vẫn hiện.', 'hours'],
+    ['appt.week', 'Giờ nhận lịch từng thứ', 'Dùng khi tìm giờ trống. Ngày nghỉ chung khai ở mục Ngày nghỉ.', 'week'],
+    ['appt.step', 'Tìm giờ trống, cách nhau', 'Khoảng cách giữa hai giờ gợi ý.', [[15, '15 phút'], [30, '30 phút'], [60, '60 phút']]],
   ] },
-  { title: 'Khi cho khách về', Icon: IconCalendarCog, rows: [
-    ['appt.session_usable', 'Buổi trong gói dùng được khi hợp đồng', 'Hợp đồng nháp, bị từ chối hoặc đã xoá thì không bao giờ trừ buổi được.',
-      [['submitted', 'Đã gửi duyệt hoặc đã duyệt'], ['approved', 'Đã duyệt'], ['approved_paid', 'Đã duyệt và thu đủ tiền']]],
-    ['appt.need_operator', 'Buổi điều trị phải chọn KTV hoặc BS', 'Tắt thì vẫn cho về và trừ buổi được khi chưa chọn người làm.'],
-    ['appt.require_payment', 'Bắt buộc có thu tiền mới cho khách về', 'Áp cho buổi có trừ gói. Hợp đồng đã thu một phần là đủ.'],
+  { title: 'Trùng lịch và sức chứa', Icon: IconCalendarCog, rows: [
+    ['appt.conflict', 'Khi trùng phòng, người, máy hoặc hết chỗ', 'Áp cả khi đặt ngoài giờ nhận lịch. Phòng nhiều giường chỉ báo trùng khi hết giường.', [['warn', 'Cảnh báo, vẫn cho lưu'], ['manager', 'Chỉ Quản lý được lưu'], ['block', 'Không cho lưu']]],
+    ['appt.capacity', 'Số khách nhận cùng lúc', 'Tính theo giường và người có ca được duyệt của từng cơ sở. Khai số giường ở mục Thương hiệu, cơ sở, phòng.', [['auto', 'Tính theo giường, người trực'], ['fixed', 'Đặt một số cố định'], ['none', 'Không giới hạn']]],
+    ['appt.capacity_fixed', 'Số cố định', 'Chỉ dùng khi chọn đặt một số cố định.', { min: 1, max: 200, unit: 'khách' }],
+    ['appt.overbook', 'Nhận thêm', 'Bù cho khách hẹn mà không đến. Để 0 thì không nhận thêm.', { min: 0, max: 50, unit: '%' }],
   ] },
   { title: 'Khách vãng lai', Icon: IconWalk, rows: [
     ['appt.walkin_confirmed', 'Vào thẳng trạng thái "Đã đến"', 'Tắt thì lịch mới ở trạng thái "Đã đặt", lễ tân bấm khi khách đến.'],
     ['appt.walkin_edit_only', 'Lễ tân chỉ đổi giờ được lịch khách vãng lai', 'Lịch do Tele hoặc CSKH đặt thì bộ phận đó tự đổi.'],
+  ] },
+]
+
+export const BUOI_KHAM = [
+  { title: 'Khi cho khách về', Icon: IconCalendarCog, rows: [
+    ['appt.session_usable', 'Buổi trong gói dùng được khi hợp đồng', 'Hợp đồng nháp, bị từ chối hoặc đã xoá thì không bao giờ trừ buổi được.',
+      [['submitted', 'Đã gửi duyệt hoặc đã duyệt'], ['approved', 'Đã duyệt'], ['approved_paid', 'Đã duyệt và thu đủ tiền']]],
+    ['appt.need_operator', 'Dịch vụ đã làm phải có người làm', 'Tắt thì vẫn cho về và trừ buổi được khi chưa chọn người làm.'],
+    ['appt.session_reason', 'Không trừ buổi phải ghi lý do', 'Áp cho lượt điều trị khi khách về mà không làm gì, hoặc làm dịch vụ không trừ gói.'],
+    ['appt.need_params', 'Phải điền đủ thông số máy', 'Các ô khai theo từng dịch vụ ở dưới. Tắt thì để trống vẫn cho khách về được.'],
+    ['appt.require_payment', 'Bắt buộc có thu tiền mới cho khách về', 'Áp cho buổi có trừ gói. Hợp đồng đã thu một phần là đủ.'],
   ] },
 ]
 

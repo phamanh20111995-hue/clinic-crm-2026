@@ -85,41 +85,60 @@ export function Popup({ button, children, width = 220 }) {
 export const Menu = ({ items, label }) => <Popup button={open => <button type="button" className="kh-ic" aria-label={label} onClick={open}>⋯</button>}>{close => items.filter(Boolean).map(([l, fn]) => <button type="button" role="menuitem" key={l} onClick={() => { close(); fn() }}>{l}</button>)}</Popup>
 
 /* ---- bảng ---- */
+/** Xếp cột theo thứ tự đã lưu. Cột mới thêm sau này chưa có trong danh sách thì đứng ngay sau cột đứng trước nó. */
+export function xepCot(columns, order) {
+  if (!order?.length) return columns
+  const by = Object.fromEntries(columns.map(c => [c.key, c])), out = order.filter(k => by[k])
+  columns.forEach((c, i) => { if (!out.includes(c.key)) out.splice(i ? out.indexOf(columns[i - 1].key) + 1 : 0, 0, c.key) })
+  return out.map(k => by[k])
+}
+/** Hộp chọn cột: tích để hiện, kéo hoặc bấm mũi tên để đổi chỗ. ghim: cột đầu đứng yên, không dời được. */
+function ChonCot({ columns, hidden, onHidden, onOrder, ghim }) {
+  const [keo, setKeo] = useState(null), [tren, setTren] = useState(null), keys = columns.map(c => c.key), dau = ghim ? 1 : 0
+  const doi = (tu, den) => { if (tu === den || den < dau || den >= keys.length) return; const k = [...keys]; k.splice(den, 0, k.splice(tu, 1)[0]); onOrder(k) }
+  return <>{columns.map((c, i) => { const co = onOrder && i >= dau; return <div key={c.key} className={`kh-cot${tren === i && keo != null ? ' on' : ''}`} draggable={co} onDragStart={e => { e.dataTransfer.setData('text', c.key); setKeo(i) }} onDragOver={e => { if (keo != null && co) { e.preventDefault(); setTren(i) } }} onDrop={e => { e.preventDefault(); if (keo != null) doi(keo, i); setKeo(null); setTren(null) }} onDragEnd={() => { setKeo(null); setTren(null) }}>
+    <label><input type="checkbox" checked={!hidden?.includes(c.key)} disabled={c.lock} onChange={e => onHidden(e.target.checked ? hidden.filter(k => k !== c.key) : [...(hidden ?? []), c.key])} />{c.label}</label>
+    {co && <><button type="button" aria-label={`Đưa cột ${c.label} lên`} disabled={i <= dau} onClick={() => doi(i, i - 1)}>↑</button><button type="button" aria-label={`Đưa cột ${c.label} xuống`} disabled={i === keys.length - 1} onClick={() => doi(i, i + 1)}>↓</button></>}</div> })}</>
+}
 /**
  * columns: [{key, label, render(row), sort?(row), num, hide (ẩn sẵn), lock (không tắt được), edit?: {can(row), value(row), type: 'date' | 'text' | options(row) => [[v, l]], save(row, v)}}]
- * hidden, onHidden: cột đang ẩn. actions(row): cột cuối đứng yên.
+ * hidden, onHidden: cột đang ẩn. actions(row): cột cuối đứng yên. pin: cột đầu đứng yên.
+ * order, onOrder: thứ tự cột đang xếp (mảng key), kéo trong hộp Cột để đổi.
+ * group: {keys: [...], of(row), label(key)} gom dòng theo nhóm gập được. foot: nút thêm ở chân bảng.
  */
-export function DataTable({ columns, rows, actions, empty = 'Không có dòng nào khớp.', hidden, onHidden, sort, onSort }) {
-  const [page, setPage] = useState(1), [size, setSize] = useState(20), [edit, setEdit] = useState(null)
-  const shown = columns.filter(c => !hidden?.includes(c.key))
+export function DataTable({ columns: cot0, order, onOrder, rows, actions, empty = 'Không có dòng nào khớp.', hidden, onHidden, sort, onSort, group, pin, perPage = 20, foot }) {
+  const [page, setPage] = useState(1), [size, setSize] = useState(perPage), [shut, setShut] = useState([]), [edit, setEdit] = useState(null)
+  const columns = useMemo(() => xepCot(cot0, order), [cot0, order]), shown = columns.filter(c => !hidden?.includes(c.key))
   const [sk, sd] = sort ? sort.split(':') : []
   const list = useMemo(() => {
     const c = columns.find(x => x.key === sk)
-    if (!c?.sort) return rows
+    const head = l => (group ? [...l].sort((a, b) => group.keys.indexOf(group.of(a)) - group.keys.indexOf(group.of(b))) : l)
+    if (!c?.sort) return head(rows)
     const cmp = (a, b) => { const x = c.sort(a), y = c.sort(b); return x == null ? 1 : y == null ? -1 : typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi') }
-    return [...rows].sort((a, b) => cmp(a, b) * (sd === 'desc' ? -1 : 1))
-  }, [rows, columns, sk, sd])
+    return head([...rows].sort((a, b) => cmp(a, b) * (sd === 'desc' ? -1 : 1)))
+  }, [rows, columns, sk, sd, group])
   const pages = Math.max(1, Math.ceil(list.length / size)), at = Math.min(page, pages)
   const click = c => onSort?.(sk !== c.key ? c.key : sd === 'desc' ? '' : `${c.key}:desc`)
   return (
     <div className="kh-lst kh-fill">
-      <div className="kh-tw"><table>
+      <div className="kh-tw"><table className={pin ? 'kh-pin' : undefined}>
         <thead><tr>{shown.map(c => <th key={c.key} className={c.num ? 'n' : ''} aria-sort={sk === c.key ? (sd === 'desc' ? 'descending' : 'ascending') : undefined}>{c.sort && onSort ? <button type="button" onClick={() => click(c)}>{c.label}{sk === c.key && (sd === 'desc' ? <IconArrowDown size={13} /> : <IconArrowUp size={13} />)}</button> : c.label}</th>)}{actions && <th className="act" aria-label="Thao tác" />}</tr></thead>
-        <tbody>{list.slice((at - 1) * size, at * size).map(r => (
-          <tr key={r.id}>
+        <tbody>{list.slice((at - 1) * size, at * size).map((r, i, page) => { const g = group?.of(r); return [
+          group && (!i || group.of(page[i - 1]) !== g) && <tr key={`g${g}`} className="kh-gr"><td colSpan={shown.length + (actions ? 1 : 0)}><button type="button" aria-expanded={!shut.includes(g)} onClick={() => setShut(o => (o.includes(g) ? o.filter(x => x !== g) : [...o, g]))}>{shut.includes(g) ? '▸' : '▾'} <b>{group.label(g)}</b> {list.filter(x => group.of(x) === g).length}</button></td></tr>,
+          !shut.includes(g) && <tr key={r.id}>
             {shown.map(c => {
               const can = c.edit?.can(r), on = edit === `${r.id}:${c.key}`
               return <td key={c.key} className={`${c.num ? 'n' : ''}${can ? ' ed' : ''}`} style={c.min ? { minWidth: c.min } : undefined} title={can && !on ? 'Bấm đúp để sửa' : undefined} onDoubleClick={can ? () => setEdit(`${r.id}:${c.key}`) : undefined}>
                 {on ? <Cell edit={c.edit} row={r} label={c.label} done={() => setEdit(null)} /> : c.render(r)}</td>
             })}
             {actions && <td className="act">{actions(r)}</td>}
-          </tr>))}</tbody>
+          </tr>] })}</tbody>
       </table>{!list.length && <Empty title={empty} />}</div>
       <div className="kh-pag">
         <span className="kh-mu">Trang {at} / {pages} ({list.length} kết quả)</span>
         <span className="kh-r kh-fx">
-          {onHidden && <Popup width={230} button={open => <Btn s onClick={open}><IconColumns3 size={15} />Cột {shown.length}/{columns.length}</Btn>}>
-            {() => columns.map(c => <label key={c.key}><input type="checkbox" checked={!hidden?.includes(c.key)} disabled={c.lock} onChange={e => onHidden(e.target.checked ? hidden.filter(k => k !== c.key) : [...(hidden ?? []), c.key])} />{c.label}</label>)}</Popup>}
+          {foot}{onHidden && <Popup width={onOrder ? 290 : 230} button={open => <Btn s onClick={open}><IconColumns3 size={15} />Cột {shown.length}/{columns.length}</Btn>}>
+            {() => <ChonCot columns={columns} hidden={hidden} onHidden={onHidden} onOrder={onOrder} ghim={pin} />}</Popup>}
           <select className="kh-in w0" style={{ height: 28 }} value={size} aria-label="Số dòng mỗi trang" onChange={e => { setSize(+e.target.value); setPage(1) }}>{[20, 50, 100, 200].map(n => <option key={n} value={n}>{n} dòng</option>)}</select>
           <Btn s disabled={at <= 1} onClick={() => setPage(at - 1)}>Trước</Btn><Btn s disabled={at >= pages} onClick={() => setPage(at + 1)}>Sau</Btn>
         </span>
@@ -157,11 +176,12 @@ export function Drawer({ label, head, onClose, children }) {
   useEsc(() => { if (!document.querySelector('.kh-ov.m')) onClose() })
   return <div className="kh-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="kh-dr" role="dialog" aria-modal="true" aria-label={label}><header>{head}<button type="button" className="kh-ic" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header><div>{children}</div></section></div>
 }
-/** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. alt: [chữ, hàm, bấm được] nút phụ bên trái, chạy y như nút chính. */
+/** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. alt: [chữ, hàm, bấm được] nút phụ bên trái, chạy y như nút chính. Hàm trả O_LAI thì hộp không đóng (hộp nhiều bước). */
+export const O_LAI = Symbol('o lai')
 export function Modal({ title, onClose, onSubmit, submitText = 'Lưu', danger, ready = true, extra, alt, width, children }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   useEsc(() => { if (!busy) onClose() })
-  const run = async fn => { setBusy(true); setErr(''); try { await fn(); onClose() } catch (x) { setErr(errText(x)); setBusy(false) } }
+  const run = async fn => { setBusy(true); setErr(''); try { if ((await fn()) === O_LAI) setBusy(false); else onClose() } catch (x) { setErr(errText(x)); setBusy(false) } }
   const go = e => { e.preventDefault(); e.stopPropagation(); if (!busy && ready) run(onSubmit) }
   return <div className="kh kh-ov m"><form className="kh-md" style={width ? { width: `min(${width}px, 100%)` } : undefined} role="dialog" aria-modal="true" aria-label={title} noValidate onSubmit={go}>
     <header><h2>{title}</h2><button type="button" className="kh-ic kh-r" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header>

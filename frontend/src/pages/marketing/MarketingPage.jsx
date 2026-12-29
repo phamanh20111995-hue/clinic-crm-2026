@@ -4,7 +4,7 @@ import { IconPlus, IconSettings } from '@tabler/icons-react'
 import { Btn, Page, Seg } from '../../components/khung'
 import useAuthStore from '../../store/authStore'
 import { useCan, useCatalog, useScope } from '../../store/configStore'
-import AppointmentsTab from '../shared/AppointmentsTab'
+import LichHen from '../lich/LichHen'
 import ChuongTrinh from './quangcao/ChuongTrinh'
 import ChiPhiKhac from './quangcao/ChiPhiKhac'
 import DieuHanh from './quangcao/DieuHanh'
@@ -82,7 +82,7 @@ function Screen() {
       {tab === 'congsuat' && <CongSuat />}
       {tab === 'duyet' && <VongDuyet />}
       {tab === 'yeucau' && <YeuCau stamp={m.stamp} onOpenTask={m.show} onAccept={setForm} onChanged={m.refresh} creating={form === 'yeucau'} setCreating={v => setForm(v ? 'yeucau' : null)} />}
-      {tab === 'appt' && <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}><AppointmentsTab accent="#6d28d9" /></div>}
+      {tab === 'appt' && <LichHen bp="mkt" />}
       {(form === 'viec' || accepting) && <NewTask request={accepting ? form : undefined} onClose={() => setForm(null)} />}
       {m.openId && <TaskDrawer key={m.openId} id={m.openId} onClose={() => m.show(null)} />}
     </Page>

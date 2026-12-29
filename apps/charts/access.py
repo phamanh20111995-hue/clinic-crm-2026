@@ -12,6 +12,11 @@ def can_write(user):
     return can(user, 'charts.update')
 
 
+def sees_price(user):
+    """Bác sĩ, KTV, lễ tân đánh dấu hoặc xem sơ đồ nhưng không thấy tiền."""
+    return bool(can(user, 'customers.view_money'))
+
+
 def can_manage_catalog(user):
     return can(user, 'charts.manage')
 

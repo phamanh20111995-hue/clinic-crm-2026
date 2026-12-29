@@ -53,6 +53,12 @@ class Appointment(models.Model):
     CANCEL_REASON_CHOICES = [('huy', 'Huỷ lịch hẹn'), ('khong_den', 'Không đến')]
     cancel_reason = models.CharField(max_length=20, blank=True, default='', choices=CANCEL_REASON_CHOICES, help_text='Ly do khi trang thai cancelled: huy / khong_den')
     cancel_note = models.CharField(max_length=500, blank=True, default='', help_text='Ly do chi tiet (free text) khi ket thuc luot: huy / khong den / chua chot — luu vao ho so')
+    minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text='So phut du kien. Trong thi tinh theo dich vu, loai luot')
+    arrived_at = models.DateTimeField(null=True, blank=True, help_text='Khach den luc')
+    started_at = models.DateTimeField(null=True, blank=True, help_text='Bat dau tu van hoac dieu tri luc')
+    no_session_reason = models.CharField(max_length=300, blank=True, default='', help_text='Vi sao buoi dieu tri nay khong tru buoi')
+    reaction = models.CharField(max_length=500, blank=True, default='', help_text='Phan ung cua khach sau khi lam')
+    next_plan = models.CharField(max_length=10, blank=True, default='', choices=[('goi', 'Khách chưa chốt ngày'), ('khong', 'Không cần hẹn')], help_text='Khi khach ve ma chua dat lich buoi sau')
     end_reason = models.ForeignKey('cauhinh.CatalogItem', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Ly do chon tu danh muc (Cai dat > Ly do ket thuc luot)')
 
     def save(self, *args, **kwargs):
@@ -65,15 +71,31 @@ class Appointment(models.Model):
         elif self.status_changed_at is None:
             track = True
         if track:
-            self.status_changed_at = timezone.now()
+            now = self.status_changed_at = timezone.now()
+            if self.status == 'pending':
+                self.arrived_at = self.started_at = None
+            elif self.status not in ('cancelled', 'chua_chot'):
+                self.arrived_at = self.arrived_at or now
+                if self.status in ('consulting', 'in_progress'):
+                    self.started_at = now
             uf = kwargs.get('update_fields')
             if uf is not None:
-                kwargs['update_fields'] = set(uf) | {'status_changed_at'}
+                kwargs['update_fields'] = set(uf) | {'status_changed_at', 'arrived_at', 'started_at'}
         super().save(*args, **kwargs)
 
     def get_visit_type_display(self):
         from apps.cauhinh.services import catalog_name
         return catalog_name('visit_type', self.visit_type)
+
+    @property
+    def code(self):
+        return f'LH-{self.pk}'
+
+    @property
+    def duration(self):
+        """Số phút dự kiến."""
+        from .booking import minutes_for
+        return self.minutes or minutes_for(self.services.all() if self.pk else (), self.visit_type)
 
     @property
     def is_treatment(self):
@@ -84,6 +106,21 @@ class Appointment(models.Model):
     class Meta:
         verbose_name = 'Lịch hẹn'
         ordering = ['-scheduled_at']
+
+
+class VisitService(models.Model):
+    """Một dịch vụ làm trong buổi: ai làm, đã làm chưa, thông số máy. Trừ gói nào thì xem treatment_course_ids của lịch."""
+    appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name='lines')
+    service = models.ForeignKey('services.Service', on_delete=models.PROTECT, related_name='visit_lines')
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='visit_lines')
+    done = models.BooleanField(default=False)
+    params = models.JSONField(default=dict, blank=True, help_text='{ten o: gia tri}')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Dịch vụ trong buổi'
+        ordering = ['id']
+        constraints = [models.UniqueConstraint(fields=['appointment', 'service'], name='visitservice_uniq')]
 
 
 class DayNote(models.Model):

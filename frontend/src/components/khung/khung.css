@@ -76,6 +76,8 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh-lst tbody tr, .kh-lst tfoot tr { background: #fff }
 .kh-lst td.act, .kh-lst th.act { position: sticky; right: 0; background: inherit; text-align: right; box-shadow: -7px 0 7px -7px #0f204433; white-space: nowrap } .kh-lst th.act { background: #f6f8fb; z-index: 3; box-shadow: inset 0 -1px 0 var(--ln) }
 .kh-lst td.ed { cursor: cell } .kh-lst td.ed:hover { box-shadow: inset 0 0 0 1px #c9b6f0 }
+.kh-lst .kh-pin td:first-child, .kh-lst .kh-pin th:first-child { position: sticky; left: 0; background: inherit; box-shadow: 7px 0 7px -7px #0f204422; z-index: 1 } .kh-lst .kh-pin th:first-child { background: #f6f8fb; z-index: 3; box-shadow: inset 0 -1px 0 var(--ln) }
+.kh-lst .kh-gr > td, .kh-lst tbody .kh-gr:hover > td { height: auto; padding: 5px 8px; background: #f6f8fb } .kh .kh-gr button { border: 0; background: none; padding: 3px 4px; position: sticky; left: 8px }
 .kh-pag { padding: 8px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; box-shadow: inset 0 1px 0 var(--ln); flex: none }
 
 /* kanban */
@@ -86,11 +88,11 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh-col.bl { background: #eaf2ff } .kh-col.bl header { background: #c4dbff; color: #1e3a8a } .kh-col.wa { background: #fdf3e3 } .kh-col.wa header { background: #fbd9a5; color: #78350f }
 .kh-col.ok { background: #e9f8ef } .kh-col.ok header { background: #b4e5c6; color: #14532d } .kh-col.rd { background: #fdeeee } .kh-col.rd header { background: #f7c2c2; color: #7f1d1d }
 .kh-col.vi { background: #f4effd } .kh-col.vi header { background: #dccffa; color: #4c1d95 } .kh-col.over { box-shadow: inset 0 0 0 2px var(--c1) }
-.kh-col > div { overflow-y: auto; padding: 8px; display: grid; gap: 8px; align-content: start; flex: 1; min-height: 80px }
+.kh-col > div { overflow-y: auto; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; flex: 1; min-height: 80px }
 .kh-kc { position: relative; background: #fff; border-radius: 9px; box-shadow: var(--sh); padding: 11px 12px; display: grid; gap: 6px; cursor: pointer; text-align: left }
 .kh-kc[draggable=true] { cursor: grab } .kh-kc:hover { box-shadow: 0 3px 12px #0f204421 } .kh-kc.late { box-shadow: inset 3px 0 0 #ef4444, var(--sh) } .kh-kc.drag { opacity: .45 }
 .kh-kc h4 { margin: 0 26px 0 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere } .kh-kc > span > .kh-ic { position: absolute; right: 5px; top: 5px }
-.kh-kf { display: flex; gap: 6px; align-items: center; justify-content: space-between; border-top: 1px solid var(--ln2); padding-top: 8px }
+.kh-kf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; border-top: 1px solid var(--ln2); padding-top: 8px }
 .kh-pr { height: 5px; border-radius: 3px; background: #e4e9f2; overflow: hidden } .kh-pr i { display: block; height: 100%; background: var(--c1) }
 
 /* khung phải, hộp thoại, bảng chọn nhỏ */
@@ -106,6 +108,8 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh .kh-pop button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; display: flex; align-items: center; gap: 8px } .kh .kh-pop button:hover { background: var(--grb) }
 .kh-pop label { padding: 6px 10px; display: flex; gap: 9px; align-items: center; cursor: pointer } .kh-pop hr { border: 0; border-top: 1px solid var(--ln2); width: 100%; margin: 5px 0 }
 .kh-pop .vw { display: flex; align-items: center } .kh-pop .vw button:first-child { flex: 1 }
+.kh-cot { display: flex; align-items: center; border-radius: 7px } .kh-cot label { flex: 1; min-width: 0 } .kh-cot[draggable=true] { cursor: grab } .kh-cot.on { box-shadow: inset 0 2px 0 var(--c1) }
+.kh .kh-pop .kh-cot button { padding: 3px 7px; color: var(--mu) } .kh .kh-pop .kh-cot button:disabled { opacity: .25 }
 @media (max-width: 900px) {
   .kh-two { grid-template-columns: 1fr } .kh-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)) } .kh-se { width: 100% } .kh-ttl h1 { font-size: 19px }
   .kh-body { padding: 10px 10px 76px } .kh-body > .kh-fill { flex: none; height: 68vh } .kh-ttl, .kh-pills { padding-left: 10px; padding-right: 10px }

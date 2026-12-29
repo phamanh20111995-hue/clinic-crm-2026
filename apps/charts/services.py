@@ -335,6 +335,17 @@ def save_chart(chart, user, data):
     return locked
 
 
+def mark_done(customer_id, date, service_ids, user):
+    """Buổi làm xong thì mốc Kế hoạch của dịch vụ đó thành Đã làm."""
+    chart = TreatmentChart.objects.filter(customer_id=customer_id, chart_date=date, is_deleted=False).first()
+    if not chart or not chart.markers.filter(kind='dich_vu', state='ke_hoach', service_id__in=service_ids).exists():
+        return
+    TreatmentChart.objects.filter(pk=chart.pk).update(version=F('version') + 1, updated_by=user, updated_at=timezone.now())
+    chart.markers.filter(kind='dich_vu', state='ke_hoach', service_id__in=service_ids).update(state='da_lam', updated_at=timezone.now())
+    chart = TreatmentChart.objects.get(pk=chart.pk)
+    ChartRevision.objects.create(chart=chart, version=chart.version, snapshot=_snapshot(chart), saved_by=user)
+
+
 # ── Tổng kế hoạch ──
 
 def map_settings():

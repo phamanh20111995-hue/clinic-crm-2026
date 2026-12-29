@@ -400,7 +400,7 @@ class ChartTests(APITestCase):
         data = self.client.get('/api/charts/catalog/').data
         self.assertEqual((len(data['conditions']['da']), len(data['conditions']['rang'])), (9, 13))
         self.assertEqual((len(data['templates']['da']), len(data['note_presets'])), (3, 7))
-        self.assertEqual(data['services'][0]['unit_price'], 1000000)
+        self.assertEqual((data['services'][0]['unit_price'], data['sees_price'], data['billing_rules']['maps']['mat']['billing']), (None, False, 'mot_lan'))      # BS không thấy tiền
         self.assertNotIn('tua_rate', data['services'][0])
         self.assertEqual((data['can_write'], data['can_manage']), (True, False))
         self.assertEqual(self.client.post('/api/charts/catalog/notes/', {'text': 'x'}, format='json').status_code, 403)

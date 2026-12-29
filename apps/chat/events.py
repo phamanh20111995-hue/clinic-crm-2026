@@ -29,6 +29,7 @@ EVENTS = {
     'payment_voided': Event('Phiếu thu bị huỷ', 'Người ghi phiếu', ('CHU_DN',), 'order_changed'),
     'tua_changed': Event('Tua bị thu hồi hoặc chia lại', 'Người bị thu hồi', ('QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'tua_rejected': Event('Tua bị từ chối', 'Người chia tua', ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN')),
+    'machine_free': Event('Máy vừa trống, khách kế tiếp vào được', 'Người điều trị của khách kế tiếp', ('LE_TAN',)),
     'expense_ready': Event('Đề xuất chi duyệt xong, chờ ghi chi', 'Người đề xuất', ('KE_TOAN',)),
     'mkt_step': Event('Marketing: tới lượt làm hoặc duyệt', 'Người làm bước đó', type='mkt_task'),
     'mkt_soon': Event('Marketing: bước của mình sắp tới hạn', 'Người làm bước đó', type='mkt_task'),

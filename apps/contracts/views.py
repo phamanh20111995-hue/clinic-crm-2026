@@ -460,7 +460,7 @@ class SessionEntryListView(generics.ListAPIView):
     pagination_class = CustomerPagination
 
     def get_queryset(self):
-        qs = _in_scope(SessionEntry.objects.select_related('course__service', 'course__contract'), self.request.user, 'course__customer__')
+        qs = _in_scope(SessionEntry.objects.select_related('course__service', 'course__contract', 'session'), self.request.user, 'course__customer__')
         for key, field in (('customer', 'course__customer_id'), ('contract', 'course__contract_id')):
             v = self.request.query_params.get(key) or ''
             if v:

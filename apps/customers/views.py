@@ -360,13 +360,19 @@ def _hidden_channels(user):
 class CustomerNoteListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
+    def paginate_queryset(self, queryset):
+        return None if self.request.query_params.get('customer') else super().paginate_queryset(queryset)      # một khách thì trả đủ, không sót ghi chú cũ
+
     def get_serializer_class(self):
         from .serializers import CustomerNoteSerializer
         return CustomerNoteSerializer
 
     def get_queryset(self):
         from .models import CustomerNote
-        qs = CustomerNote.objects.filter(is_deleted=False).select_related('author')
+        xoa = self.request.query_params.get('deleted') == '1'      # xem lại ghi chú đã xoá: quản lý xem hết, người khác chỉ xem của mình viết
+        qs = CustomerNote.objects.filter(is_deleted=xoa).select_related('author', 'deleted_by')
+        if xoa and not can(self.request.user, 'notes.manage'):
+            qs = qs.filter(author=self.request.user)
         cid = self.request.query_params.get('customer')
         channel = self.request.query_params.get('channel')
         appointment = self.request.query_params.get('appointment')
@@ -404,8 +410,8 @@ class CustomerNoteDeleteView(generics.DestroyAPIView):
         u = request.user
         if note.author_id != u.id and not can(u, 'notes.manage'):
             return Response({'detail': 'Chỉ người tạo ghi chú hoặc quản lý mới được xóa.'}, status=403)
-        note.is_deleted = True
-        note.save(update_fields=['is_deleted'])
+        note.is_deleted, note.deleted_by, note.deleted_at = True, u, timezone.now()
+        note.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
         return Response(status=204)
 
 

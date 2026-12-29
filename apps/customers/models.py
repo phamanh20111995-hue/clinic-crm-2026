@@ -153,6 +153,8 @@ class CustomerNote(models.Model):
     appointment = models.ForeignKey('appointments.Appointment', on_delete=models.SET_NULL, null=True, blank=True, related_name='visit_notes', help_text='Buoi kham gan voi ghi chu (neu co)')
     content    = models.TextField()
     is_deleted = models.BooleanField(default=False)
+    deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -200,6 +202,21 @@ class IntakeForm(models.Model):
 
     def __str__(self):
         return f'IntakeForm({self.customer} - {self.status})'
+
+
+class MedicalHistory(models.Model):
+    """Tiền sử của khách. Câu hỏi nằm ở danh mục 'health_q'. Câu không có trong answers nghĩa là chưa hỏi."""
+    customer = models.OneToOneField(Customer, on_delete=models.CASCADE, related_name='medical_history')
+    answers = models.JSONField(default=dict, blank=True, help_text='{ma cau hoi: co | khong}')
+    allergy = models.CharField(max_length=500, blank=True, default='')
+    drugs = models.CharField(max_length=500, blank=True, default='')
+    other = models.CharField(max_length=500, blank=True, default='')
+    skin_type = models.CharField(max_length=3, blank=True, default='')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Tiền sử'
 
 
 class ConsentForm(models.Model):

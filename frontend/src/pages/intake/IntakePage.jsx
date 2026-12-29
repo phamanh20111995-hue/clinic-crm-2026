@@ -24,15 +24,6 @@ const GIAYTO_OPT = [['cccd', 'CCCD'], ['ho_chieu', 'Hộ chiếu']]
 
 const QUOC_TICH = ['Việt Nam', 'Hàn Quốc', 'Nhật Bản', 'Trung Quốc', 'Đài Loan', 'Hồng Kông', 'Thái Lan', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Campuchia', 'Lào', 'Ấn Độ', 'Mỹ', 'Canada', 'Anh', 'Pháp', 'Đức', 'Nga', 'Úc', 'New Zealand', 'Ý', 'Tây Ban Nha', 'Hà Lan', 'Thụy Sĩ', 'Thụy Điển', 'Na Uy', 'Đan Mạch', 'Bỉ', 'Ba Lan', 'Ukraine', 'Brazil', 'Khác']
 
-const TS_FIELDS = [
-  { key: 'ts_benh_da',       label: 'Bệnh da' },
-  { key: 'ts_tim_mach',      label: 'Tăng huyết áp, bệnh tim mạch' },
-  { key: 'ts_may_tao_nhip',  label: 'Máy tạo nhịp tim, stent' },
-  { key: 'ts_pttm',          label: 'Phẫu thuật thẩm mỹ' },
-  { key: 'ts_dai_thao_duong',label: 'Đái tháo đường' },
-  { key: 'ts_di_ung_te',     label: 'Dị ứng thuốc tê' },
-  { key: 'ts_mang_thai',     label: 'Đang mang thai' },
-]
 
 function SectionCard({ title, children }) {
   return (
@@ -64,15 +55,14 @@ export default function IntakePage() {
   const [done, setDone]         = useState(false)
   const [clinicName, setClinicName] = useState('Phòng khám Da liễu')
   const [services, setServices] = useState([])
+  const [hoi, setHoi] = useState([])          // câu hỏi sức khoẻ, khai ở Cài đặt
 
   const [f, setF] = useState({
     full_name: '', dob: '', gender: '', quoc_tich: 'Việt Nam', dan_toc: '', email: '', services_interest: [],
     loai_giay_to: 'cccd', so_giay_to: '', phone: '', nghe_nghiep: '', noi_lam_viec: '',
     province: '', phuong_xa: '', so_nha: '', duong: '',
     nguoi_than_ten: '', nguoi_than_quan_he: '', nguoi_than_sdt: '',
-    ts_benh_da: '', ts_tim_mach: '', ts_may_tao_nhip: '', ts_pttm: '',
-    ts_dai_thao_duong: '', ts_di_ung_te: '', ts_mang_thai: '',
-    benh_khac: '', di_ung: '',
+    benh_khac: '', di_ung: '', thuoc: '',
   })
   const [consent, setConsent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -85,6 +75,7 @@ export default function IntakePage() {
         if (d.status === 'submitted') { setDone(true); setLoading(false); return }
         if (d.clinic_name) setClinicName(d.clinic_name)
         setServices(d.services || [])
+        setHoi((d.questions || []).map(q => ({ key: q.code, label: q.name })))
         if (d.prefill) {
           setF(prev => ({
             ...prev,
@@ -107,7 +98,7 @@ export default function IntakePage() {
 
   const set = (key, val) => setF(prev => ({ ...prev, [key]: val }))
 
-  const tsAllFilled = TS_FIELDS.every(t => f[t.key] !== '')
+  const tsAllFilled = hoi.every(t => f[t.key])
   // Bắt buộc tất cả, TRỪ: nghề nghiệp, nơi làm việc, người thân, bệnh khác, dị ứng
   const canSubmit = f.full_name && f.dob && f.gender && f.quoc_tich && f.dan_toc &&
     f.so_giay_to && f.phone && f.province && f.phuong_xa && f.so_nha && f.duong &&
@@ -273,7 +264,7 @@ export default function IntakePage() {
         {/* Tiền sử bệnh lý */}
         <SectionCard title="Tiền sử bệnh lý">
           <p style={{ fontSize: 11, color: '#94a3b8', margin: '0 0 10px' }}>Vui lòng chọn đủ tất cả mục<span style={req}>*</span></p>
-          {TS_FIELDS.map(ts => (
+          {hoi.map(ts => (
             <div key={ts.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
               <span style={{ fontSize: 13, color: '#374151', flex: 1 }}>{ts.label}</span>
               <RadioGroup value={f[ts.key]} onChange={v => set(ts.key, v)} />
@@ -285,6 +276,9 @@ export default function IntakePage() {
 
           <label style={fl}>Dị ứng (thuốc / thức ăn / mỹ phẩm...)</label>
           <textarea style={{ ...inp, height: 72, resize: 'vertical' }} value={f.di_ung} onChange={e => set('di_ung', e.target.value)} placeholder="Thuốc tê, hải sản, mỹ phẩm..." />
+
+          <label style={fl}>Thuốc đang dùng</label>
+          <textarea style={{ ...inp, height: 56, resize: 'vertical' }} value={f.thuoc} onChange={e => set('thuoc', e.target.value)} placeholder="Kể cả thuốc bôi, vitamin" />
         </SectionCard>
 
         {/* Đồng ý */}

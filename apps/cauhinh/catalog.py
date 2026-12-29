@@ -391,6 +391,11 @@ KINDS = {
         _s('tai_kham', 'Tái khám', '#6d28d9', minutes=30, treat=False), _s('khieu_nai', 'Khiếu nại', '#991b1b', minutes=30, treat=False),
     ), used=lambda i: django_apps.get_model('appointments', 'Appointment').objects.filter(visit_type=i.code).count(),
         has_color=True, clean_data=_visit_data),
+    'health_q': Kind('Câu hỏi tiền sử', (
+        _s('ts_benh_da', 'Bệnh da', alert=False), _s('ts_tim_mach', 'Tăng huyết áp, bệnh tim mạch', alert=True), _s('ts_may_tao_nhip', 'Máy tạo nhịp tim, stent', alert=True),
+        _s('ts_pttm', 'Phẫu thuật thẩm mỹ', alert=False), _s('ts_dai_thao_duong', 'Đái tháo đường', alert=True), _s('ts_di_ung_te', 'Dị ứng thuốc tê', alert=True), _s('ts_mang_thai', 'Đang mang thai', alert=True),
+        _s('ts_cho_con_bu', 'Đang cho con bú', alert=True), _s('ts_isotretinoin', 'Đang dùng thuốc trị mụn (isotretinoin)', alert=True), _s('ts_seo_loi', 'Cơ địa sẹo lồi', alert=True),
+    ), clean_data=lambda d, item: {'alert': _flag(d, 'alert')}),
     'lead_status': Kind('Trạng thái data', (
         _s('chua_goi', 'Chưa gọi', '#6b7280', True, queue=True), _s('da_goi', 'Đã gọi', '#1d4ed8', True, queue=True),
         _s('khong_nghe', 'Không nghe máy', '#c2410c', queue=True), _s('thue_bao', 'Thuê bao', '#c2410c', queue=False),

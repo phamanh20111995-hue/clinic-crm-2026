@@ -14,7 +14,7 @@ from apps.accounts.scoping import accessible_clinic_ids, get_active_clinic
 from apps.appointments.models import Appointment
 from apps.services.models import Service
 
-from .access import can_manage_catalog, can_remove, can_write, get_chart_for, get_customer_for
+from .access import can_manage_catalog, can_remove, can_write, get_chart_for, get_customer_for, sees_price
 from .models import (
     BILLINGS, GROUPS, MAPS, PATTERNS, SEVERITIES, STATES,
     ChartCondition, ChartMarker, ChartMedia, ChartNotePreset, ChartQuickTemplate, ChartServiceRule,
@@ -85,13 +85,13 @@ def _serialize_note(n):
     return {'id': n.id, 'text': n.text, 'order': n.order, 'is_active': n.is_active}
 
 
-def _serialize_marker(m):
+def _serialize_marker(m, price=True):
     return {
         'id': m.id, 'map': m.map, 'zone': m.zone, 'zone_name': m.zone_name, 'kind': m.kind,
         'condition': m.condition_id, 'service': m.service_id, 'item_name': m.item_name,
         'color': m.color, 'pattern': m.pattern, 'severity': m.severity, 'state': m.state,
         'surfaces': m.surfaces, 'product': m.product, 'dose': m.dose, 'note': m.note,
-        'unit_price': money(m.unit_price), 'order': m.order,
+        'unit_price': money(m.unit_price) if price else None, 'order': m.order,
         'created_by': m.created_by_id, 'created_by_name': _name(m.created_by),
         'created_at': m.created_at, 'updated_at': m.updated_at,
     }
@@ -110,6 +110,7 @@ def _serialize_media(m, request):
 
 
 def _detail(chart_id, request):
+    price = sees_price(request.user)
     chart = (TreatmentChart.objects
              .select_related('customer', 'clinic', 'created_by', 'updated_by')
              .prefetch_related('markers__created_by', 'strokes', 'media__uploaded_by')
@@ -129,10 +130,11 @@ def _detail(chart_id, request):
         'updated_by_name': _name(chart.updated_by),
         'created_at': chart.created_at,
         'updated_at': chart.updated_at,
-        'markers': [_serialize_marker(m) for m in chart.markers.all()],
+        'markers': [_serialize_marker(m, price) for m in chart.markers.all()],
         'strokes': [_serialize_stroke(s) for s in chart.strokes.all()],
         'media': [_serialize_media(m, request) for m in chart.media.all()],
-        'plan': plan_summary(chart),
+        'plan': plan_summary(chart) if price else None,
+        'billing_rules': chart.billing_rules or current_billing_rules(),
         'can_write': can_write(request.user),
     }
 
@@ -156,9 +158,11 @@ def catalog(request):
         'templates': templates,
         'note_presets': [_serialize_note(n) for n in ChartNotePreset.objects.filter(is_active=True)],
         'services': [{
-            'id': s.id, 'name': s.name, 'unit_price': money(s.unit_price),
+            'id': s.id, 'name': s.name, 'unit_price': money(s.unit_price) if sees_price(request.user) else None,
             'category': s.category.name, 'clinic_type': s.category.clinic_type,
         } for s in services],
+        'billing_rules': current_billing_rules(),
+        'sees_price': sees_price(request.user),
         'can_write': can_write(request.user),
         'can_manage': can_manage_catalog(request.user),
     })

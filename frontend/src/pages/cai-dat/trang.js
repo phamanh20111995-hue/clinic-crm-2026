@@ -1,5 +1,5 @@
 import {
-  IconArrowBackUp, IconCalendarOff, IconHeadset, IconPlugConnected,
+  IconArrowBackUp, IconStethoscope, IconCalendarOff, IconHeadset, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
@@ -17,7 +17,8 @@ export const GROUPS = [
   ] },
   { label: 'Lịch hẹn', Icon: IconCalendarEvent, pages: [
     { key: 'loai-luot', label: 'Loại lượt hẹn', Icon: IconTag, find: 'tư vấn điều trị tái khám khiếu nại số phút trừ buổi' },
-    { key: 'quy-dinh-lich', label: 'Quy định lịch hẹn', Icon: IconCalendarCog, find: 'giờ mở cửa đóng cửa trừ buổi thanh toán vãng lai ktv bác sĩ đổi giờ' },
+    { key: 'quy-dinh-lich', label: 'Quy định lịch hẹn', Icon: IconCalendarCog, find: 'giờ mở cửa đóng cửa trừ buổi thanh toán vãng lai ktv bác sĩ đổi giờ trùng lịch sức chứa giường tìm giờ trống số phút dịch vụ máy lý do không trừ buổi' },
+    { key: 'buoi-kham', label: 'Buổi khám, tiền sử, sơ đồ', Icon: IconStethoscope, find: 'hoàn thành trừ buổi thông số máy năng lượng hướng dẫn chăm sóc tại nhà câu hỏi dị ứng sức khoẻ sơ đồ mặt cơ thể răng tình trạng da câu mẫu cho khách về ktv bác sĩ thanh toán' },
     { key: 'cho-doi', label: 'Cảnh báo khách chờ', Icon: IconClock, find: 'trễ hẹn phút lâu' },
     { key: 'ly-do', label: 'Lý do kết thúc lượt', Icon: IconAlertTriangle, find: 'huỷ không đến chưa chốt' },
   ] },

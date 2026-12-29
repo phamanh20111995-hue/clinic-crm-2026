@@ -36,7 +36,7 @@ function lineTotal(line) {
   return Math.max(0, (line.sessions || 0) * (line.unit_price || 0) - (line.discount || 0))
 }
 
-export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialData, defaultMode }) {
+export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultLines, initialData, defaultMode }) {
   const isEdit = !!initialData
 
   const authUser = useAuthStore(s => s.user)
@@ -95,6 +95,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
         discount:   item.discount ?? 0,
       }))
     }
+    if (defaultLines?.length) return defaultLines.map(l => ({ ...emptyLine(), ...l, service_id: String(l.service_id) }))
     return [emptyLine()]
   })
   const [gifts, setGifts] = useState(() => (initialData?.gifts ?? []).map(g => ({
@@ -129,7 +130,11 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, initialD
   })()
 
   useEffect(() => {
-    getServices().then(r => setServices(r.data?.results ?? r.data ?? [])).catch(() => {})
+    getServices().then(r => {
+      const l = r.data?.results ?? r.data ?? []
+      setServices(l)
+      if (defaultLines) setServiceLines(o => o.map(x => { const sv = l.find(y => String(y.id) === x.service_id); return sv && !x.unit_price ? { ...x, unit_price: Number(sv.unit_price) || 0 } : x }))
+    }).catch(() => {})
     getProducts().then(r => setProducts(r.data?.results ?? r.data ?? [])).catch(() => {})
     getMyCustomers().then(r => setCustomers(r.data?.results ?? r.data ?? [])).catch(() => {})
     getAllUsers().then(r => setAllUsers(r.data?.results ?? r.data ?? [])).catch(() => {})

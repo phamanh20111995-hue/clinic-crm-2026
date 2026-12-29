@@ -60,6 +60,15 @@ def _bank(v):
     return out
 
 
+def _week(v):
+    """Giờ nhận lịch riêng từng thứ: {'0': ['08:00', '20:00'], '6': None}. Thứ không có thì theo giờ mở cửa. None: không nhận lịch."""
+    if not isinstance(v, dict) or any(k not in '0123456' or len(k) != 1 for k in v):
+        raise ValueError('Thứ trong tuần không hợp lệ.')
+    if len(v) == 7 and not any(v.values()):
+        raise ValueError('Phải nhận lịch ít nhất một ngày trong tuần.')
+    return {k: x and _span(x) for k, x in sorted(v.items())}
+
+
 def _choice(*allowed):
     def check(v):
         if v not in allowed:
@@ -159,6 +168,14 @@ SETTINGS = {
     'appt.walkin_confirmed': Def(True, _bool, 'Khách vãng lai vào thẳng "đã đến"'),
     'appt.walkin_edit_only': Def(True, _bool, 'Lễ tân chỉ sửa giờ được lịch khách vãng lai'),
     'appt.hours': Def([7, 20], _hours, 'Giờ mở cửa'),
+    'appt.week': Def({}, _week, 'Giờ nhận lịch từng thứ'),
+    'appt.step': Def(30, _choice(15, 30, 60), 'Bước khung giờ khi tìm giờ trống (phút)'),
+    'appt.conflict': Def('warn', _choice('warn', 'block', 'manager'), 'Khi trùng phòng, người, máy'),
+    'appt.capacity': Def('auto', _choice('auto', 'fixed', 'none'), 'Cách tính số khách nhận cùng lúc'),
+    'appt.capacity_fixed': Def(4, _int(1, 200), 'Số khách nhận cùng lúc'),
+    'appt.overbook': Def(0, _int(0, 50), 'Nhận thêm so với sức chứa (%)'),
+    'appt.need_params': Def(False, _bool, 'Phải điền đủ thông số của dịch vụ đã làm mới cho khách về'),
+    'appt.session_reason': Def(True, _bool, 'Khách về mà không trừ buổi phải ghi lý do'),
     # Thu tiền
     'pay.methods': Def(list(METHODS), _methods, 'Hình thức thanh toán đang nhận'),
     'pay.bank': Def({'bank': '', 'number': '', 'owner': ''}, _bank, 'Tài khoản nhận chuyển khoản'),

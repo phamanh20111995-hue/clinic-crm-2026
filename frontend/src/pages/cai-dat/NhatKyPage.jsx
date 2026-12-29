@@ -5,7 +5,7 @@ import useTimeRange from '../../components/common/useTimeRange'
 import { Head, Loading, LoadError } from './ui'
 
 const ACTION = {
-  'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.create': 'Tạo đơn', 'contract.edit': 'Sửa đơn', 'contract.submit': 'Gửi duyệt đơn', 'contract.approve': 'Duyệt đơn', 'contract.reject': 'Từ chối đơn', 'contract.deliver': 'Giao hàng', 'contract.delete': 'Xoá đơn nháp', 'contract.cancel': 'Huỷ đơn', 'payment.void': 'Huỷ phiếu thu', 'cash_recon.recalc': 'Tính lại đối soát két', 'session.adjust': 'Đề nghị điều chỉnh buổi', 'session.adjust_approve': 'Duyệt điều chỉnh buổi', 'session.adjust_reject': 'Từ chối điều chỉnh buổi', 'appointment.reopen': 'Mở lại lượt đã về',
+  'payment.edit': 'Sửa lần thu', 'deposit.edit': 'Sửa phiếu cọc', 'contract.create': 'Tạo đơn', 'contract.edit': 'Sửa đơn', 'contract.submit': 'Gửi duyệt đơn', 'contract.approve': 'Duyệt đơn', 'contract.reject': 'Từ chối đơn', 'contract.deliver': 'Giao hàng', 'contract.delete': 'Xoá đơn nháp', 'contract.cancel': 'Huỷ đơn', 'payment.void': 'Huỷ phiếu thu', 'cash_recon.recalc': 'Tính lại đối soát két', 'session.adjust': 'Đề nghị điều chỉnh buổi', 'session.adjust_approve': 'Duyệt điều chỉnh buổi', 'session.adjust_reject': 'Từ chối điều chỉnh buổi', 'appointment.create': 'Lịch hẹn: đặt', 'appointment.edit': 'Lịch hẹn: sửa', 'appointment.status': 'Lịch hẹn: đổi trạng thái', 'appointment.reopen': 'Lịch hẹn: mở lại lượt đã về', 'service.booking': 'Dịch vụ: số phút, máy, thông số', 'visit.line': 'Buổi khám: dịch vụ trong buổi', 'health.edit': 'Khách: sửa tiền sử',
   'setting.update': 'Sửa cài đặt', 'setting.reset': 'Bỏ cài riêng', 'catalog.create': 'Thêm danh mục', 'catalog.update': 'Sửa danh mục', 'catalog.delete': 'Xoá danh mục',
   'flow.update': 'Sửa luồng duyệt', 'role.update': 'Sửa phân quyền', 'role.create': 'Thêm vai', 'role.rename': 'Đổi tên vai', 'role.delete': 'Xoá vai', 'shift.update': 'Sửa ca làm', 'care_rule.update': 'Sửa nhịp chăm sóc', 'care_rule.delete': 'Bỏ nhịp riêng',
   'user.create': 'Tài khoản: tạo', 'user.update': 'Tài khoản: sửa', 'user.give': 'Tài khoản: giao vị trí', 'user.link': 'Tài khoản: tạo link', 'user.password': 'Tài khoản: đặt mật khẩu', 'user.lock': 'Tài khoản: khoá', 'user.unlock': 'Tài khoản: mở lại', 'user.delete': 'Tài khoản: xoá', 'user.blocked': 'Tài khoản: tạm chặn vì nhập sai',
@@ -17,7 +17,8 @@ const ACTION = {
   'inbox.add': 'Trực page: thêm khách nhắn', 'inbox.edit': 'Trực page: sửa hội thoại', 'inbox.step': 'Trực page: thao tác', 'inbox.lead': 'Trực page: tạo khách', 'inbox.delete': 'Trực page: xoá hội thoại',
   'mkt.request.create': 'Yêu cầu: gửi', 'mkt.request.edit': 'Yêu cầu: sửa', 'mkt.request.withdraw': 'Yêu cầu: rút', 'mkt.request.score': 'Yêu cầu: chấm điểm', 'mkt.request.later': 'Yêu cầu: để sau', 'mkt.request.new': 'Yêu cầu: xét lại', 'mkt.request.reject': 'Yêu cầu: từ chối', 'mkt.request.accept': 'Yêu cầu: nhận',
 }
-const FIELD = {
+export const FIELD = {
+  scheduled_at: 'Giờ hẹn', minutes: 'Số phút', services: 'Dịch vụ', visit_type: 'Loại lượt', room: 'Phòng tư vấn', treatment_room: 'Phòng điều trị', doctor: 'BS tư vấn', bs_dieu_tri: 'BS điều trị', ktv: 'KTV', sale: 'Sale', machines: 'Máy', params: 'Ô thông số', aftercare: 'Hướng dẫn tại nhà', notes: 'Ghi chú', treatment_course_ids: 'Gói trừ buổi',
   clinic_id: 'Cơ sở', start: 'Từ ngày', end: 'Đến ngày', service_id: 'Dịch vụ', doctor_id: 'Bác sĩ', long_term: 'Lâu dài',
   so_sach: 'Sổ sách', lech: 'Lệch két', total: 'Tổng', final_amount: 'Tổng đơn', amount: 'Số tiền', cash_amount: 'Tiền mặt', transfer_amount: 'Chuyển khoản', received_at: 'Ngày nhận', note: 'Ghi chú', reason: 'Lý do', method: 'Hình thức',
   verify_status: 'Xác nhận', verify_note: 'Ghi chú xác nhận', so_phieu: 'Số phiếu', nguoi_nhan_id: 'Người nhận', status: 'Trạng thái',
@@ -26,16 +27,19 @@ const FIELD = {
   program: 'Chương trình', brief: 'Đề bài', due: 'Ngày đăng', channels: 'Kênh', pillar: 'Trụ cột', stage: 'Giai đoạn khách', time: 'Giờ đăng', medical: 'Có chuyên môn', has_customer: 'Có ảnh khách', type: 'Loại việc', need_by: 'Cần trước', why: 'Vì sao cần', impact: 'Tác động', urgent: 'Độ gấp',
   user: 'Người phụ trách', name: 'Tên', color: 'Màu', order: 'Thứ tự', is_active: 'Đang dùng', data: 'Nội dung', care_days: 'Hỏi thăm', rebook_days: 'Nhắc đặt lịch', risk_days: 'Nguy cơ rơi',
 }
-const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Đã về', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
+const VALUE = { vay_tieu_dung: 'chờ giải ngân', the_tin_dung: 'về ngay', cho_xac_nhan: 'chờ xác nhận', da_xac_nhan: 'đã xác nhận', lech: 'lệch', done: 'Hoàn thành', confirmed: 'Đã đến', waiting_consult: 'Chờ tư vấn', waiting_treat: 'Chờ điều trị', in_progress: 'Đang điều trị', consulting: 'Đang tư vấn', pending: 'Đã đặt', cancelled: 'Đã huỷ', chua_chot: 'Chưa chốt', cash: 'tiền mặt', transfer: 'chuyển khoản', card: 'thẻ, QR', installment: 'trả góp', submitted: 'đã gửi duyệt', approved: 'đã duyệt', approved_paid: 'duyệt và thu đủ',
  none: 'không', year: 'mỗi năm', month: 'mỗi tháng', day: 'mỗi ngày', cho: 'đang chờ', phong: 'đang trong phòng', qua_gio: 'quá giờ hẹn', cam: 'chữ cam', do: 'chữ đỏ', nhay: 'đỏ nhấp nháy' }
 const SCOPE = { mine: 'của mình', team: 'nhóm mình', all: 'tất cả' }
 const SUB = { detail: 'nội dung chi tiết', size_anh: 'cỡ ảnh', size_canh: 'cỡ video', sources: 'nguồn khách', need: 'bắt buộc', cols: 'cột nhập', steps: 'quy trình', members: 'người', default: 'giao mặc định', roles: 'vai', target: 'chỉ tiêu', aud: 'đối tượng', pain: 'điều khách lo', msg: 'thông điệp', proof: 'bằng chứng', cta: 'lời mời', bank: 'ngân hàng', number: 'số tài khoản', owner: 'chủ tài khoản', prefix: 'tiền tố', date: 'thời gian', reset: 'đếm lại', digits: 'chữ số', from: 'tính khi', minutes: 'phút', level: 'mức', message: 'lời nhắc', clinic: 'cơ sở', treat: 'là lượt điều trị', queue: 'còn phải gọi', type: 'tiền về', days: 'số ngày chờ', skip: 'ngày không chuyển',
   self: 'giảm trừ bản thân', dependent: 'người phụ thuộc', brackets: 'biểu thuế', bhxh: 'BHXH', bhyt: 'BHYT', bhtn: 'BHTN', cap: 'trần BHXH, BHYT', cap_bhtn: 'trần BHTN', law: 'văn bản' }
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-function show(v, key) {
+export function show(v, key) {
   if (key === 'salary.late_mode') return { off: 'không trừ', personal: 'chỉ mức riêng', all: 'trừ mọi người' }[v]
   if (key === 'appt.hours' || key === 'inbox.hours') return `${v[0]}:00 đến ${v[1]}:00`
+  if (key === 'appt.week') return DAYS.flatMap((d, i) => (i in v ? [`${d} ${v[i] ? v[i].join(' đến ') : 'không nhận'}`] : [])).join(', ') || 'theo giờ mở cửa'
+  if (key === 'appt.conflict') return { warn: 'chỉ cảnh báo', block: 'không cho lưu', manager: 'chỉ Quản lý lưu' }[v]
+  if (key === 'appt.capacity') return { auto: 'theo giường, người trực', fixed: 'số cố định', none: 'không giới hạn' }[v]
   if (key === 'mkt.work_am' || key === 'mkt.work_pm') return v.join(' đến ')
   if (key === 'salary.days_off' || key === 'skip' || key === 'mkt.work_off') return v.length ? v.map(d => DAYS[d]).join(', ') : 'không có'
   if (key === 'steps') return v.map(x => `${x.name} (${show(x.time ?? x.days)} ${x.unit === 'gio' ? 'giờ' : 'ngày'}${x.src ? ', cần tư liệu gốc' : ''})`).join(', ')

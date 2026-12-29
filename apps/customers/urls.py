@@ -3,6 +3,8 @@ from . import views
 from . import intake_views
 from . import consent_views
 
+from .health import health_view
+
 urlpatterns = [
     path('',                    views.CustomerListCreateView.as_view(), name='customer-list-create'),
     path('check-phone/',        views.check_phone,                      name='customer-check-phone'),
@@ -16,6 +18,7 @@ urlpatterns = [
     path('<int:pk>/assign/',      views.assign_customer,                name='customer-assign'),
     path('<int:pk>/assign-cskh/', views.assign_cskh,                   name='customer-assign-cskh'),
     path('<int:pk>/merge/',       views.merge_customer,               name='customer-merge'),
+    path('<int:pk>/health/',      health_view,                          name='customer-health'),
     path('<int:pk>/intake/',      intake_views.customer_intake,         name='customer-intake'),
     path('intake-form/<int:pk>/', intake_views.intake_detail,           name='customer-intake-detail'),
     path('<int:pk>/images/',      views.upload_image,                   name='customer-upload-image'),

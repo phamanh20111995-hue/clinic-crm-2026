@@ -315,13 +315,15 @@ class TreatmentCourseSerializer(serializers.ModelSerializer):
     buoi_con_lai = serializers.IntegerField(read_only=True)
     sessions = TreatmentSessionSerializer(many=True, read_only=True)
     contract_status = serializers.CharField(source='contract.approval_status', read_only=True)
+    contract_no = serializers.CharField(source='contract.contract_no', read_only=True)
+    usable = serializers.BooleanField(read_only=True)
     locked = serializers.IntegerField(read_only=True)     # buổi khoá chờ hoàn tiền
     adjusted = serializers.SerializerMethodField()        # tổng buổi đã điều chỉnh
 
     class Meta:
         model = TreatmentCourse
         fields = ['id', 'contract', 'customer', 'customer_name', 'service', 'service_name',
-                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'locked', 'contract_status', 'note', 'sessions', 'created_at']
+                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'locked', 'contract_status', 'contract_no', 'usable', 'note', 'sessions', 'created_at']
         read_only_fields = ['id', 'created_at']
 
     def get_adjusted(self, obj):
@@ -365,8 +367,9 @@ class SessionEntrySerializer(serializers.ModelSerializer):
     kind_display = serializers.CharField(source='get_kind_display', read_only=True)
     service_name = serializers.CharField(source='course.service.name', read_only=True)
     contract_no = serializers.CharField(source='course.contract.contract_no', read_only=True)
+    appointment = serializers.IntegerField(source='session.appointment_id', read_only=True, default=None)
 
     class Meta:
         model = SessionEntry
         fields = ['id', 'course', 'contract_no', 'service_name', 'kind', 'kind_display', 'before', 'change', 'after',
-                  'doc', 'reason', 'actor_name', 'date', 'is_backfill']
+                  'doc', 'appointment', 'reason', 'actor_name', 'date', 'is_backfill']

@@ -27,12 +27,12 @@ def _ids(raw):
 
 
 @transaction.atomic
-def record_sessions(appt, course_ids, date=None, actor=None):
-    """Trừ 1 buổi ở mỗi gói đã chọn. Trả về số buổi vừa ghi."""
-    ids = _ids(course_ids)
+def record_sessions(appt, course_ids, date=None, actor=None, workers=None):
+    """Trừ 1 buổi ở mỗi gói đã chọn. workers: {id gói: người làm}, thiếu thì lấy KTV hoặc BS của lịch. Trả về số buổi vừa ghi."""
+    ids, workers = _ids(course_ids), workers or {}
     if not ids or not appt.is_treatment:
         return 0
-    if get_setting('appt.need_operator', appt.clinic_id) and not (appt.ktv_id or appt.bs_dieu_tri_id):
+    if get_setting('appt.need_operator', appt.clinic_id) and not (appt.ktv_id or appt.bs_dieu_tri_id or all(workers.get(i) for i in ids)):
         raise _loi('Chưa chọn KTV hoặc BS điều trị cho buổi này. Chọn người làm rồi cho khách về.')
 
     courses = {c.id: c for c in TreatmentCourse.objects.select_for_update()
@@ -58,12 +58,13 @@ def record_sessions(appt, course_ids, date=None, actor=None):
         if course.buoi_con_lai <= 0:
             raise _loi(f'Gói "{name}" đã dùng hết {course.so_buoi} buổi. Bỏ chọn gói này hoặc làm hợp đồng mới.')
         open_ledger(course)
+        who = workers.get(cid) or appt.ktv or appt.bs_dieu_tri
         session = TreatmentSession.objects.create(
             course=course, appointment=appt, date=date or timezone.localdate(),
-            ktv_id=appt.ktv_id or appt.bs_dieu_tri_id,
+            ktv=who,
         )
         post_entry(course, 'dung', -1, actor=actor, session=session, date=session.date, doc=visit_doc(appt),
-                   reason=worker_note(appt, appt.ktv or appt.bs_dieu_tri))
+                   reason=worker_note(appt, who))
         count += 1
     return count
 

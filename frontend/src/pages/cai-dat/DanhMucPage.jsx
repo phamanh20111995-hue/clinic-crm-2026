@@ -37,6 +37,9 @@ const KINDS = {
   ] },
 }
 Object.assign(KINDS, {
+  health_q: { title: 'Câu hỏi tiền sử', add: 'Thêm câu hỏi', ph: 'Ví dụ: Đang điều trị ung thư', fields: [
+    { key: 'alert', label: 'Trả lời Có thì cảnh báo đỏ', help: 'Hiện ở đầu Buổi khám, Hồ sơ khách và trên thẻ lịch hẹn. Câu mới hiện là Chưa hỏi ở khách cũ và có luôn trong phiếu QR.', init: true },
+  ] },
   mkt_dept: { title: 'Bộ phận Marketing', add: 'Thêm bộ phận', ph: 'Ví dụ: Chạy quảng cáo', used: 'Đang dùng', color: true, fields: [
     { key: 'members', label: 'Người trong bộ phận', kind: 'users', init: [], help: 'Bác sĩ, cộng tác viên cũng chọn được. Bỏ trống thì lấy mọi người có vai tương ứng.' },
     { key: 'default', label: 'Giao mặc định cho', kind: 'user', from: 'members', init: null, help: 'Việc mới tự giao cho người này. Bộ phận chỉ có một người thì khỏi chọn.' },

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { IconChevronRight, IconInfoCircle, IconLayoutGrid, IconSearch } from '@tabler/icons-react'
+import { IconChevronRight, IconInfoCircle, IconLayoutGrid, IconListCheck, IconSearch } from '@tabler/icons-react'
 import AppLayout from '../../components/layout/AppLayout'
 import { useCan, useCatalog } from '../../store/configStore'
 import { GROUPS, ALL_PAGES, canOpen } from './trang'
@@ -21,7 +21,9 @@ import BoPhanPage from './BoPhanPage'
 import NhomBoPhan from './NhomBoPhan'
 import ThongBaoPage from './ThongBaoPage'
 import TaiKhoanNhan from './TaiKhoanNhan'
-import { DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
+import DichVuLich from './DichVuLich'
+import CaiSoDo from './CaiSoDo'
+import { BUOI_KHAM, DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import BoMauPage from './BoMauPage'
@@ -40,7 +42,8 @@ const VIEWS = {
   'bo-phan': () => <BoPhanPage />,
   'ngay-nghi': (p) => <QuyDinhPage key="nghi" title="Ngày nghỉ, nghỉ phép" blocks={NGAY_NGHI} extraKeys={['work.groups']} {...p}>{(f, clinic) => <NhomBoPhan value={f.value('work.groups')} disabled={f.busy || clinic != null} onChange={v => f.set('work.groups', v)} />}</QuyDinhPage>,
   'danh-ma': () => <DanhMaPage />,
-  'quy-dinh-lich': (p) => <QuyDinhPage key="lich" title="Quy định lịch hẹn" blocks={LICH_HEN} {...p} />,
+  'quy-dinh-lich': (p) => <QuyDinhPage key="lich" title="Quy định lịch hẹn" blocks={LICH_HEN} {...p}>{() => <DichVuLich />}</QuyDinhPage>,
+  'buoi-kham': (p) => <QuyDinhPage key="kham" title="Buổi khám, tiền sử, sơ đồ" blocks={BUOI_KHAM} {...p}>{() => <><DichVuLich kham /><section className="cd-card"><div className="cd-ct"><span className="cd-ci"><IconListCheck size={17} /></span>Câu hỏi tiền sử</div><DanhMucPage kind="health_q" embedded /></section><CaiSoDo /></>}</QuyDinhPage>,
   'ca-cong': (p) => <QuyDinhPage key="cong" title="Ca làm, tính công" blocks={TINH_CONG} {...p}>{() => <CaLamPanel />}</QuyDinhPage>,
   'di-muon': (p) => <QuyDinhPage key="muon" title="Đi muộn" blocks={DI_MUON} extraKeys={['salary.late_tiers']} {...p}>
     {f => <>

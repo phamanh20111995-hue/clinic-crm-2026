@@ -430,8 +430,12 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
         scheduled_at = timezone.make_aware(naive_dt, timezone.get_current_timezone())
 
         if existing:
-            existing.scheduled_at = scheduled_at
-            existing.save(update_fields=['scheduled_at'])
+            if existing.scheduled_at != scheduled_at:
+                from apps.audit.services import log
+                was = f'{timezone.localtime(existing.scheduled_at):%H:%M %d/%m/%Y}'
+                existing.scheduled_at = scheduled_at
+                existing.save(update_fields=['scheduled_at'])
+                log(self.context['request'].user, 'appointment.edit', existing, summary='Đổi giờ hẹn từ hồ sơ khách', changes={'scheduled_at': [was, f'{naive_dt:%H:%M %d/%m/%Y}']})
         else:
             _vt = 'dieu_tri' if (self.context.get('request') and self.context['request'].query_params.get('from') == 'cskh') else 'tu_van'
             Appointment.objects.create(
@@ -483,12 +487,13 @@ class CustomerNoteSerializer(serializers.ModelSerializer):
     author_name     = serializers.CharField(source='author.display_name', read_only=True)
     channel_display = serializers.CharField(source='get_channel_display', read_only=True)
     appointment_label = serializers.SerializerMethodField()
+    deleted_by_name = serializers.CharField(source='deleted_by.display_name', read_only=True, default='')
 
     class Meta:
         from .models import CustomerNote
         model = CustomerNote
-        fields = ['id', 'customer', 'author', 'author_name', 'channel', 'channel_display', 'content', 'appointment', 'appointment_label', 'created_at']
-        read_only_fields = ['id', 'author', 'author_name', 'channel_display', 'appointment_label', 'created_at']
+        fields = ['id', 'customer', 'author', 'author_name', 'channel', 'channel_display', 'content', 'appointment', 'appointment_label', 'created_at', 'deleted_at', 'deleted_by_name']
+        read_only_fields = ['id', 'author', 'author_name', 'channel_display', 'appointment_label', 'created_at', 'deleted_at']
 
     def get_appointment_label(self, obj):
         return f'LH-{obj.appointment_id}' if obj.appointment_id else None

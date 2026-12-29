@@ -1,0 +1,28 @@
+.lh-cham { width: 8px; height: 8px; border-radius: 50%; background: #dc2626 }
+.lh-stt { font-style: normal; display: inline-block; background: #e4e9f2; color: #46536d; border-radius: 5px; min-width: 20px; padding: 0 3px; text-align: center; font-size: 12px }
+.kh-kpi.lh-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) } .kh-kpi > button { cursor: pointer } .kh .lh-kpi > .dc { box-shadow: inset 0 0 0 2px var(--c1) }
+.kh button.kh-tag { border: 0; height: 28px } .kh button.kh-tag.on { box-shadow: inset 0 0 0 2px currentColor }
+.lh-ch { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--ln); display: grid; gap: 4px; font-size: 12.5px } .lh-ch li { position: relative }
+.lh-ch li::before { content: ''; position: absolute; left: -19px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #7c3aed } .lh-ch .x::before { background: #16a34a }
+.lh-loc { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px }
+.lh-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px }
+.lh-form { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px } .lh-ben { border-left: 1px solid var(--ln2); padding-left: 18px; display: grid; gap: 7px; align-content: start }
+.kh .lh-kq { border: 1px solid var(--ln2); background: #fff; border-radius: 7px; padding: 8px 11px; text-align: left } .kh .lh-kq:hover { background: #f6f8fb }
+.lh-gt { display: grid; gap: 6px; background: #f6f8fb; border-radius: 8px; padding: 10px 12px } .lh-gt > div { display: flex; gap: 5px; flex-wrap: wrap; align-items: center } .lh-gt > div > span:first-child { width: 66px; font-weight: 500 }
+.lh-pn { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 9px; align-items: start }
+.lh-phong { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 9px; padding: 12px 14px } .lh-phong > div { border-radius: 9px; background: var(--okb); padding: 10px 12px; display: grid; gap: 4px; align-content: start } .lh-phong > .n { background: var(--blb) } .lh-phong > .b { background: var(--wab) }
+.lh-lich { display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 9px } .lh-lich > .kh-lst { min-height: 0 } .lh-phai { display: grid; gap: 9px; align-content: start; overflow: auto }
+.lh-luoi > div { display: grid; grid-template-columns: var(--c) }
+.lh-luoi .h { position: sticky; top: 0; z-index: 3; background: #f6f8fb; box-shadow: inset 0 -1px 0 var(--ln) } .lh-luoi .h b { padding: 7px 8px; border-left: 1px solid var(--ln2) } .lh-luoi .h small { display: block; font-weight: 400; color: var(--mu); font-size: 12.5px } .lh-luoi .now { color: var(--c1) }
+.lh-luoi .t > div:first-child span { display: block; text-align: right; padding-right: 8px; color: var(--mu); font-size: 12.5px }
+.lh-cot { position: relative; border-left: 1px solid var(--ln2); background: repeating-linear-gradient(#fff 0 51px, #e8ecf4 51px 52px) } .lh-cot.off { background: #e9edf4 } .lh-cot > i { position: absolute; left: 0; right: 0; border-top: 2px solid #dc2626; pointer-events: none }
+.kh .lh-o { position: absolute; border: 1px solid #fff; border-radius: 6px; padding: 2px 7px; text-align: left; font-size: 12.5px; line-height: 1.35; overflow: hidden; background: #e6ebf3; z-index: 1; display: flex; flex-direction: column; align-items: flex-start }
+.kh .lh-o2 { border: 0; border-radius: 5px; padding: 1px 6px; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #e6ebf3 }
+.kh .lh-o.bl, .kh .lh-o2.bl { background: #dcebff; color: #1e40af } .kh .lh-o.wa, .kh .lh-o2.wa { background: #fdefd9; color: #7c3a0c } .kh .lh-o.vi, .kh .lh-o2.vi { background: #e9e0fb; color: #4c1d95 } .kh .lh-o.ok, .kh .lh-o2.ok { background: #dcf4e5; color: #14532d }
+.lh-thang { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); min-width: 770px } .lh-thang > b { padding: 8px 10px; background: #f6f8fb; font-weight: 500; color: #46536d } .lh-thang > div { min-height: 96px; border-top: 1px solid var(--ln2); border-left: 1px solid var(--ln2); padding: 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start } .lh-thang .mo { opacity: .5 } .lh-thang .now { background: #f7f3ff }
+.kh .lh-thang > div > button:first-child { border: 0; background: none; text-align: left; padding: 0 4px; font-weight: 600 }
+.lh-nho { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; margin-top: 6px } .lh-nho > small { color: var(--mu) } .kh .lh-nho button { border: 0; background: none; border-radius: 6px; padding: 2px 0; line-height: 1.25 } .kh .lh-nho button:hover { background: var(--grb) } .lh-nho button small { display: block; color: var(--c1); min-height: 14px; font-size: 11.5px } .kh .lh-nho .on { background: var(--c1); color: #fff } .kh .lh-nho .on small { color: #fff } .lh-nho .mo { opacity: .45 }
+@media (max-width: 900px) {
+  .kh-kpi.lh-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .lh-form, .lh-pn, .lh-lich { grid-template-columns: minmax(0, 1fr) } .lh-ben { border: 0; border-top: 1px solid var(--ln2); padding: 14px 0 0 } .kh-body > .lh-lich.kh-fill { height: auto } .lh-lich > .kh-lst { height: 66vh } .kh-kb .kh-col { flex: 0 0 82% }
+}
