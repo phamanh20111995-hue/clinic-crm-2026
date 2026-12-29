@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,6 +18,7 @@ from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.services import get_setting
 from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
+from config.media import media_name
 from . import cashbook
 from .models import CashDeposit, ExpenseApproval, ExpensePayout, ExpenseRequest
 
@@ -43,6 +46,16 @@ def _num(v):
         return 0
 
 
+def _docs(urls):
+    """Luu duong dan goc, bo chu ky co han."""
+    return [settings.MEDIA_URL + media_name(u) if media_name(u) else u for u in (urls if isinstance(urls, list) else [urls]) if u]
+
+
+def _doc_links(urls):
+    """Cap link moi cho nguoi dang xem. Chi cap cho file cua de xuat chi, khong cap ho file khac."""
+    return [default_storage.url(media_name(u)) if media_name(u).startswith('expense_docs/') and '..' not in u else u for u in urls or []]
+
+
 def _parse_date(s):
     if not s:
         return None
@@ -58,7 +71,6 @@ def _parse_date(s):
 def expense_upload(request):
     """Upload 1 file ho so (bao gia / hop dong / chung tu) -> tra ve {url, name} de nhet vao chung_tu."""
     import os
-    from django.core.files.storage import default_storage
     f = request.FILES.get('file')
     if not f:
         return Response({'detail': 'Thiếu file.'}, status=400)
@@ -185,7 +197,7 @@ def _expense_row(e, user=None):
         'payee_qr': e.payee_qr,
         'due_date': e.due_date.isoformat() if e.due_date else None,
         'is_urgent': e.is_urgent,
-        'chung_tu': e.chung_tu or [],
+        'chung_tu': _doc_links(e.chung_tu),
         'chung_tu_note': e.chung_tu_note,
         'status': e.status,
         'status_label': e.get_status_display(),
@@ -254,7 +266,7 @@ def expense_list_create(request):
                 is_urgent=bool(d.get('is_urgent', False)),
                 so_ky=int(d.get('so_ky') or 0),
                 ky_dau=_parse_date(d.get('ky_dau')),
-                chung_tu=d.get('chung_tu') or [],
+                chung_tu=_docs(d.get('chung_tu') or []),
                 chung_tu_note=d.get('chung_tu_note', ''),
                 status='cho_duyet' if chain else 'da_duyet',
                 requested_by=request.user,
@@ -388,7 +400,7 @@ def expense_pay(request, pk):
     # Chung tu chi (uy nhiem chi / bien nhan) bo sung luc Ghi chi
     new_ct = request.data.get('chung_tu')
     if new_ct:
-        e.chung_tu = (e.chung_tu or []) + (new_ct if isinstance(new_ct, list) else [new_ct])
+        e.chung_tu = (e.chung_tu or []) + _docs(new_ct)
     e.save(update_fields=['status', 'paid_by', 'paid_at', 'paid_method', 'paid_note', 'chung_tu'])
     log(request.user, 'expense.pay', e, summary=f'Ghi chi {e.code}, {int(e.amount):,}đ'.replace(',', '.'))
     _notify_user(e.requested_by, f'Đề xuất chi {e.code} đã được chi', body=e.title,
@@ -437,7 +449,7 @@ def expense_edit(request, pk):
         e.is_urgent = bool(d.get('is_urgent', e.is_urgent))
         e.so_ky = int(d.get('so_ky') or e.so_ky or 0)
         e.ky_dau = _parse_date(d.get('ky_dau')) or e.ky_dau
-        e.chung_tu = d.get('chung_tu', e.chung_tu)
+        e.chung_tu = _docs(d['chung_tu'] or []) if 'chung_tu' in d else e.chung_tu
         e.chung_tu_note = d.get('chung_tu_note', e.chung_tu_note)
         e.status = 'cho_duyet' if chain else 'da_duyet'
         e.reject_reason = ''

@@ -1,13 +1,12 @@
 from django.contrib import admin
 from django.urls import path, include
-from django.conf import settings
-from django.conf.urls.static import static
 
 from apps.contracts.order_actions import adjustment_action, adjustments
 from apps.contracts.views import (
     TreatmentCourseListCreateView, TreatmentCourseDetailView,
     TreatmentSessionListCreateView, TreatmentSessionDetailView, SessionEntryListView,
 )
+from config.media import media_view
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -40,4 +39,5 @@ urlpatterns = [
     path('api/marketing/',    include('apps.marketing.urls')),
     path('api/inbox/',        include('apps.inbox.urls')),
     path('api/duyet/',        include('apps.duyet.urls')),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    path('media/<path:path>', media_view),
+]

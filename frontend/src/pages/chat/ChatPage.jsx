@@ -434,7 +434,7 @@ export default function ChatPage() {
                               <a key={m.id} href={m.file_url} target="_blank" rel="noopener noreferrer"
                                 className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 text-sm text-primary-600">
                                 <span>📎</span>
-                                <span className="truncate">{m.file_url.split('/').pop()}</span>
+                                <span className="truncate">{m.file_url.split('?')[0].split('/').pop()}</span>
                                 <span className="text-xs text-gray-400 ml-auto shrink-0">{fmtDateTime(m.created_at)}</span>
                               </a>
                             ))}
@@ -648,7 +648,7 @@ export default function ChatPage() {
                                 <a href={msg.file_url} target="_blank" rel="noopener noreferrer"
                                   className={`flex items-center gap-2 ${isMe ? 'text-white underline' : 'text-primary-600 underline'}`}>
                                   <span>📎</span>
-                                  <span className="truncate max-w-[200px]">{msg.file_url.split('/').pop()}</span>
+                                  <span className="truncate max-w-[200px]">{msg.file_url.split('?')[0].split('/').pop()}</span>
                                 </a>
                               ) : (
                                 renderTextWithLinks(msg.content || '', isMe)

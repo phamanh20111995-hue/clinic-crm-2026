@@ -1,3 +1,4 @@
+import api from '../../../api/client'
 import { useCatalog, catalogOptions } from '../../../store/configStore'
 import { useState, useEffect } from 'react'
 import { IconX, IconFileInvoice, IconArrowRight } from '@tabler/icons-react'
@@ -29,7 +30,7 @@ export default function ChiModal({ onClose, onDone, editing, only, programs }) {
   const [payeeName, setPayeeName] = useState(editing?.payee_name ?? '')
   const [payeePhone, setPayeePhone] = useState(editing?.payee_phone ?? '')
   const [payeeAccount, setPayeeAccount] = useState(editing?.payee_account ?? '')
-  const [docs, setDocs] = useState((editing?.chung_tu || []).map(u => ({ url: u, name: (String(u).split('/').pop() || 'file') })))
+  const [docs, setDocs] = useState((editing?.chung_tu || []).map(u => ({ url: u, name: (String(u).split('?')[0].split('/').pop() || 'file') })))
   const [uploading, setUploading] = useState(false)
   const [payeeBank, setPayeeBank] = useState(editing?.payee_bank ?? '')
   const [dueDate, setDueDate] = useState(editing?.due_date ?? '')
@@ -208,7 +209,7 @@ export default function ChiModal({ onClose, onDone, editing, only, programs }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
                 {docs.map((d, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                    <a href={d.url} target="_blank" rel="noreferrer" style={{ color: '#b45309', textDecoration: 'none' }}>📎 {d.name}</a>
+                    <a href={new URL(d.url, api.defaults.baseURL).href} target="_blank" rel="noreferrer" style={{ color: '#b45309', textDecoration: 'none' }}>📎 {d.name}</a>
                     <button onClick={() => setDocs(ds => ds.filter((_, j) => j !== i))} style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', fontSize: 11 }}>✕</button>
                   </div>
                 ))}

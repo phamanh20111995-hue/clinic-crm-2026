@@ -69,7 +69,7 @@ GROUPS = [
           'Của mình: khách mình phụ trách hoặc có lịch với mình.'),
         P('customers.create', 'Tạo', _on(*_FRONT)),
         P('customers.update', 'Sửa', _on(*_FRONT)),
-        P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LC, C, TP)),
+        P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LS, S, LC, C, TP, BS, KTV), help='Chỉ với khách mình được xem.'),
         P('customers.merge', 'Gộp khách trùng', _on(QL)),
         P('customers.view_money', 'Xem tiền của khách', _MONEY, True, 'Tổng giá trị, đã thu, upsale. Còn nợ là quyền riêng ở dưới.'),
         P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all'}, True),
