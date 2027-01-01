@@ -384,6 +384,14 @@ class CustomerCreateSerializer(serializers.ModelSerializer):
         if self.instance is None and not new and get_setting('mkt.lead_need_program') and any(attrs.get('source') in x['sources'] for x in choices()):
             raise serializers.ValidationError({'detail': 'Chọn chương trình quảng cáo khách để lại số.'})
 
+    def validate_care_status(self, value):
+        old = self.instance and self.instance.care_status
+        if value != old and value == 'khieu_nai':
+            raise serializers.ValidationError('Khách có khiếu nại thì bấm Ghi khiếu nại, tình trạng tự đổi theo phiếu.')
+        if value != old and old == 'khieu_nai' and self.instance.complaints.filter(kind='khieu_nai', deleted_at__isnull=True).exclude(status='xong').exists():
+            raise serializers.ValidationError('Khách đang có phiếu khiếu nại chưa xong. Đóng phiếu thì tình trạng tự đổi.')
+        return value
+
     def validate_source(self, value):
         return check_catalog_code('source', value, self.instance and self.instance.source)
 

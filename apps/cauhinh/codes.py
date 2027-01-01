@@ -17,6 +17,7 @@ TARGETS = {
     'mkt_task': ('marketing', 'ContentTask', 'code'),
     'mkt_request': ('marketing', 'MktRequest', 'code'),
     'mkt_seed': ('marketing', 'SeedPost', 'code'),
+    'complaint': ('customers', 'Complaint', 'code'),
     'stock_entry': ('inventory', 'StockEntry', 'entry_no'),
 }
 

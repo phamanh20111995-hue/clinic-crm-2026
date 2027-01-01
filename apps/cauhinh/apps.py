@@ -10,3 +10,5 @@ class CauHinhConfig(AppConfig):
     def ready(self):
         from .catalog import seed_catalogs
         post_migrate.connect(seed_catalogs, sender=self)
+        from apps.customers.complaints import take_old
+        post_migrate.connect(take_old, sender=self)

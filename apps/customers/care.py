@@ -1,3 +1,6 @@
+from datetime import timedelta
+
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.cauhinh.services import get_setting
@@ -14,6 +17,65 @@ def get_care_rule(service=None):
     if rule is None:
         return DEFAULT_CARE
     return (rule.care_days, rule.rebook_days, rule.risk_days)
+
+WAYS = {'goi': 'Gọi', 'tin': 'Nhắn tin', 'lich': 'Nhắc đặt lịch'}
+
+
+def get_touches(service=None):
+    """Các mốc hỏi thăm sau buổi [{days, name, way, text}], ngày tăng dần. Chưa cài thì chỉ có một mốc ở ngày hỏi thăm đầu."""
+    from .models import CareRule
+    rules = {r.service_id: r for r in CareRule.objects.filter(Q(service=service) | Q(service__isnull=True))} if service else {None: CareRule.objects.filter(service__isnull=True).first()}
+    rule = rules.get(service.pk if service else None) or rules.get(None)
+    if rule and rule.touches:
+        return sorted(rule.touches, key=lambda t: t['days'])
+    days = rule.care_days if rule else DEFAULT_CARE[0]
+    return [{'days': days, 'name': 'Hôm sau' if days == 1 else f'{days} ngày', 'way': 'goi', 'text': ''}]
+
+
+def spans(touches):
+    """[(mốc, từ ngày, hết hạn gọi, tới ngày)]: liên hệ trong từ..tới thì tính cho mốc đó; chưa gọi được thì nhắc tới hết hạn."""
+    keep, out = get_setting('care.keep_days'), []
+    for n, t in enumerate(touches):
+        last = touches[n + 1]['days'] - 1 if n + 1 < len(touches) else None
+        end = t['days'] + keep if last is None else min(t['days'] + keep, last)
+        out.append([t, 0 if n == 0 else out[-1][2] + 1, end, last])
+    for n in range(len(out) - 1):
+        out[n][3] = out[n + 1][1] - 1
+    return out
+
+
+def due_touch(touches, days, care_day):
+    """Mốc đang tới hạn mà chưa hỏi thăm. days: số ngày từ buổi gần nhất; care_day: lần hỏi thăm gần nhất là ngày thứ mấy (None: chưa)."""
+    for t, start, end, _ in spans(touches):
+        if t['days'] <= days <= end:
+            return t if care_day is None or care_day < start else None
+    return None
+
+
+def timeline(customer):
+    """Đường mốc sau buổi gần nhất: từng mốc đã ổn, có vấn đề, đang tới hạn hay bỏ lỡ."""
+    sess, today = last_session(customer), timezone.localdate()
+    if sess is None:
+        return None
+    day = lambda at: (timezone.localtime(at).date() - sess.date).days      # noqa: E731
+    calls = [(day(c.called_at), c.kind) for c in customer.calls.filter(dept='cskh', kind__in=('talk', 'issue'), called_at__date__gte=sess.date)]
+    calls += [(day(n.created_at), 'talk') for n in customer.note_entries.filter(channel='cham_soc', is_deleted=False, created_at__date__gte=sess.date)]
+    now, out = (today - sess.date).days, []
+    for t, start, end, last in spans(get_touches(sess.course.service)):
+        got = {k for d, k in calls if d >= start and (last is None or d <= last)}
+        state = 'vd' if 'issue' in got else 'ok' if got else 'nay' if t['days'] <= now <= end else 'qua' if now > end else ''
+        out.append({**t, 'date': sess.date + timedelta(days=t['days']), 'state': state})
+    return {'service': sess.course.service.name, 'date': sess.date, 'touches': out}
+
+
+def message_for(customer, touch, service, day):
+    from apps.accounts.models import Clinic
+    clinic = customer.appointments.filter(clinic__isnull=False).order_by('-scheduled_at').values_list('clinic__name', flat=True).first() or Clinic.objects.values_list('name', flat=True).first() or 'phòng khám'
+    text = (touch or {}).get('text') or get_setting('care.message')
+    for k, v in {'{ten}': customer.full_name.strip().split(' ')[-1], '{dich_vu}': service, '{ngay}': f'{day:%d/%m}', '{phong_kham}': clinic}.items():
+        text = text.replace(k, v)
+    return text
+
 
 def courses(customer):
     return list(customer.treatment_courses.filter(is_deleted=False).select_related('service', 'contract'))
@@ -49,7 +111,8 @@ def compute_care_flag(customer, today=None):
     has_missed = (customer.appointments
                   .filter(scheduled_at__date__lt=today, status='pending')
                   .exists())
-    cared_after_treat = (last_treat is not None and last_care is not None and last_care >= last_treat)
+    care_day = (last_care - last_treat).days if last_treat and last_care and last_care >= last_treat else None
+    touch = due_touch(get_touches(svc), days, care_day) if days is not None else None
 
     # Khieu nai - uu tien cao nhat
     if cs == 'khieu_nai':
@@ -72,8 +135,8 @@ def compute_care_flag(customer, today=None):
 
     # Hoan thanh (xong goi) - D+1 goi danh gia + moi mua, goi xong thi thoi
     if cs == 'hoan_thanh':
-        if days is not None and care_d <= days <= care_d + 1 and not cared_after_treat:
-            return {'kind': 'review', 'label': 'Danh gia + moi mua tiep'}
+        if touch:
+            return {'kind': 'review', 'label': 'Danh gia + moi mua tiep', 'touch': touch}
         return {'kind': 'muted', 'label': 'Khong nhac'}
 
     # Hen quay lai - dung cot Ngay hen
@@ -86,8 +149,8 @@ def compute_care_flag(customer, today=None):
     if has_missed and not has_upcoming:
         return {'kind': 'missed', 'label': 'Lo hen - goi lai'}
     # hoi tham sau buoi ke ca khi da co lich buoi sau
-    if days is not None and care_d <= days <= care_d + 1 and not cared_after_treat:
-        return {'kind': 'care', 'label': f'Goi cham soc ({days}d)'}
+    if touch:
+        return {'kind': 'care', 'label': f'Goi cham soc ({days}d)', 'touch': touch}
     if has_upcoming:
         return {'kind': 'ok', 'label': 'Da co lich'}
     if remain > 0 and days is not None and days >= risk_d:

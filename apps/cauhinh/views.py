@@ -232,32 +232,53 @@ class CareInput(serializers.Serializer):
 
 
 def _care_rows():
-    from apps.customers.care import DEFAULT_CARE
-    rows = list(CareRule.objects.select_related('service').order_by('service__name'))
-    base = next((r for r in rows if r.service_id is None), None)
-    out = [{'service': None, 'service_name': 'Mặc định', **dict(zip(CARE_FIELDS, DEFAULT_CARE)), **(snapshot(base, CARE_FIELDS) if base else {})}]
-    return out + [{'service': r.service_id, 'service_name': r.service.name, **snapshot(r, CARE_FIELDS)} for r in rows if r.service_id]
+    from apps.customers.care import get_care_rule, get_touches
+    rows = list(CareRule.objects.select_related('service').filter(service__isnull=False).order_by('service__name'))
+    return [{'service': s and s.pk, 'service_name': s.name if s else 'Mặc định', **dict(zip(CARE_FIELDS, get_care_rule(s))), 'touches': get_touches(s)} for s in [None, *(r.service for r in rows)]]
+
+
+def _touches(raw):
+    """[{days, name, way: goi|tin|lich, text}], ngày tăng dần."""
+    from apps.customers.care import WAYS
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 8:
+        raise ValidationError({'detail': 'Cần từ 1 đến 8 mốc hỏi thăm.'})
+    out = []
+    for n, t in enumerate(raw, 1):
+        d = t.get('days') if isinstance(t, dict) else None
+        if isinstance(d, bool) or not isinstance(d, int) or not 1 <= d <= 365:
+            raise ValidationError({'detail': f'Mốc {n}: nhập số ngày từ 1 đến 365.'})
+        name, way = str(t.get('name') or '').strip()[:40], t.get('way') or 'goi'
+        if not name or way not in WAYS:
+            raise ValidationError({'detail': f'Mốc {n}: nhập tên và chọn cách làm.'})
+        out.append({'days': d, 'name': name, 'way': way, 'text': str(t.get('text') or '').strip()[:1000]})
+    out.sort(key=lambda t: t['days'])
+    if len({t['days'] for t in out}) < len(out):
+        raise ValidationError({'detail': 'Hai mốc không được cùng một ngày.'})
+    return out
 
 
 @api_view(['GET', 'PUT', 'DELETE'])
 @permission_classes([IsAuthenticated, CanEditSettings])
 def care_rules(request):
-    """PUT {service|null, care_days, rebook_days, risk_days} · DELETE ?service=id (quay về mặc định)"""
+    """PUT {service|null, touches, rebook_days, risk_days} · DELETE ?service=id (quay về mặc định)"""
     if request.method == 'PUT':
-        s = CareInput(data=request.data)
+        touches = _touches(request.data['touches']) if 'touches' in request.data else None
+        s = CareInput(data={**request.data, **({'care_days': touches[0]['days']} if touches else {})})
         if not s.is_valid():
             raise ValidationError({'detail': 'Chọn dịch vụ và nhập số ngày từ 1 đến 365.'})
         v = s.validated_data
         if not v['care_days'] < v['rebook_days'] < v['risk_days']:
-            raise ValidationError({'detail': 'Số ngày phải tăng dần: hỏi thăm, rồi nhắc đặt lịch, rồi nguy cơ rơi.'})
+            raise ValidationError({'detail': 'Số ngày phải tăng dần: mốc hỏi thăm đầu, rồi nhắc đặt lịch, rồi nguy cơ rơi.'})
         with transaction.atomic():
             rule = CareRule.objects.filter(service=v['service']).first()
-            before = snapshot(rule, CARE_FIELDS) if rule else dict.fromkeys(CARE_FIELDS)
+            fields = (*CARE_FIELDS, 'touches')
+            before = snapshot(rule, fields) if rule else dict.fromkeys(fields)
             rule = rule or CareRule(service=v['service'])
             for f in CARE_FIELDS:
                 setattr(rule, f, v[f])
+            rule.touches = touches or []
             rule.save()
-            changes = diff(before, snapshot(rule, CARE_FIELDS))
+            changes = diff(before, snapshot(rule, fields))
             if changes:
                 log(request.user, 'care_rule.update', rule, changes=changes,
                     summary=f'Nhịp chăm sóc: {rule.service.name if rule.service else "Mặc định"}')

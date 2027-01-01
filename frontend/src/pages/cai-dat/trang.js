@@ -30,7 +30,8 @@ export const GROUPS = [
     { key: 'anh-khach', label: 'Ảnh khách', Icon: IconPhoto, find: 'chụp trước sau góc chụp bộ góc đồng ý dùng ảnh ký thùng rác xoá ảnh marketing duyệt đóng dấu tải xuống điện thoại qr máy soi da video' },
     { key: 'goc-chup', label: 'Bộ góc chụp, góc chụp', Icon: IconPhoto, find: 'chính diện nghiêng 45 90 độ khung ngắm sẹo mặt cơ thể' },
     { key: 'nhom', label: 'Nhóm khách', Icon: IconUsers, find: 'vip vvip thân thiết' },
-    { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
+    { key: 'khieu-nai', label: 'Khiếu nại, góp ý', Icon: IconAlertTriangle, find: 'hạn xử lý nghiêm trọng liên hệ lần đầu ý kiến bác sĩ nguyên nhân quá hạn hỏi lại khách kênh tiếp nhận loại đền bù' },
+    { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'mốc hỏi thăm sau buổi tin nhắn mẫu tái khám nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
   { label: 'Marketing', Icon: IconSpeakerphone, pages: [
     { key: 'mkt-quang-cao', perm: MKT, label: 'Nền tảng, kế hoạch, chi phí', Icon: IconSpeakerphone, find: 'facebook tiktok google zalo instagram cột nhập hạn gửi duyệt vượt ngân sách khoá sửa số' },

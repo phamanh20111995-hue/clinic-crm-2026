@@ -16,6 +16,7 @@ from apps.cauhinh.services import catalog_name, get_setting
 from apps.contracts import budget
 from apps.contracts import expense_api as ex
 from apps.contracts.models import ExpenseRequest, Refund, SessionAdjustment
+from apps.customers.models import ComplaintOffer
 from apps.duyet import services as duyet
 from apps.marketing.asks import HURRY, can_take, doc_links, is_done
 from apps.marketing.models import ContentTask, MktRequest, Plan, TaskStep
@@ -229,6 +230,11 @@ def _to_approve(c, notes=True):
         if duyet.can_approve(u, a, 'session'):
             add(base('session', a.pk, a.code, f'Điều chỉnh buổi {a.course.customer.full_name}, {a.course.service.name}', f'{a.change:+d} buổi', a, a.created_at, duyet.steps_of(a, 'session')),
                 duyet.current_step(a, 'session'), a.user, a.clinic_id, link=f'/customers/{a.course.customer_id}')
+    for o in ComplaintOffer.objects.filter(status='pending', kind='giam', complaint__deleted_at__isnull=True).select_related('user', 'complaint__customer'):
+        if duyet.can_approve(u, o, 'complaint'):
+            r = base('complaint', o.pk, o.complaint.code, f'Giảm giá đền bù {o.complaint.customer.full_name}', money(o.amount), o, o.created_at, duyet.steps_of(o, 'complaint'))
+            r['info'] = [['Khách nói', o.complaint.content[:300]], ['Ghi chú', o.note]]
+            add(r, duyet.current_step(o, 'complaint'), o.user, o.clinic_id)
     for p in Plan.objects.filter(status=Plan.PENDING).select_related('user'):
         if duyet.can_approve(u, p, 'mkt_plan'):
             add(base('plan', p.pk, f'KH {p.month:%m/%Y}', f'Kế hoạch marketing tháng {p.month:%m/%Y}, bản {p.version}', '', p, p.submitted_at or p.updated_at, duyet.steps_of(p, 'mkt_plan')),

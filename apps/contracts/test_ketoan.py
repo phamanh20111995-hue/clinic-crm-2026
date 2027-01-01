@@ -17,6 +17,9 @@ from .test_actions import ActionTests as _Base
 K = '/api/contracts/'
 
 
+VAT = 20 if timezone.localdate().year < 2027 else 25            # thuế dịch vụ 8% tới hết 2026, từ 2027 là 10%
+
+
 class KetoanTests(_Base):
     def setUp(self):
         super().setUp()
@@ -182,7 +185,7 @@ class KetoanTests(_Base):
         c = self.approved(cash=270)
         svc = c.lines.get(kind='service').service
         rows = self.get('KE_TOAN', 'revenue-book/')
-        self.assertEqual([(r['group'], r['amount'], r['vat']) for r in rows], [('tham_my', 270, 20)])
+        self.assertEqual([(r['group'], r['amount'], r['vat']) for r in rows], [('tham_my', 270, VAT)])
         self.assertEqual(self.post('SALE', 'tax-groups/', kind='service', ids=[svc.id], group='chua_benh').status_code, 403)
         self.assertEqual(self.post('KE_TOAN', 'tax-groups/', kind='service', ids=[svc.id], group='sai').status_code, 400)
         self.assertEqual(self.post('KE_TOAN', 'tax-groups/', kind='service', ids=[svc.id], group='chua_benh').status_code, 200)
@@ -200,7 +203,7 @@ class KetoanTests(_Base):
         self.assertEqual(self.post('KE_TOAN', url, number='001', date=self.d, amount=270, vat=20).status_code, 201)
         self.assertEqual(self.post('KE_TOAN', url, number='001', date=self.d, amount=270).status_code, 400)
         row = self.get('KE_TOAN', 'invoices/')[0]
-        self.assertEqual((row['state'], row['vat'], row['paid']), ('xong', 20, True))
+        self.assertEqual((row['state'], row['vat'], row['paid']), ('xong', VAT, True))
         i = row['invoices'][0]['id']
         self.assertEqual(self.post('KE_TOAN', f'invoices/{i}/void/', reason='sai').status_code, 200)
         self.assertEqual(self.get('KE_TOAN', 'invoices/')[0]['state'], 'yeu_cau')

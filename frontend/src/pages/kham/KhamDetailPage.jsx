@@ -1,4 +1,6 @@
 /* Trang Buổi khám: một lượt của khách, từ lúc đến tới lúc về. */
+import GhiKhieuNai from '../khieunai/GhiKhieuNai'
+import { LuuY } from '../khieunai/chung'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -58,7 +60,7 @@ export default function KhamDetailPage() {
   const ghiDong = async (x, ok) => { try { const r = await suaDong(v.id, x); setV(o => ({ ...o, lines: r.data.lines.map(l => ({ zones: [], ...o.lines.find(y => y.service === l.service), ...l })) })); ok && toast.success(ok); tai(); return true } catch (e) { showErr(e); tai() } }
   const lenDon = dongDV => setHop({ k: 'don', dongDV })
   const chuaDen = v.status === 'pending' && ngay(v.scheduled_at) > today(), sauForm = moi => setHop({ k: 'form', moi })
-  const menu = [sua && !xong && ['Sửa lịch', () => setHop({ k: 'form', a: v })], sua && !xong && ['Xếp phòng, người', () => setHop({ k: 'xep' })], v.can_edit && ['Phiếu khách tự khai (QR)', () => setHop({ k: 'qr' })], ['In phiếu', () => setHop({ k: 'in' })], ['Hàng chờ máy', () => setHop({ k: 'may' })],
+  const menu = [sua && !xong && ['Sửa lịch', () => setHop({ k: 'form', a: v })], sua && !xong && ['Xếp phòng, người', () => setHop({ k: 'xep' })], v.can_edit && ['Phiếu khách tự khai (QR)', () => setHop({ k: 'qr' })], ['In phiếu', () => setHop({ k: 'in' })], can('complaints.create') && ['Ghi khiếu nại', () => setHop({ k: 'kn' })], ['Hàng chờ máy', () => setHop({ k: 'may' })],
     sua && (v.status === 'done' ? can('appointments.reopen') : LUI(v)) && [xong ? 'Mở lại' : 'Lùi lại', () => setHop({ k: 'lui' })], sua && v.status === 'consulting' && b?.[1] !== 've' && can('appointments.checkout') && ['Hoàn thành', () => setHop({ k: 've' })],
     sua && !xong && v.status !== 'pending' && can('appointments.reception') && ['Chưa chốt', () => setHop({ k: 'ket', sang: 'chua_chot' })], sua && !xong && can('appointments.reception') && ['Khách huỷ', () => setHop({ k: 'ket', sang: 'cancelled' })],
     xong && can('appointments.create') && ['Đặt lịch tiếp', () => sauForm({ visit_type: v.visit_type, services: v.services, courses: v.treatment_course_ids })]]
@@ -74,6 +76,7 @@ export default function KhamDetailPage() {
     <div className="kh-mu">{[v.code, `${gio(v.scheduled_at)} ${dmy(ngay(v.scheduled_at))}`, v.number && `số thứ tự ${v.number}`, sdt && v.customer_phone, tuoi(v.dob, v.gender), v.visits ? `lần đến thứ ${v.visits + 1}` : 'khách mới'].filter(Boolean).join(', ')}</div></div>
     <span className="kh-r kh-fx">{!v.can_edit && <Tag plain>Buổi của người khác, chỉ xem</Tag>}<Menu label="Thao tác buổi khám" items={menu} />{sua && b && can(b[2]) && !chuaDen && <Btn p onClick={() => buoc(b[1])}>{b[0]}</Btn>}</span></div>
     {(v.alerts.length > 0 || v.unasked > 0) && <div className={`kh-fx ${v.alerts.length ? 'hs-cb' : ''}`}>{v.alerts.length > 0 && <><b>Lưu ý y tế</b>{v.alerts.map(x => <Tag key={x} tone="rd">{x}</Tag>)}</>}{v.unasked > 0 && <button type="button" className="kh-lnk" onClick={() => nav(`/customers/${v.customer}?tab=tiensu`)}>{v.alerts.length ? 'Còn ' : 'Tiền sử: còn '}{v.unasked} câu chưa hỏi</button>}</div>}
+    {!xong && <LuuY list={v.reminds} bam={v.status !== 'pending'} />}
     {tab === 'buoi' && <ol className="hs-cg" style={{ '--n': chang.length }}>{chang.map(([t, g, n, x, buoc], k) => { const qua = x || i > (buoc ?? k); return <li key={t} className={`${qua ? 'x' : ''}${buoc === i && !xong ? ' nay' : i <= 1 && k === i && !xong ? ' nay' : ''}`}><b>{t}</b><span>{g || (qua || buoc === i ? 'không ghi giờ' : xong ? 'không có' : 'chưa')}</span><small>{n}</small></li> })}</ol>}
     {xong && v.status !== 'done' && (v.end_reason_name || v.cancel_note) && <div className="kh-note">{TT[v.status][0]}: {[v.end_reason_name, v.cancel_note].filter(Boolean).join(', ')}</div>}</section>
 
@@ -102,6 +105,7 @@ export default function KhamDetailPage() {
     {hop?.k === 'lui' && <LuiLai a={v} onClose={dong} onDone={() => { dong(); nhan() }} />}
     {hop?.k === 'may' && <ChoMay nay={v.id} onClose={dong} />}
     {hop?.k === 'in' && <InPhieu v={v} ghi={ghiCua} onClose={dong} />}
+    {hop?.k === 'kn' && <GhiKhieuNai san={{ khach: { id: v.customer, name: v.customer_name }, buoi: v.id }} onClose={dong} onDone={() => tai()} />}
     {hop?.k === 'qr' && <IntakeQRCard customerId={v.customer} asModal onView={() => nav(`/customers/${v.customer}?tab=tiensu`)} onClose={() => { dong(); tai() }} />}
     {hop?.k === 'them' && <ThemDV v={v} kho={kho} onClose={dong} them={doiDong} />}
     {hop?.k === 'don' && <ChotHDModal defaultCustomer={{ id: v.customer, customer_name: v.customer_name, customer_phone: v.customer_phone }} defaultLines={hop.dongDV} onClose={dong} onDone={() => { dong(); nhan(); khachH.tai() }} />}

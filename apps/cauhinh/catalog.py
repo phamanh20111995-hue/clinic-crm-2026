@@ -377,6 +377,15 @@ def _dept(code, name, roles, take, *types):
 PHOTO_GUIDES = ('mat', 'trai45', 'phai45', 'trai90', 'phai90', 'than', 'khong')
 
 
+def _complaint_data(d, item):
+    """doctor: phải có ý kiến bác sĩ. severe: chọn loại này thì mức độ tự lên Nghiêm trọng."""
+    return {k: bool(d.get(k, item.data.get(k, False) if item else False)) for k in ('doctor', 'severe')}
+
+
+def _complaints(**kw):
+    return django_apps.get_model('customers', 'Complaint').objects.filter(**kw).count()
+
+
 def _angle_data(d, item):
     guide = d.get('guide', item.data.get('guide', 'khong') if item else 'khong')
     if guide not in PHOTO_GUIDES:
@@ -593,6 +602,19 @@ KINDS = {
     'mkt_seed_drop': Kind('Lý do không tiềm năng', (
         _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('spam', 'Quấy rối, quảng cáo'),
     ), used=lambda i: _mkt('SeedChat', reason=i.code)),
+    # ---- Khiếu nại ----
+    'complaint_type': Kind('Loại khiếu nại', (
+        _s('ket_qua', 'Kết quả điều trị', doctor=True, severe=False), _s('tac_dung_phu', 'Tác dụng phụ', doctor=True, severe=True), _s('ky_thuat', 'Bác sĩ, kỹ thuật', doctor=True, severe=False),
+        _s('tu_van', 'Tư vấn, giải thích', doctor=False, severe=False), _s('thai_do', 'Thái độ nhân viên', doctor=False, severe=False), _s('gia', 'Giá, thanh toán', doctor=False, severe=False),
+        _s('cho_lau', 'Chờ lâu, lịch hẹn', doctor=False, severe=False), _s('co_so', 'Cơ sở vật chất', doctor=False, severe=False), _s('khac', 'Khác', doctor=False, severe=False),
+    ), used=lambda i: sum(i.code in t for t in django_apps.get_model('customers', 'Complaint').objects.values_list('types', flat=True)), clean_data=_complaint_data),
+    'complaint_cause': Kind('Nguyên nhân khiếu nại', (
+        _s('tu_van', 'Tư vấn nói chưa rõ'), _s('dan_do', 'Dặn dò sau làm chưa kỹ'), _s('ky_thuat', 'Kỹ thuật, thông số máy'), _s('xep_lich', 'Xếp lịch quá dày'), _s('thai_do', 'Thái độ nhân viên'),
+        _s('ky_vong', 'Khách kỳ vọng quá cao'), _s('khac', 'Khác'),
+    ), used=lambda i: _complaints(cause=i.code)),
+    'complaint_channel': Kind('Kênh tiếp nhận khiếu nại', (
+        _s('goi', 'CSKH gọi hỏi thăm', system=True), _s('quay', 'Tại quầy'), _s('dien_thoai', 'Điện thoại'), _s('page', 'Trực page', system=True), _s('danh_gia', 'Đánh giá trên mạng'), _s('khac', 'Khác'),
+    ), used=lambda i: _complaints(channel=i.code)),
     # ---- Trực page ----
     'inbox_page': Kind('Trang nhận tin', (
         _s('fb', 'Fanpage Facebook', '#1d4ed8', source='facebook'), _s('ig', 'Instagram', '#be185d', source='instagram'), _s('zl', 'Zalo OA', '#0284c7', source='zalo'), _s('tt', 'TikTok', '#111827', source='tiktok'),

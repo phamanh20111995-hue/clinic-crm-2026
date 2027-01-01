@@ -59,6 +59,12 @@ export default function NotifBell() {
       path = `/${n.data?.dept || 'tele'}?tab=viec${n.data?.customer_id ? `&kh=${n.data.customer_id}` : ''}`
     } else if (nType === 'return') {
       path = '/tele?tab=hoan'
+    } else if (nType === 'complaint' && n.data?.duyet) {
+      path = '/lich-lam-viec?tab=xuly'
+    } else if (nType === 'complaint_doctor' || (nType === 'complaint' && !can('screen.cskh') && can('complaints.opinion'))) {
+      path = '/bac-si-ktv?tab=khieunai'
+    } else if (nType === 'complaint') {
+      path = can('screen.cskh') ? `/cskh?tab=khieunai&kn=${n.data?.complaint_id}` : null
     } else if (nType === 'care_doctor') {
       path = `/customers/${n.data?.customer_id}?from=bskt`
     } else if (nType === 'hd_approved') {

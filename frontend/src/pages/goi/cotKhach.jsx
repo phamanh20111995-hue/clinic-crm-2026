@@ -51,7 +51,7 @@ export function cacCot({ bp, can, dm, v, nguoi, dichVu, mo, sua, hen, goiToi }) 
     customer_group: ['Nhóm khách', { sort: c => c.customer_group, render: c => (c.customer_group ? <Tag color={dm.group.find(x => x.name === c.customer_group)?.color || '#6b7280'}>{c.customer_group}</Tag> : '—'), edit: chon('customer_group', c => [['', 'Chưa chọn'], ...catalogOptions(dm.group, c.customer_group || '', 'name').map(o => [o.value, o.label])]) }],
     province: ['Tỉnh, thành', { sort: c => c.province, render: c => G(c.province), edit: chon('province', [['', 'Chưa chọn'], ...TINH.map(x => [x, x])]) }],
     gender: ['Giới tính', { render: c => GIOI[c.gender] ?? '—', edit: chon('gender', [['', 'Chưa chọn'], ...Object.entries(GIOI)]) }],
-    care_status: ['Tình trạng', { sort: c => c.care_status, render: c => <Tag plain tone={CS[c.care_status]?.[1]}>{CS[c.care_status]?.[0] ?? '—'}</Tag>, edit: chon('care_status', Object.entries(CS).map(([k, x]) => [k, x[0]]), cs) }],
+    care_status: ['Tình trạng', { sort: c => c.care_status, render: c => <Tag plain tone={CS[c.care_status]?.[1]}>{CS[c.care_status]?.[0] ?? '—'}</Tag>, edit: chon('care_status', Object.entries(CS).filter(([k]) => k !== 'khieu_nai').map(([k, x]) => [k, x[0]]), cs) }],
     can_lien_he: ['Cần liên hệ', { render: c => { const x = CAN[maCan(c.can_lien_he)]; return x ? <Tag plain tone={x[1]}>{x[0]}</Tag> : '—' } }],
     buoi_con_lai: ['Buổi còn lại', { num: true, render: c => (c.so_buoi_total ? `${c.buoi_con_lai}/${c.so_buoi_total}` : '—') }],
     last_treat_date: ['Điều trị gần nhất', { render: c => dmy(c.last_treat_date) }], last_care_date: ['Chăm sóc gần nhất', { render: c => dmy(c.last_care_date) }],

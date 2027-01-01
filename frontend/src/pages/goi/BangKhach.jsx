@@ -21,6 +21,7 @@ import DatLichCho from '../lich/DatLichCho'
 import ChotHDModal from '../sale/modals/ChotHDModal'
 import { BUOC, CAN, CS, GIOI, THU_TU, TIEN, TINH, cacCot, maCan } from './cotKhach'
 import { KhungGoi, LOAI, XinHoan, chepSo, lucGi } from './GhiGoi'
+import GhiKhieuNai from '../khieunai/GhiKhieuNai'
 import GiaoKhach from './GiaoKhach'
 import { QUYEN } from './ViecHomNay'
 import './goi.css'
@@ -107,7 +108,7 @@ function Bang({ bp, base = {}, lai, giauTien, onDoi, so }) {
   }
   const treat = v.active.find(x => x.data?.treat)?.code
   const menu = c => [['Hồ sơ khách', () => hoSo(c)], duocGoi(c) && ['Ghi kết quả gọi', () => setHop({ k: 'goi', c })], duocGoi(c) && ['Hẹn gọi lại', () => setHop({ k: 'goi', c, san: 'hen' })],
-    can('appointments.create') && ['Đặt lịch', () => setHop({ k: 'dat', c })], can('col.phone') && ['Chép số điện thoại', () => chepSo(c.phone)], can('customers.update') && ['Sửa thông tin', () => getCustomer(c.id).then(r => setHop({ k: 'sua', c: r.data })).catch(e => showErr(e, 'Không mở được hồ sơ'))],
+    can('appointments.create') && ['Đặt lịch', () => setHop({ k: 'dat', c })], can('complaints.create') && ['Ghi khiếu nại', () => setHop({ k: 'kn', c })], can('col.phone') && ['Chép số điện thoại', () => chepSo(c.phone)], can('customers.update') && ['Sửa thông tin', () => getCustomer(c.id).then(r => setHop({ k: 'sua', c: r.data })).catch(e => showErr(e, 'Không mở được hồ sơ'))],
     ['sale', 'cskh', 'kh'].includes(bp) && can('contracts.create') && ['Tạo hoá đơn', () => setHop({ k: 'don', c })], choGiao && ['Giao người phụ trách', () => setHop({ k: 'giao', l: [c] })],
     bp === 'tele' && duocGoi(c) && !c.is_customer && c.status !== 'hoan_so' && ['Xin hoàn số', () => setHop({ k: 'hoan', c })]]
   const queue = useMemo(() => new Set(dm.lead_status.filter(s => s.data?.queue).map(s => s.code)), [dm.lead_status])
@@ -118,6 +119,7 @@ function Bang({ bp, base = {}, lai, giauTien, onDoi, so }) {
   // ---- bảng kéo thả
   const cotCua = c => (bp === 'cskh' ? c.care_status : bp === 'sale' ? c.step : ['mua', 'don', 'cc'].includes(c.step) ? 'den' : c.status === 'chua_goi' ? 'moi' : c.status === 'dat_lich' ? 'dat' : queue.has(c.status) || c.hen_goi?.tele ? 'theo' : 'ko')
   const tha = async (c, k) => {
+    if (bp === 'cskh' && k === 'khieu_nai') return can('complaints.create') ? setHop({ k: 'kn', c }) : toast('Bạn không có quyền ghi khiếu nại.')
     if (bp === 'cskh') { try { await sua(c, { care_status: k }) } catch (e) { showErr(e) } return }
     if (k === 'dat' && can('appointments.create')) return setHop({ k: 'dat', c })
     if (['theo', 'ko'].includes(k)) return setHop({ k: 'goi', c, san: k === 'theo' ? 'hen' : undefined })
@@ -155,6 +157,7 @@ function Bang({ bp, base = {}, lai, giauTien, onDoi, so }) {
     {hop?.k === 'dat' && <DatLichCho khach={gon(hop.c)} moi={{ visit_type: bp === 'cskh' && treat ? treat : 'tu_van', services: bp === 'cskh' ? [] : hop.c.services_interest ?? [] }} onClose={dong} onDone={doi} />}
     {hop?.k === 'don' && <ChotHDModal defaultCustomer={{ id: hop.c.id, customer_name: hop.c.full_name, customer_phone: hop.c.phone }} onClose={dong} onDone={doi} />}
     {hop?.k === 'giao' && <GiaoKhach dept={bp} khach={hop.ids ? hop.ids.map(i => ({ id: i, owner: hop.l.find(c => c.id === i)?.[bp] })) : hop.l.map(c => ({ id: c.id, owner: c[bp] }))} thuHoi={hop.l.some(c => c[bp])} onClose={dong} onDone={doi} />}
+    {hop?.k === 'kn' && <GhiKhieuNai san={{ khach: gon(hop.c), kenh: 'dien_thoai' }} onClose={dong} onDone={doi} />}
     {hop?.k === 'hoan' && <XinHoan khach={gon(hop.c)} onClose={dong} onDone={doi} />}
     {hop?.k === 'sua' && <CustomerFormModal customer={hop.c} onClose={dong} onSaved={doi} />}
   </>

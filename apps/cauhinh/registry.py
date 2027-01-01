@@ -61,6 +61,12 @@ TAX_RATES = [{'from': '2025-07-01', 'company': {'chua_benh': None, 'tham_my': 8,
              {'from': '2027-01-01', 'company': {'chua_benh': None, 'tham_my': 10, 'ban_hang': 10}, **_HKD}]
 
 
+def _message(v):
+    if not isinstance(v, str) or not v.strip() or len(v) > 1000:
+        raise ValueError('Nhập nội dung tin nhắn, tối đa 1.000 ký tự.')
+    return v.strip()
+
+
 def _photo_set(v):
     from .services import catalog_items
     if v != '' and not any(i.code == v for i in catalog_items('photo_set')):
@@ -270,6 +276,19 @@ SETTINGS = {
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
     'care.again_days': Def(3, _int(0, 60), 'CSKH gọi xong thì nhắc lại sau', per_clinic=False),
+    'care.max_miss': Def(3, _int(0, 20), 'CSKH gọi hụt liên tiếp tối đa', per_clinic=False),
+    'care.keep_days': Def(1, _int(0, 14), 'Tới mốc hỏi thăm mà chưa gọi được thì giữ thêm', per_clinic=False),
+    'care.message': Def('Chào {ten}, {phong_kham} hỏi thăm sau buổi {dich_vu} ngày {ngay}. Hôm nay mình thấy thế nào ạ? Có gì bất thường mình chụp ảnh gửi lại giúp phòng khám nhé.', _message, 'Tin nhắn hỏi thăm', per_clinic=False),
+    # Khiếu nại (cách dùng: apps/customers/complaints.py)
+    'complaint.days_severe': Def(1, _int(1, 60), 'Hạn xử lý mức Nghiêm trọng', per_clinic=False),
+    'complaint.days_mid': Def(3, _int(1, 60), 'Hạn xử lý mức Trung bình', per_clinic=False),
+    'complaint.days_light': Def(7, _int(1, 60), 'Hạn xử lý mức Nhẹ', per_clinic=False),
+    'complaint.contact_hours': Def(24, _int(0, 168), 'Phải liên hệ khách lần đầu trong', per_clinic=False),
+    'complaint.tell_late': Def(True, _bool, 'Quá hạn thì báo người phụ trách, Lead CSKH, Quản lý', per_clinic=False),
+    'complaint.need_doctor': Def(True, _bool, 'Khiếu nại chuyên môn phải có ý kiến bác sĩ mới đóng được', per_clinic=False),
+    'complaint.need_cause': Def(True, _bool, 'Phải chọn nguyên nhân mới đóng được', per_clinic=False),
+    'complaint.follow_days': Def(3, _int(0, 60), 'Xong rồi thì hỏi lại khách sau', per_clinic=False),
+    'complaint.repeat': Def(3, _int(2, 50), 'Cùng dịch vụ, cùng nguyên nhân lặp lại từ', per_clinic=False),
     # Gọi khách (luật: apps/customers/calling.py)
     'call.hours': Def([8, 20], _hours, 'Giờ gọi khách', per_clinic=False),
     'call.retry_minutes': Def(30, _int(5, 1440), 'Không nghe thì tự hẹn gọi lại sau', per_clinic=False),
@@ -392,6 +411,7 @@ SETTINGS = {
     'code.mkt_task': Def(_c('ND', '', 'none', 4), _code, 'Mã việc Marketing', per_clinic=False),
     'code.mkt_request': Def(_c('YC', '', 'none', 4), _code, 'Mã nhờ bộ phận khác', per_clinic=False),
     'code.mkt_seed': Def(_c('SD', '', 'none', 4), _code, 'Mã bài seeding', per_clinic=False),
+    'code.complaint': Def(_c('KN', '', 'none', 4), _code, 'Mã khiếu nại, góp ý', per_clinic=False),
     'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
 }
 

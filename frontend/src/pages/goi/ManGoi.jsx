@@ -22,9 +22,9 @@ export default function ManGoi({ dept, title, ten, base, laySo, soOf, them = [],
   const cu = { queue: 'viec', my_work: 'viec', hangcho: 'khach', hd: 'khach' }[params.get('tab')] ?? params.get('tab'), tab = tabs.some(t => t.key === cu) ? cu : tabs[0].key
   const di = k => setParams({ tab: k })
   const actions = <>
-    {can('settings.update') && ['viec', 'khach'].includes(tab) && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => nav('/cai-dat?trang=goi-khach')}><IconSettings size={16} />Cài đặt</Btn>}
+    {can('settings.update') && ['viec', 'khach', 'khieunai'].includes(tab) && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => nav(`/cai-dat?trang=${tab === 'khieunai' ? 'khieu-nai' : 'goi-khach'}`)}><IconSettings size={16} />Cài đặt</Btn>}
     {dept === 'tele' && can('customers.create') && tab !== 'lich' && <Btn onClick={() => setHop('moi')}><IconPlus size={16} />Nhập data mới</Btn>}
-    {dept !== 'tele' && can('contracts.create') && tab !== 'lich' && <Btn onClick={() => setHop('don')}><IconPlus size={16} />Tạo hoá đơn</Btn>}
+    {dept !== 'tele' && can('contracts.create') && ['viec', 'khach', 'goi'].includes(tab) && <Btn onClick={() => setHop('don')}><IconPlus size={16} />Tạo hoá đơn</Btn>}
     {tab === 'khach' && dem.count > 0 && <Btn p onClick={() => di('viec')}><IconPhone size={16} />Gọi lần lượt {dem.count} khách</Btn>}</>
   return <Page title={title} groups={[{ key: dept, label: title, tabs }]} tab={tab} onTab={di} actions={actions}>
     {tab === 'viec' && <ViecHomNay key={`v${lai}`} dept={dept} onDem={x => { setDem(x); taiSo() }} />}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Btn, Field, Modal, Tag } from '../../../components/khung'
 
-export const LOAI = { leave: 'Nghỉ phép', cancel: 'Xin huỷ nghỉ', shift: 'Đăng ký ca', expense: 'Đề xuất chi', ask: 'Nhờ bộ phận khác', refund: 'Hoàn tiền', session: 'Điều chỉnh buổi', plan: 'Kế hoạch Marketing' }
+export const LOAI = { leave: 'Nghỉ phép', cancel: 'Xin huỷ nghỉ', shift: 'Đăng ký ca', expense: 'Đề xuất chi', ask: 'Nhờ bộ phận khác', refund: 'Hoàn tiền', session: 'Điều chỉnh buổi', complaint: 'Giảm giá đền bù', plan: 'Kế hoạch Marketing' }
 export const vnd = n => `${Number(n || 0).toLocaleString('vi-VN')}đ`
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const addDay = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return iso(d) }
@@ -43,7 +43,7 @@ export function ChiTiet({ r, buttons, onClose }) {
   const [text, tone] = r.status
   return <Modal title={`${r.code}, ${LOAI[r.type].toLowerCase()}`} onClose={onClose} extra={<span className="kh-fx" style={{ marginRight: 'auto' }}>{buttons.map(([l, fn, k]) => <Btn key={l} p={k === 'p'} d={k === 'd'} onClick={fn}>{l}</Btn>)}</span>}>
     <div className="kh-fx"><Tag tone={tone}>{text}</Tag>{r.urgent && <Tag tone="rd">Gấp</Tag>}</div>
-    <div className="d-kv">{[['Người gửi', [r.by, r.by_dept, `gửi ${dmy(day(r.at))}`].filter(Boolean).join(', ')], ['Nội dung', r.title], r.qty && r.type !== 'ask' && [r.type === 'expense' || r.type === 'refund' ? 'Số tiền' : 'Số lượng', r.qty], r.clinic && ['Cơ sở', r.clinic], ...(r.info ?? [])]
+    <div className="d-kv">{[['Người gửi', [r.by, r.by_dept, `gửi ${dmy(day(r.at))}`].filter(Boolean).join(', ')], ['Nội dung', r.title], r.qty && r.type !== 'ask' && [r.type === 'expense' || r.type === 'refund' || r.type === 'complaint' ? 'Số tiền' : 'Số lượng', r.qty], r.clinic && ['Cơ sở', r.clinic], ...(r.info ?? [])]
       .filter(Boolean).flatMap(([a, b]) => [<span key={`${a}a`}>{a}</span>, <span key={`${a}b`}>{b}</span>])}</div>
     {r.docs?.length > 0 && <div className="kh-fx"><span className="kh-mu">Đính kèm</span>{r.docs.map(d => <a key={d.url} className="kh-tag vi" href={d.url} target="_blank" rel="noreferrer">{d.name}</a>)}</div>}
     {r.reject && <div className="kh-note wa"><b>Lý do từ chối:</b> {r.reject}</div>}

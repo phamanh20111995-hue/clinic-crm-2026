@@ -2,7 +2,7 @@
 from django.db.models import Count, Q
 
 from apps.contracts.models import TreatmentCourse, TreatmentSession
-from apps.customers import health
+from apps.customers import complaints, health
 from apps.customers.models import CustomerNote
 
 from .models import Appointment
@@ -23,6 +23,7 @@ def serialize(rows, request):
     courses = TreatmentCourse.objects.filter(Q(customer_id__in=people), is_deleted=False).select_related('service', 'contract')
     used = dict(TreatmentSession.objects.filter(course__in=courses, is_deleted=False).values_list('course_id').annotate(n=Count('id')))
     ctx['courses'] = {c.pk: {'id': c.pk, 'name': c.service.name, 'used': used.get(c.pk, 0), 'total': c.so_buoi, 'service': c.service_id} for c in courses}
+    ctx['reminds'] = complaints.reminders(people)
     ctx['alerts'], ctx['notes'] = health.alerts_for(people), {}
     for cid, text in CustomerNote.objects.filter(customer_id__in=people, channel='dieu_tri', is_deleted=False).order_by('created_at').values_list('customer_id', 'content'):
         ctx['notes'][cid] = text[:200]

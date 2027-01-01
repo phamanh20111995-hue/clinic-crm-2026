@@ -222,10 +222,29 @@ export const GOI_KHACH = [
     ['call.retry_minutes', 'Không nghe thì tự hẹn gọi lại sau', 'Quá giờ gọi thì chuyển sang sáng hôm sau.', { min: 5, max: 1440, unit: 'phút' }],
     ['call.max_miss', 'Gọi hụt liên tiếp tối đa', 'Đủ số lần thì khách chuyển Không liên lạc được. Nghe máy một lần thì đếm lại từ đầu. Để 0 thì hẹn lại mãi.', { min: 0, max: 20, unit: 'lần' }],
     ['sale.unsold_days', 'Khách chưa chốt, Sale gọi xong thì nhắc lại sau', 'Không tính khách đã có hẹn gọi lại.', { min: 0, max: 60, unit: 'ngày' }],
-    ['care.again_days', 'CSKH gọi xong thì nhắc lại sau', 'Khiếu nại và phản ứng sau khi làm thì hôm sau nhắc lại ngay.', { min: 0, max: 60, unit: 'ngày' }],
+    ['care.max_miss', 'CSKH gọi hụt liên tiếp tối đa', 'CSKH không nghe thì hẹn sang sáng hôm sau. Đủ số lần thì thôi hẹn, chuyển sang nhắn tin. Để 0 thì hẹn lại mãi.', { min: 0, max: 20, unit: 'lần' }],
+    ['care.again_days', 'CSKH gọi xong thì nhắc lại sau', 'Khiếu nại, phản ứng và các mốc hỏi thăm không tính vào đây.', { min: 0, max: 60, unit: 'ngày' }],
   ] },
   { title: 'Hoàn số', Icon: IconArrowBackUp, rows: [
     ['lead.return_audio', 'Xin hoàn số phải kèm ghi âm', 'Tắt thì chỉ cần chọn lý do.'],
+  ] },
+]
+
+export const KHIEU_NAI = [
+  { title: 'Hạn xử lý', Icon: IconClock, rows: [
+    ['complaint.days_severe', 'Mức Nghiêm trọng', 'Ghi phiếu là báo Lead CSKH, Quản lý, Chủ doanh nghiệp ngay.', { min: 1, max: 60, unit: 'ngày' }],
+    ['complaint.days_mid', 'Mức Trung bình', 'Tính từ lúc nhận khiếu nại.', { min: 1, max: 60, unit: 'ngày' }],
+    ['complaint.days_light', 'Mức Nhẹ', 'Tính từ lúc nhận khiếu nại.', { min: 1, max: 60, unit: 'ngày' }],
+    ['complaint.contact_hours', 'Phải liên hệ khách lần đầu trong', 'Quá giờ thì báo người phụ trách và Lead CSKH. Để 0 thì không báo.', { min: 0, max: 168, unit: 'giờ' }],
+    ['complaint.tell_late', 'Quá hạn thì báo người phụ trách, Lead CSKH, Quản lý', 'Mỗi phiếu báo một lần. Đổi người nhận ở Thông báo.'],
+  ] },
+  { title: 'Muốn đóng phiếu thì phải có', Icon: IconListCheck, rows: [
+    ['complaint.need_doctor', 'Khiếu nại chuyên môn phải có ý kiến bác sĩ', 'Loại nào là chuyên môn thì bật ở danh mục Loại khiếu nại bên dưới.'],
+    ['complaint.need_cause', 'Phải chọn nguyên nhân', 'Có nguyên nhân thì thống kê mới chỉ ra được lỗi hay lặp lại.'],
+  ] },
+  { title: 'Sau khi xong', Icon: IconArrowBackUp, rows: [
+    ['complaint.follow_days', 'Hỏi lại khách sau', 'Tự vào Việc hôm nay của CSKH. Để 0 thì không hỏi lại.', { min: 0, max: 60, unit: 'ngày' }],
+    ['complaint.repeat', 'Cảnh báo lỗi lặp lại từ', 'Cùng dịch vụ, cùng nguyên nhân trong 30 ngày thì hiện cảnh báo ở Thống kê khiếu nại.', { min: 2, max: 50, unit: 'phiếu' }],
   ] },
 ]
 

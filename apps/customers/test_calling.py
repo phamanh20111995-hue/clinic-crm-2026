@@ -298,7 +298,7 @@ class CareTests(CallBase):
         self.log('CSKH', c, 'khong_nghe', dept='cskh', notes='Đổ chuông')
         self.assertEqual(CustomerNote.objects.get().channel, 'noi_bo')
         self.assertEqual(calling.care_kind(c), 'care')
-        self.assertEqual(self.groups('CSKH', 'cskh'), {'nay': ['K1']})
+        self.assertEqual((self.groups('CSKH', 'cskh'), CallBack.objects.get().due_at), ({}, at(8, days=1)))          # CSKH gọi hụt thì dời sang hôm sau
 
     def test_problem(self):
         c = self.bought(1)
@@ -311,7 +311,7 @@ class CareTests(CallBase):
         self.log('CSKH', c, 'van_de', dept='cskh', issue='khieu_nai', notes='Thâm lại')
         c.refresh_from_db()
         self.assertEqual(c.care_status, 'khieu_nai')
-        self.assertTrue(Notification.objects.filter(recipient=self.u['LEAD_CSKH'], title__contains='khiếu nại').exists())
+        self.assertEqual((c.complaints.get().content, c.complaints.get().doctor), ('Thâm lại', None))
 
     def test_money_hidden_in_detail(self):
         c = self.bought(1)

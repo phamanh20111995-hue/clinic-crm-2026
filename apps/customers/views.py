@@ -491,8 +491,10 @@ def booking_context(request, pk):
     except Exception:
         con_buoi = None
     luu_y = None
-    if c.care_status == 'khieu_nai':
-        luu_y = {'type': 'khieu_nai', 'text': 'Khách đang có khiếu nại / chưa hài lòng — hỏi lại khách.'}
+    from .complaints import reminders
+    nhac = reminders([c.pk])[c.pk]
+    if c.care_status == 'khieu_nai' or nhac:
+        luu_y = {'type': 'khieu_nai', 'text': '. '.join(x['text'] for x in nhac) or 'Khách đang có khiếu nại, hỏi thăm khách trước.'}
     return Response({
         'customer': {'id': c.id, 'full_name': c.full_name, 'phone': c.phone,
                      'gender': c.gender, 'customer_group': c.customer_group or ''},
@@ -540,6 +542,7 @@ def merge_customer(request, pk):
             'ghi_chu':    source.note_entries.update(customer=target),
             'nhan_lai':   source.touches.update(customer=target),
             'dong_y_anh': source.photo_consents.update(customer=target),
+            'khieu_nai':  source.complaints.update(customer=target),
             'xin_anh':    source.photo_requests.update(customer=target),
         }
         # Dich vu quan tam (M2M)
@@ -563,6 +566,8 @@ def merge_customer(request, pk):
         if not (target.mkt_ad_id or target.mkt_post_id):
             target.mkt_ad, target.mkt_post, target.mkt_channel = source.mkt_ad, source.mkt_post, source.mkt_channel
         target.save(update_fields=['call_count', 'program', 'program_at', 'mkt_ad', 'mkt_post', 'mkt_channel'])
+        from .complaints import sync_care
+        sync_care(target, request.user)
         # An source + ghi dau vet
         stamp = timezone.localdate().strftime('%d/%m/%Y')
         source.is_deleted = True

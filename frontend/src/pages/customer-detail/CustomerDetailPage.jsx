@@ -17,6 +17,7 @@ import MergeModal from './modals/MergeModal'
 import AnhTab from './tabs/AnhTab'
 import BieuMauTT51Tab from './tabs/BieuMauTT51Tab'
 import GoiTheTab from './tabs/GoiTheTab'
+import GhiKhieuNai from '../khieunai/GhiKhieuNai'
 import TaiChinhTab from './tabs/TaiChinhTab'
 import TienSuTab from './tabs/TienSuTab'
 import TongQuanTab from './tabs/TongQuanTab'
@@ -41,7 +42,7 @@ export default function CustomerDetailPage() {
   return page(<>
     <section className="kh-card hs-dk"><div className="kh-fx"><span className="kh-av hs-dai">{(c.full_name || '?').trim().split(/\s+/).at(-1)[0]}</span><div style={{ minWidth: 0 }}><div className="kh-fx"><b className="hs-ten">{c.full_name}</b>{c.customer_group && <Tag tone="vi">{c.customer_group}</Tag>}{(tt || c.status_display) && <Tag color={tt?.color}>{tt?.name ?? c.status_display}</Tag>}{c.data_type_display && <Tag plain tone={{ nong: 'rd', am: 'wa' }[c.data_type] ?? ''}>{c.data_type_display}</Tag>}{c.care_status === 'khieu_nai' && <Tag tone="rd">Khiếu nại</Tag>}</div>
       <div className="kh-mu">{[`Mã KH ${c.id}`, sdt && c.phone, [{ M: 'nam', F: 'nữ' }[c.gender], c.dob && `${new Date().getFullYear() - +c.dob.slice(0, 4)} tuổi`].filter(Boolean).join(' '), c.source_display, `khách từ ${dmy(ngay(c.created_at))}`].filter(Boolean).join(', ')}</div></div>
-      <span className="kh-r kh-fx"><Menu label="Thao tác hồ sơ" items={[['Ghi nhanh', () => setHop({ k: 'ghi' })], can('customers.merge') && ['Gộp với khách khác', () => setHop({ k: 'gop' })], !truc && can('contracts.create') && ['Tạo hoá đơn', () => lenDon()]]} />{can('customers.update') && <Btn onClick={() => setHop({ k: 'sua' })}><IconPencil size={16} />Sửa</Btn>}{can('appointments.create') && <Btn p onClick={() => setHop({ k: 'dat' })}><IconPlus size={16} />Đặt lịch</Btn>}</span></div>
+      <span className="kh-r kh-fx"><Menu label="Thao tác hồ sơ" items={[['Ghi nhanh', () => setHop({ k: 'ghi' })], can('complaints.create') && ['Ghi khiếu nại', () => setHop({ k: 'kn' })], can('customers.merge') && ['Gộp với khách khác', () => setHop({ k: 'gop' })], !truc && can('contracts.create') && ['Tạo hoá đơn', () => lenDon()]]} />{can('customers.update') && <Btn onClick={() => setHop({ k: 'sua' })}><IconPencil size={16} />Sửa</Btn>}{can('appointments.create') && <Btn p onClick={() => setHop({ k: 'dat' })}><IconPlus size={16} />Đặt lịch</Btn>}</span></div>
       {ts && (ts.alerts.length > 0 || ts.unasked > 0) && <div className={`kh-fx ${ts.alerts.length ? 'hs-cb' : ''}`}>{ts.alerts.length > 0 && <><b>Lưu ý y tế</b>{ts.alerts.map(x => <Tag key={x} tone="rd">{x}</Tag>)}</>}{ts.unasked > 0 && tab !== 'tiensu' && <button type="button" className="kh-lnk" onClick={() => sang('tiensu')}>{ts.alerts.length ? 'Còn ' : 'Tiền sử: còn '}{ts.unasked} câu chưa hỏi</button>}</div>}</section>
     {['tongquan', 'goi', 'thanhtoan'].includes(tab) && <Kpis items={[tien && { label: 'Đã chi tiêu', value: c.total_paid == null ? '—' : vnd(c.total_paid), sub: c.total_paid == null ? 'ngoài phạm vi của bạn' : `${don.length} đơn hàng` }, no && { label: 'Công nợ', value: c.total_debt == null ? '—' : vnd(c.total_debt), sub: c.total_debt == null ? 'ngoài phạm vi của bạn' : +c.total_debt > 0 ? 'còn nợ' : 'không nợ', tone: +c.total_debt > 0 ? 'wa' : '' },
       { label: 'Buổi còn lại', value: c.buoi_con_lai ?? 0 }, { label: 'Lượt đến', value: lanDen.count ?? 0, sub: lanDen.last_date ? `lần cuối ${dmy(ngay(lanDen.last_date))}` : 'chưa đến' }, { label: 'Liên hệ gần nhất', value: c.last_care_date ? truoc(c.last_care_date) : '—', sub: c.last_care_date ? dmy(ngay(c.last_care_date)) : 'chưa liên hệ' }].filter(Boolean)} />}
@@ -55,6 +56,7 @@ export default function CustomerDetailPage() {
     {tab === 'tuongtac' && <Card title="Tương tác"><GhiChu khach={id} ds={ghi} tai={() => { taiGhi(); tai() }} kenh={['khai_thac', 'cham_soc', 'dieu_tri', 'noi_bo']} /></Card>}
     {hop?.k === 'sua' && <CustomerFormModal customer={c} onClose={dong} onSaved={lai} />}
     {hop?.k === 'dat' && <DatLichCho khach={gon} onClose={dong} onDone={lai} />}
+    {hop?.k === 'kn' && <GhiKhieuNai san={{ khach: gon }} onClose={dong} onDone={lai} />}
     {hop?.k === 'ghi' && <GhiNhanhModal customer={c} onClose={dong} onDone={lai} />}
     {hop?.k === 'gop' && <MergeModal customer={c} onClose={dong} onMerged={() => { dong(); lai() }} />}
     {hop?.k === 'don' && <ChotHDModal defaultCustomer={{ id: c.id, customer_name: c.full_name, customer_phone: c.phone }} defaultLines={hop.dongDV} onClose={dong} onDone={() => { dong(); lai() }} />}

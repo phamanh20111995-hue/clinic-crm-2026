@@ -1,4 +1,5 @@
 /* Một form cho mọi việc: khách ở quầy, hẹn ngày khác, sửa lịch, đặt lịch tiếp. */
+import { LuuY } from '../khieunai/chung'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { datLich, getKhachDat, gioTrong, suaLich, timKhach } from '../../api/lich'
@@ -94,7 +95,7 @@ export default function FormLich({ a, khach, moi = {}, onClose, onDone, onOpen }
       <Field label="Ghi chú"><textarea rows={2} className="kh-in" value={f.notes} onChange={e => set({ notes: e.target.value })} placeholder="Ví dụ: khách muốn bác sĩ nữ" /></Field>
     </div>
     <aside className="lh-ben">{!id ? <span className="kh-mu">Chọn khách để xem gói còn buổi, công nợ, lịch trước.</span> : k === false ? <span className="kh-mu">Không xem được thông tin của khách này.</span> : !k ? <Loading /> : <>
-      {k.alerts.length > 0 && <div><Tag tone="rd">{k.alerts.join(', ')}</Tag></div>}{k.complain && <div className="kh-note wa">Khách đang có khiếu nại, hỏi thăm trước.</div>}{+k.debt > 0 && <div className="kh-note wa">Còn nợ <b>{vnd(k.debt)}</b></div>}
+      {k.alerts.length > 0 && <div><Tag tone="rd">{k.alerts.join(', ')}</Tag></div>}{k.reminds?.length > 0 ? <LuuY list={k.reminds} /> : k.complain && <div className="kh-note wa">Khách đang có khiếu nại, hỏi thăm trước.</div>}{+k.debt > 0 && <div className="kh-note wa">Còn nợ <b>{vnd(k.debt)}</b></div>}
       <b>Gói còn buổi</b>{k.courses.map(g => <div key={g.id} className="kh-fx kh-sm"><span>{g.name}</span><span className="kh-r">còn <b>{g.left}</b>/{g.total}</span></div>)}{!k.courses.length && <span className="kh-mu">Không còn gói nào</span>}
       <b>Lịch trước và sắp tới</b>{k.history.map(h => { const t = TT[maTT(h)] ?? [h.status]; return <div key={h.id} className="kh-fx kh-sm"><span>{ngayGio(h.at)}, {h.service}</span><span className="kh-r"><Tag plain tone={t[1]}>{t[0]}</Tag></span></div> })}{!k.history.length && <span className="kh-mu">Chưa có</span>}</>}</aside></div>
   </Modal>

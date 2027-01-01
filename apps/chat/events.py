@@ -22,7 +22,12 @@ EVENTS = {
     'call_due': Event('Tới giờ gọi lại khách', 'Người phụ trách', type='call'),
     'return_new': Event('Tele xin hoàn số', roles=('LEAD_TELE',), type='return'),
     'return_done': Event('Xin hoàn số được duyệt hoặc từ chối', 'Người xin', type='call'),
-    'care_issue': Event('CSKH gọi, khách có vấn đề', roles=('LEAD_CSKH',), type='call'),
+    'complaint_new': Event('Khiếu nại mới', roles=('LEAD_CSKH',), type='complaint'),
+    'complaint_severe': Event('Khiếu nại nghiêm trọng', roles=('LEAD_CSKH', 'QUAN_LY', 'CHU_DN'), type='complaint'),
+    'complaint_mine': Event('Khiếu nại được giao cho mình, có thay đổi', 'Người phụ trách', type='complaint'),
+    'complaint_doctor': Event('Khiếu nại chờ ý kiến bác sĩ', 'Bác sĩ được hỏi', type='complaint_doctor'),
+    'complaint_contact': Event('Khiếu nại quá giờ chưa liên hệ khách', 'Người phụ trách', ('LEAD_CSKH',), 'complaint'),
+    'complaint_late': Event('Khiếu nại quá hạn xử lý', 'Người phụ trách', ('LEAD_CSKH', 'QUAN_LY'), 'complaint'),
     'care_doctor': Event('CSKH nhờ bác sĩ gọi lại cho khách', 'Bác sĩ điều trị gần nhất', type='care_doctor'),
     'checkin': Event('Khách có hẹn đã đến', roles=('QUAN_LY', 'CHU_DN', 'LEAD_CSKH'), type='kh_checkin'),
     'walkin': Event('Khách vãng lai đến', 'Sale, CSKH của khách', ('QUAN_LY', 'CHU_DN', 'LEAD_CSKH'), 'walkin_arrived'),
@@ -63,7 +68,7 @@ EVENTS = {
     'mkt_plan_done': Event('Marketing: kế hoạch tháng được duyệt hoặc trả lại', 'Người gửi kế hoạch', type='mkt_plan'),
     'inbox_wait': Event('Trực page: khách chờ trả lời quá lâu', 'Người phụ trách', ('LEAD_TRUC_PAGE', 'LEAD_MKT'), 'inbox'),
     'inbox_assigned': Event('Trực page: khách nhắn được giao cho mình', 'Người được giao', type='inbox'),
-    'inbox_problem': Event('Khách báo có vấn đề qua tin nhắn', 'CSKH của khách', ('LEAD_CSKH',), 'cskh_assigned'),
+    'inbox_problem': Event('Khách báo có vấn đề qua tin nhắn', 'CSKH của khách', ('LEAD_CSKH',), 'complaint'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
 }
 

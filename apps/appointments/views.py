@@ -339,6 +339,7 @@ def customers_view(request):
 @permission_classes([IsAuthenticated])
 def customer_view(request, pk):
     """GET /api/appointments/customer/<id>/: gói còn buổi, công nợ, điều cần nhớ, lịch trước và sắp tới của khách đang đặt."""
+    from apps.customers.complaints import reminders
     from apps.customers.health import alerts_for
     from apps.customers.models import Customer
     from apps.customers.serializers import VisitCustomerSerializer
@@ -353,7 +354,7 @@ def customer_view(request, pk):
     return Response({
         'id': c.pk, 'name': c.full_name, 'phone': c.phone, 'group': c.customer_group, 'sale': c.sale_id,
         'debt': VisitCustomerSerializer(c, context={'request': request}).data.get('total_debt'),
-        'alerts': alerts_for([pk]).get(pk, []), 'complain': c.care_status == 'khieu_nai',
+        'alerts': alerts_for([pk]).get(pk, []), 'complain': c.care_status == 'khieu_nai', 'reminds': reminders([pk])[pk],
         'courses': [{'id': x.pk, 'name': x.service.name, 'service': x.service_id, 'contract': x.contract.contract_no, 'left': x.buoi_con_lai, 'total': x.so_buoi} for x in courses if x.buoi_con_lai > 0],
         'history': [{'id': a.pk, 'at': a.scheduled_at, 'status': a.status, 'cancel_reason': a.cancel_reason, 'service': a.service.name if a.service else a.get_visit_type_display()} for a in history],
     })

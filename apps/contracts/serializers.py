@@ -180,11 +180,12 @@ class ContractCreateSerializer(serializers.ModelSerializer):
     items = serializers.ListField(child=serializers.DictField(), min_length=1)
     promotions = serializers.ListField(child=serializers.DictField(), required=False, default=list)
     gifts = serializers.ListField(child=serializers.DictField(), required=False, default=list)
+    complaint_offer = serializers.IntegerField(required=False, allow_null=True, write_only=True)      # mức giảm đền bù khiếu nại
 
     class Meta:
         model = Contract
         fields = [
-            'id', 'contract_no',
+            'id', 'contract_no', 'complaint_offer',
             'customer', 'appointment', 'items', 'promotions', 'gifts',
             'total_amount', 'discount_amount', 'final_amount', 'sale_round', 'so_buoi',
             'payment_method', 'cash_amount', 'transfer_amount',
@@ -226,8 +227,12 @@ class ContractCreateSerializer(serializers.ModelSerializer):
             validated_data['nguoi_ban'] = self.context['request'].user
         validated_data['approval_status'] = 'draft'
 
+        offer = validated_data.pop('complaint_offer', None)
         with transaction.atomic():
             contract = super().create(validated_data)
+            if offer:
+                from apps.customers.complaints import use_discount
+                use_discount(contract.created_by, contract.customer, offer, contract, contract.discount_amount)
             rebuild_lines(contract)
             log(contract.created_by, 'contract.create', contract, summary=f'Tạo đơn {contract.contract_no}')
 

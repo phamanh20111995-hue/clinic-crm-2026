@@ -1,4 +1,5 @@
 /* Màn Lịch hẹn, dùng chung cho Lễ tân, Bác sĩ KTV, Marketing. bp quyết định cột, thẻ, ô số mở sẵn; quyền quyết định nút. */
+import GhiKhieuNai from '../khieunai/GhiKhieuNai'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -97,7 +98,7 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
       sua && b && can(b[2]) && [b[0], () => buoc(a, b[1])], sua && !chay && !het && b?.[1] !== 'dt' && a.status !== 'pending' && ['Vào điều trị luôn', () => buoc(a, 'dt')], sua && a.status === 'consulting' && b?.[1] !== 've' && can('appointments.checkout') && ['Hoàn thành', () => buoc(a, 've')],
       sua && (a.status === 'done' ? can('appointments.reopen') : LUI(a)) && [het ? 'Mở lại' : 'Lùi lại', () => moHop('lui', a)],
       ket && a.status !== 'pending' && ['Chưa chốt', () => moHop('ket', a, { sang: 'chua_chot' })], ket && ['Khách huỷ', () => moHop('ket', a, { sang: 'cancelled' })], ket && a.status === 'pending' && ['Không đến', () => moHop('ket', a, { sang: 'khong_den' })],
-      het && can('appointments.create') && ['Đặt lịch tiếp', () => tiep(a)]]
+      het && can('appointments.create') && ['Đặt lịch tiếp', () => tiep(a)], can('complaints.create') && ['Ghi khiếu nại', () => moHop('kn', a)]]
   }
   const tac = a => <Menu label={`Thao tác ${a.code} ${a.customer_name}`} items={menu(a)} />
   const sua = async (a, x) => { if ('sale' in x && x.sale && can('assign.sale')) { const r = await ganSale(a.id, x.sale); toast.success('Đã gán Sale'); return thay(r.data) } const r = await suaLich(a.id, x); thay(r.data); const w = baoTrung(r); w ? toast(w, { duration: 6000 }) : toast.success('Đã lưu') }
@@ -169,6 +170,7 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
     {hop?.type === 've' && <HoanThanh a={hop.a} onClose={() => setHop(h => (h?.type === 've' ? null : h))} onDone={thay} onForm={can('appointments.create') ? moi => setHop({ type: 'form', khach: { id: hop.a.customer, name: hop.a.customer_name, phone: hop.a.customer_phone }, moi }) : undefined} />}
     {hop?.type === 'ket' && <KetThuc a={hop.a} sang={hop.sang} onClose={() => setHop(h => (h?.type === 'ket' ? null : h))} onDone={thay} onNext={can('appointments.create') ? tiep : undefined} />}
     {hop?.type === 'lui' && <LuiLai a={hop.a} onClose={dong} onDone={xong} />}
+    {hop?.type === 'kn' && <GhiKhieuNai san={{ khach: { id: hop.a.customer, name: hop.a.customer_name }, buoi: hop.a.id }} onClose={dong} onDone={() => load?.()} />}
     {hop?.type === 'note' && <DayNoteModal date={neo} onClose={dong} onSaved={() => setStamp(n => n + 1)} />}
   </Body></Kho.Provider>
 }

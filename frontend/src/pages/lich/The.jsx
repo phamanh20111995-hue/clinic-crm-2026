@@ -1,6 +1,7 @@
 /* Thẻ lịch hẹn trên bảng. Cùng một khung, mỗi bộ phận thấy thông tin mình cần. */
 import { Tag } from '../../components/khung'
 import { useCatalog, useVisitTypes } from '../../store/configStore'
+import { LuuY } from '../khieunai/chung'
 import { DongHo, TT, dongHo, gio, ketThuc, lyDo, maTT, ngayGio, noiLam, xongLuc } from './chung'
 
 function Chang({ a, treat }) {
@@ -20,6 +21,7 @@ export default function The({ a, stt, now, khoa, full, open, onOpen, nhieuNgay, 
     <h4>{stt && <i className="lh-stt">{stt}</i>} {nhieuNgay ? ngayGio(a.scheduled_at) : gio(a.scheduled_at)} {a.customer_name}</h4>
     <div className="kh-fx" style={{ gap: 4 }}><Tag color={t?.c ?? '#475569'}>{t?.label ?? a.visit_type_display}</Tag>{a.is_new && d.customer_group?.toLowerCase() !== 'khách mới' && <Tag plain tone="bl xs">Khách mới</Tag>}{d.customer_group && <Tag color={groups.find(g => g.name === d.customer_group)?.color || '#5b21b6'}>{d.customer_group}</Tag>}{a.is_walkin && <Tag plain tone="xs">Vãng lai</Tag>}{!khoa && +d.total_debt > 0 && <Tag plain tone="wa xs">Còn nợ</Tag>}</div>
     {a.alerts.length > 0 && <div><Tag tone="rd" style={{ whiteSpace: 'normal' }}>{a.alerts.join(', ')}</Tag></div>}
+    {!het && <LuuY list={a.reminds} bam={a.status !== 'pending'} />}
     <div className="kh-sm">{a.service_names.join(', ') || a.service_name || 'Chưa chọn dịch vụ'}, {a.minutes} phút{a.course_progress.map(g => <div key={g.id}>{g.name}, đã làm {g.used}/{g.total}</div>)}</div>
     {khoa ? a.last_note && <div className="kh-mu kh-sm">Lần trước: {a.last_note}</div>
       : (all || !treat) && (d.source_display || d.province || d.services_interest_names?.length > 0) && <div className="kh-mu kh-sm">{[d.source_display, d.province].filter(Boolean).join(', ')}{d.services_interest_names?.length > 0 && <div>Quan tâm {d.services_interest_names.join(', ').toLowerCase()}</div>}</div>}

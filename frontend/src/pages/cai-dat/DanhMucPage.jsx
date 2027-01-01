@@ -85,6 +85,12 @@ Object.assign(KINDS, {
     { key: 'text', label: 'Là câu chữ để chép', help: 'Bật thì tư liệu là chữ, phải duyệt rồi Tele, Sale, Trực page mới chép được. Tắt thì là file hoặc link.', init: false },
     { key: 'customer', label: 'Thường có hình khách', help: 'Thêm mới thì tích sẵn ô có hình khách và hỏi hạn khách cho dùng.', init: false, when: d => !d.text },
   ] },
+  complaint_type: { title: 'Loại khiếu nại', add: 'Thêm loại', ph: 'Ví dụ: Giao hàng sai', used: 'Số phiếu', fields: [
+    { key: 'doctor', label: 'Phải có ý kiến bác sĩ', help: 'Bật thì phiếu tự xin ý kiến bác sĩ điều trị.', init: false },
+    { key: 'severe', label: 'Tự lên Nghiêm trọng', help: 'Chọn loại này lúc ghi thì mức độ tự chuyển, vẫn sửa lại được.', init: false },
+  ] },
+  complaint_cause: { title: 'Nguyên nhân', add: 'Thêm nguyên nhân', ph: 'Ví dụ: Máy hỏng giữa buổi', used: 'Số phiếu' },
+  complaint_channel: { title: 'Kênh tiếp nhận', add: 'Thêm kênh', ph: 'Ví dụ: Zalo', used: 'Số phiếu' },
   mkt_seed_place: { title: 'Nơi đăng seeding', add: 'Thêm nơi đăng', ph: 'Ví dụ: Nhóm Threads', used: 'Số nhóm' },
   mkt_seed_drop: { title: 'Lý do không tiềm năng', add: 'Thêm lý do', ph: 'Ví dụ: Đã làm nơi khác', used: 'Số khách' },
   inbox_page: { title: 'Trang nhận tin', add: 'Thêm trang', ph: 'Ví dụ: Fanpage RIO Hà Nội', used: 'Số hội thoại', color: true, fields: [

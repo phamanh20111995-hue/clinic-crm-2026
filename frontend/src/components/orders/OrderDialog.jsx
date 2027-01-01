@@ -10,8 +10,8 @@ export const errOf = (e, fallback = 'Không lưu được, thử lại.') => {
 }
 
 /** Hộp xác nhận: nói rõ chuyện sẽ xảy ra, bắt ghi lý do. onSubmit(reason) trả promise. */
-export default function OrderDialog({ title, submitText, danger, reasonLabel = 'Lý do', needReason = true, ready = true, onSubmit, onClose, children }) {
-  const [reason, setReason] = useState('')
+export default function OrderDialog({ title, submitText, danger, reasonLabel = 'Lý do', reason0 = '', needReason = true, ready = true, onSubmit, onClose, children }) {
+  const [reason, setReason] = useState(reason0)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }

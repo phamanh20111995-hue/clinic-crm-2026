@@ -304,8 +304,12 @@ def action_view(request, pk, action):
                 CustomerNote.objects.create(customer=c.customer, author=user, channel='cham_soc', content=f'Hỏi thăm qua tin nhắn: {CARE[d["result"]]}.{" " + str(d.get("note")).strip()[:500] if d.get("note") else ""}')
                 note = f'hỏi thăm, {CARE[d["result"]].lower()}'
                 if d['result'] == 'van_de':
+                    from apps.customers.complaints import from_call
                     k = c.customer
-                    transaction.on_commit(lambda: notify_event('inbox_problem', f'Khách {k.full_name} báo có vấn đề qua tin nhắn', body=str(d.get('note') or '')[:200], data={'customer_id': k.pk}, people=[k.cskh]))
+                    if not str(d.get('note') or '').strip():
+                        fail('Ghi khách gặp vấn đề gì.')
+                    x = from_call(user, k, str(d['note']).strip()[:2000], 'page', 'Nhắn qua page', told=True)
+                    transaction.on_commit(lambda: notify_event('inbox_problem', f'Khách {k.full_name} báo có vấn đề qua tin nhắn', body=str(d.get('note') or '')[:200], data={'customer_id': k.pk, 'complaint_id': x.pk}, people=[k.cskh]))
             elif action == 'file':
                 m = c.messages.filter(pk=_int(d.get('message')), side=M.IN).exclude(image='').first()
                 if m is None:

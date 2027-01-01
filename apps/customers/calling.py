@@ -170,7 +170,7 @@ def work(user, dept, who=None):
         out += _sale(base, hen, user, who, now) + [('nay', 'Hẹn gọi trong hôm nay', 'wa', soon)]
     else:
         care = _cskh(base, hen, now)
-        out = care[:2] + out + care[2:] + [('nay', 'Hẹn gọi trong hôm nay', 'wa', soon)]
+        out = care[:3] + out + care[3:] + [('nay', 'Hẹn gọi trong hôm nay', 'wa', soon)]
     seen, groups = set(), []
     for k, label, tone, items in out:                                # một khách chỉ đứng ở nhóm gấp nhất
         items = [x for x in items if x['id'] not in seen]
@@ -225,29 +225,45 @@ def _sale(base, hen, user, who, now):
     return [('cho', 'Sắp tư vấn hôm nay', 'bl', soon), ('cc', 'Chưa chốt, lâu chưa ai gọi', 'wa', unsold), ('don', 'Đơn nháp, chờ duyệt, bị trả lại', 'vi', order)]
 
 
-CARE = [('gap', 'Phản ứng, khiếu nại', 'rd', ('complaint', 'react')), ('lo', 'Lỡ hẹn', 'rd', ('missed',)), ('tham', 'Hỏi thăm sau buổi', 'bl', ('care', 'review')),
+CARE = [('gap', 'Phản ứng, khiếu nại', 'rd', ('complaint', 'react')), ('hoi', 'Hỏi lại sau khiếu nại', 'vi', ('again',)), ('lo', 'Lỡ hẹn', 'rd', ('missed',)), ('tham', 'Hỏi thăm sau buổi', 'bl', ('care', 'review')),
         ('lich', 'Nhắc đặt lịch', 'wa', ('book', 'callback', 'winback')), ('roi', 'Nguy cơ rơi', 'rd', ('risk',)), ('het', 'Sắp hết gói', 'vi', ('low',))]
 CARE_TEXT = {'complaint': 'Xử lý khiếu nại gấp', 'react': 'Hỏi phản ứng sau khi làm', 'missed': 'Lỡ hẹn, gọi lại', 'review': 'Hỏi đánh giá, mời mua tiếp', 'book': 'Nhắc đặt lịch',
              'callback': 'Gọi theo hẹn', 'winback': 'Mời quay lại làm tiếp', 'care': 'Hỏi thăm sau buổi', 'risk': 'Nguy cơ rơi, lâu chưa đến', 'low': 'Sắp hết gói'}
 
 
-def care_kind(c, today=None):
+def care_of(c, today=None):
+    """(loại việc, chữ hiện ở danh sách)"""
     from . import care
     f = care.compute_care_flag(c, today)
-    return 'react' if f['label'] == 'Hoi phan ung sau khi lam' else f['kind']
+    k = 'react' if f['label'] == 'Hoi phan ung sau khi lam' else f['kind']
+    t = f.get('touch')
+    return k, f'{"Hỏi đánh giá, mời mua tiếp" if k == "review" else "Hỏi thăm"}, mốc {t["name"]}' + ({'tin': ', nhắn tin', 'lich': ', nhắc đặt lịch'}.get(t['way'], '')) if t else CARE_TEXT.get(k, '')
+
+
+def care_kind(c, today=None):
+    return care_of(c, today)[0]
 
 
 def _cskh(base, hen, now):
+    from . import complaints
     today, busy, got = timezone.localdate(), _recent('cskh', base, get_setting('care.again_days'), now), {}
+    called = set(CallHistory.objects.filter(dept='cskh', called_at__date=today).values_list('customer_id', flat=True))
+    live = {c.customer_id: c for c in complaints.Complaint.objects.filter(kind='khieu_nai', deleted_at__isnull=True, customer__isnull=False).exclude(status='xong').order_by('pk')}
+    again = {c.customer_id: c for c in complaints.to_follow().filter(customer__isnull=False).order_by('pk')}
     for c in base.filter(is_customer=True):
         if c.pk in hen:
             continue
-        k = care_kind(c, today)
-        if c.pk in busy and k not in ('complaint', 'react'):        # vừa gọi rồi thì để yên vài hôm; việc gấp vẫn nhắc hôm sau
+        k, why = care_of(c, today)
+        if c.pk in called:
             continue
-        if k in ('complaint', 'react') and c.calls.filter(dept='cskh', called_at__date=today).exists():
+        if c.pk in again and k != 'complaint':
+            k, why = 'again', f'{again[c.pk].code} đã xong, hỏi lại khách'
+        elif c.pk in busy and k not in ('complaint', 'react', 'care', 'review'):        # vừa gọi rồi thì để yên vài hôm; việc gấp, mốc hỏi thăm vẫn nhắc
             continue
-        got.setdefault(k, []).append(brief(c, 'cskh', CARE_TEXT.get(k, '')))
+        if k == 'complaint' and c.pk in live:
+            x = live[c.pk]
+            why = f'Khiếu nại {x.code}' + (f', hạn {timezone.localtime(x.due_at):%d/%m}' if x.due_at else '')
+        got.setdefault(k, []).append(brief(c, 'cskh', why))
     return [(key, label, tone, [x for k in kinds for x in got.get(k, [])]) for key, label, tone, kinds in CARE]
 
 
@@ -273,6 +289,14 @@ def detail(user, dept, pk):
     sees_debt = customer_in_scope(user, c, scope(user, 'customers.view_debt'))
     hen = open_callbacks(dept).filter(customer=c).first()
     react = c.appointments.filter(status='done').exclude(reaction='').order_by('-scheduled_at').first() if dept == 'cskh' else None
+    line = msg = kn = None
+    if dept == 'cskh':
+        from . import care, complaints
+        line = care.timeline(c)
+        if line:
+            msg = care.message_for(c, next((t for t in line['touches'] if t['state'] == 'nay'), None), line['service'], line['date'])
+        x = c.complaints.filter(kind='khieu_nai', deleted_at__isnull=True).exclude(status='xong').order_by('-pk').first() or complaints.to_follow([c.pk]).first()
+        kn = x and {'id': x.pk, 'code': x.code, 'open': x.status != 'xong', 'content': x.content[:200], 'result': x.result[:200]}
     calls = [{'id': x.pk, 'who': x.tele.display_name if x.tele else '', 'dept': x.dept, 'at': x.called_at, 'number': x.call_number, 'result': name_of('call_result', x.result),
               'next': name_of('call_next', x.consult_result), 'kind': x.kind, 'notes': x.notes, 'reason': catalog_name('lost_reason', x.reason) if x.reason else ''}
              for x in c.calls.select_related('tele').order_by('-called_at', '-pk')[:30]] if can(user, 'notes.consult') else []
@@ -280,8 +304,8 @@ def detail(user, dept, pk):
             'next_visit': ahead and {'id': ahead.pk, 'at': ahead.scheduled_at}, 'last_visit': done and done.scheduled_at,
             'sessions': [total - left, total] if total else None, 'courses': [x.pk for x in courses if x.buoi_con_lai > 0], 'interest_ids': [s.pk for s in c.services_interest.all()],
             'debt': money.totals(money.customer_orders(c))['debt'] if sees_debt and c.is_customer else None,
-            'reason': unsold_reason(c) if not c.is_customer else '', 'care': CARE_TEXT.get(care_kind(c), '') if dept == 'cskh' and c.is_customer else '',
-            'reaction': react.reaction if react else '', 'is_customer': c.is_customer, 'calls': calls}
+            'reason': unsold_reason(c) if not c.is_customer else '', 'care': care_of(c)[1] if dept == 'cskh' and c.is_customer else '',
+            'reaction': react.reaction if react else '', 'is_customer': c.is_customer, 'calls': calls, 'timeline': line, 'message': msg, 'complaint': kn}
 
 
 def name_of(kind, code):
@@ -316,7 +340,7 @@ def _when(raw):
     return at
 
 
-ISSUES = {'khieu_nai': 'Chuyển khiếu nại', 'bac_si': 'Nhờ bác sĩ gọi lại', 'hen': 'Hẹn hỏi lại ngày mai'}
+ISSUES = {'khieu_nai': 'Ghi khiếu nại', 'bac_si': 'Nhờ bác sĩ gọi lại', 'hen': 'Hẹn hỏi lại ngày mai'}
 
 
 @transaction.atomic
@@ -350,11 +374,11 @@ def save_call(user, data):
                 fail('Khách chưa có bác sĩ điều trị. Chọn cách xử lý khác.')
     status = ''
     if kind == 'miss':
-        n, most = misses(c, dept) + 1, get_setting('call.max_miss')
+        n, most = misses(c, dept) + 1, get_setting('care.max_miss' if dept == 'cskh' else 'call.max_miss')
         if most and n >= most:
             status = 'khong_ll'
         else:
-            at, auto = in_hours(now + timedelta(minutes=get_setting('call.retry_minutes'))), True
+            at, auto = tomorrow() if dept == 'cskh' else in_hours(now + timedelta(minutes=get_setting('call.retry_minutes'))), True
     status = status or (step.data.get('status') if step else '') or res.data.get('status') or 'da_goi'
     first = dept == 'tele' and not c.calls.filter(dept='tele', called_at__gte=start_of(c)).exists()
     call = CallHistory.objects.create(customer=c, tele=user, dept=dept, call_number=c.calls.filter(dept=dept).count() + 1, result=res.code, kind=kind,
@@ -367,10 +391,6 @@ def save_call(user, data):
         if not c.is_customer and c.status not in AFTER_SALE:
             c.status = status
             fields.append('status')
-    if issue == 'khieu_nai' and c.care_status != 'khieu_nai':
-        log(user, 'customer.care', c, summary='Chuyển khiếu nại từ cuộc gọi', changes={'care_status': [c.care_status, 'khieu_nai']})
-        c.care_status = 'khieu_nai'
-        fields.append('care_status')
     if fields:
         c.save(update_fields=[*fields, 'updated_at'])
     said = f'{call.call_number}: {res.name}' + (f', {(step.name if step else ISSUES[issue]).lower()}' if step or issue else '') + (f' ({catalog_name("lost_reason", reason).lower()})' if reason else '')
@@ -381,11 +401,16 @@ def save_call(user, data):
         set_callback(c, dept, at, user, note=notes or (f'Không nghe lần {misses(c, dept)}' if auto else ''), auto=auto)
     else:
         close_callbacks(c, dept)
-    if issue == 'khieu_nai':
-        transaction.on_commit(lambda: notify_event('care_issue', f'{c.full_name} có vấn đề, đã chuyển khiếu nại', body=notes, data={'customer_id': c.pk, 'dept': 'cskh'}))
+    complaint = None
+    if dept == 'cskh':
+        from . import complaints
+        if kind in ('talk', 'issue') or status == 'khong_ll':
+            complaints.followed(c, user, notes or res.name.lower())
+        if issue == 'khieu_nai':
+            complaint = complaints.from_call(user, c, notes)
     if doctor:
         transaction.on_commit(lambda: notify_event('care_doctor', f'Nhờ gọi lại cho khách {c.full_name}', body=notes, data={'customer_id': c.pk}, people=[doctor]))
-    return {'id': call.pk, 'due_at': at, 'auto': auto, 'gave_up': status == 'khong_ll', 'status': c.get_status_display()}
+    return {'id': call.pk, 'due_at': at, 'auto': auto, 'gave_up': status == 'khong_ll', 'complaint': complaint and complaint.pk, 'status': c.get_status_display()}
 
 
 # ---- chia, thu hồi ----
@@ -470,6 +495,8 @@ def run_due(force=False):
         one = l[0].customer
         notify_event('call_due', f'Tới giờ gọi lại {one.full_name}' if len(l) == 1 else f'{len(l)} khách tới giờ gọi lại', body=l[0].note if len(l) == 1 else ', '.join(b.customer.full_name for b in l[:6]),
                      data={'customer_id': one.pk, 'dept': dept}, people=[person])
+    from .complaints import run_due as run_complaints
+    run_complaints(now)
     _late(now)
 
 

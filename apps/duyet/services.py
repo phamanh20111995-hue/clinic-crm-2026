@@ -82,8 +82,8 @@ def is_approver(user, code):
 
 
 # ---- phiếu giữ các bước ngay trong ô JSON `steps` (nghỉ phép, đăng ký ca) ----
-def start(obj, code):
-    obj.steps = [{**s, 'status': 'cho'} for s in build_chain(code, obj.user.role)]
+def start(obj, code, amount=0):
+    obj.steps = [{**s, 'status': 'cho'} for s in build_chain(code, obj.user.role, amount)]
 
 
 def steps_of(obj, code):

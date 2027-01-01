@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -232,32 +232,36 @@ def adjustments(request):
 
     if not can(request.user, 'sessions.adjust'):
         _loi('Bạn không có quyền đề nghị điều chỉnh buổi.', 403)
-    change = request.data.get('change')
+    return Response(adjustment_row(make_adjustment(request.user, request.data.get('course'), request.data.get('change'), _reason(request)), request.user), status=201)
+
+
+def make_adjustment(user, cid, change, reason, customer=None):
+    """Lập yêu cầu điều chỉnh buổi, gửi duyệt. customer: gói phải đúng của khách này (đền bù khiếu nại)."""
+    if not can(user, 'sessions.adjust'):
+        _loi('Bạn không có quyền đề nghị điều chỉnh buổi.', 403)
     if isinstance(change, bool) or not isinstance(change, int) or not change or abs(change) > 100:
         _loi('Số buổi cộng hoặc trừ phải là số nguyên khác 0, tối đa 100.')
-    reason = _reason(request)
     with transaction.atomic():
-        cid = request.data.get('course')
         course = TreatmentCourse.objects.select_for_update().filter(pk=cid, is_deleted=False).first() if isinstance(cid, int) else None
-        if not course or not customer_in_scope(request.user, course.customer, scope(request.user, 'customers.read')):
-            return Response({'detail': 'Không tìm thấy gói.'}, status=404)
+        if not course or (course.customer_id != customer.pk if customer else not customer_in_scope(user, course.customer, scope(user, 'customers.read'))):
+            raise NotFound('Không tìm thấy gói.')
         open_ledger(course)
         if SessionAdjustment.objects.filter(course=course, status='pending').exists():
             _loi('Gói này đang có một yêu cầu chờ duyệt. Xử lý yêu cầu đó trước.')
         error = _adjust_error(course, change)
         if error:
             _loi(error)
-        a = SessionAdjustment(course=course, change=change, reason=reason, user=request.user, clinic_id=course.contract.clinic_id)
+        a = SessionAdjustment(course=course, change=change, reason=reason, user=user, clinic_id=course.contract.clinic_id)
         duyet.start(a, FLOW)
         a.save()
         if not a.steps:                                  # không cần ai duyệt
-            _finish(a, request.user)
+            _finish(a, user)
             a.save(update_fields=['status', 'closed_at'])
         else:
             _tell(a)
-        log(request.user, 'session.adjust', course.contract, reason=reason,
+        log(user, 'session.adjust', course.contract, reason=reason,
             summary=f'Đề nghị {change:+d} buổi {course.service.name} ({a.code})')
-    return Response(adjustment_row(a, request.user), status=201)
+    return a
 
 
 def _tell(a):

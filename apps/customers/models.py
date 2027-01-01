@@ -135,6 +135,7 @@ class CustomerImage(models.Model):
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     notes = models.TextField(blank=True)
+    complaint = models.ForeignKey('Complaint', on_delete=models.SET_NULL, null=True, blank=True, related_name='photos')
     deleted_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     delete_reason = models.CharField(max_length=255, blank=True)
@@ -302,6 +303,7 @@ class CareRule(models.Model):
     care_days = models.PositiveIntegerField(default=1)
     rebook_days = models.PositiveIntegerField(default=14)
     risk_days = models.PositiveIntegerField(default=21)
+    touches = models.JSONField(default=list, blank=True, help_text='Cac moc hoi tham [{days, name, way, text}], trong thi chi co moc care_days')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -385,3 +387,90 @@ class ConsentForm(models.Model):
 
     def __str__(self):
         return f'ConsentForm({self.customer} - {self.get_status_display()})'
+
+
+class Complaint(models.Model):
+    """Khiếu nại, góp ý của khách. Mọi luật ở customers/complaints.py."""
+    KINDS = [('khieu_nai', 'Khiếu nại'), ('gop_y', 'Góp ý')]
+    LEVELS = [('nang', 'Nghiêm trọng'), ('vua', 'Trung bình'), ('nhe', 'Nhẹ')]
+    STATUS = [('moi', 'Mới, chưa giao'), ('dang', 'Đang xử lý'), ('xong', 'Đã xong')]
+    VERDICTS = [('binh_thuong', 'Phản ứng bình thường'), ('theo_doi', 'Cần theo dõi'), ('kham_lai', 'Cần khám lại ngay')]
+    code = models.CharField(max_length=30, unique=True)
+    kind = models.CharField(max_length=10, choices=KINDS, default='khieu_nai')
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, null=True, blank=True, related_name='complaints')
+    contact = models.CharField(max_length=200, blank=True, help_text='Ten, so dien thoai khi khach chua co ho so')
+    clinic = models.ForeignKey('accounts.Clinic', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    appointment = models.ForeignKey('appointments.Appointment', on_delete=models.SET_NULL, null=True, blank=True, related_name='complaints')
+    types = models.JSONField(default=list, blank=True, help_text="Ma danh muc 'complaint_type'")
+    level = models.CharField(max_length=5, choices=LEVELS, default='vua')
+    channel = models.CharField(max_length=40, blank=True, help_text="Ma danh muc 'complaint_channel'")
+    content = models.TextField()
+    status = models.CharField(max_length=5, choices=STATUS, default='moi')
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='complaints_held')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    received_at = models.DateTimeField()
+    due_at = models.DateTimeField(null=True, blank=True)
+    contacted_at = models.DateTimeField(null=True, blank=True, help_text='Lan dau lien he khach')
+    need_doctor = models.BooleanField(default=False)
+    doctor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='complaints_opinion')
+    verdict = models.CharField(max_length=12, choices=VERDICTS, blank=True)
+    opinion = models.TextField(blank=True)
+    opinion_at = models.DateTimeField(null=True, blank=True)
+    result = models.TextField(blank=True, help_text='Da lam gi, da hua gi')
+    cause = models.CharField(max_length=40, blank=True, help_text="Ma danh muc 'complaint_cause'")
+    remind = models.BooleanField(default=False, help_text='Nhac khi khach quay lai')
+    remind_text = models.CharField(max_length=300, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    follow_on = models.DateField(null=True, blank=True, help_text='Ngay hoi lai khach sau khi xong')
+    followed_at = models.DateTimeField(null=True, blank=True)
+    care_before = models.CharField(max_length=20, blank=True, help_text='Tinh trang cham soc truoc khi khieu nai, xong thi tra ve')
+    told_new = models.BooleanField(default=False, help_text='Da bao co khieu nai moi')
+    told_contact_at = models.DateTimeField(null=True, blank=True)
+    told_late_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Khiếu nại'
+        ordering = ['-id']
+        indexes = [models.Index(fields=['status', 'due_at'], name='khieu_nai_han')]
+
+    def __str__(self):
+        return self.code
+
+
+class ComplaintLog(models.Model):
+    """Quá trình xử lý, chỉ thêm."""
+    complaint = models.ForeignKey(Complaint, on_delete=models.CASCADE, related_name='logs')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    text = models.CharField(max_length=1000)
+    by_hand = models.BooleanField(default=False, help_text='Nguoi xu ly tu ghi, khac voi dong phan mem ghi')
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']
+
+
+class ComplaintOffer(models.Model):
+    """Đền bù. Tặng buổi: phiếu điều chỉnh buổi. Hoàn tiền: phiếu hoàn. Giảm giá: duyệt ngay ở đây rồi dùng cho một đơn."""
+    KINDS = [('buoi', 'Tặng buổi'), ('giam', 'Giảm giá'), ('hoan', 'Hoàn tiền')]
+    STATUS = [('pending', 'Chờ duyệt'), ('approved', 'Đã duyệt'), ('rejected', 'Không duyệt'), ('withdrawn', 'Đã rút')]
+    complaint = models.ForeignKey(Complaint, on_delete=models.CASCADE, related_name='offers')
+    kind = models.CharField(max_length=4, choices=KINDS)
+    amount = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=255, blank=True)
+    adjustment = models.OneToOneField('contracts.SessionAdjustment', on_delete=models.SET_NULL, null=True, blank=True, related_name='complaint_offer')
+    refund = models.OneToOneField('contracts.Refund', on_delete=models.SET_NULL, null=True, blank=True, related_name='complaint_offer')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    clinic = models.ForeignKey('accounts.Clinic', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    steps = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS, default='pending')
+    close_note = models.CharField(max_length=255, blank=True)
+    contract = models.ForeignKey('contracts.Contract', on_delete=models.SET_NULL, null=True, blank=True, related_name='complaint_offers', help_text='Don da dung muc giam')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']

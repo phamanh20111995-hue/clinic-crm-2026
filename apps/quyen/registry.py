@@ -126,6 +126,12 @@ GROUPS = [
         P('leads.return', 'Duyệt hoàn số', _on(QL, LTE)),
         P('sale.call', 'Sale gọi và ghi kết quả', _sc(all=(QL,), team=(LS,), mine=(S,)), True, 'Bộ phận mình gồm cả khách chưa giao Sale.'),
         P('care.call', 'CSKH gọi và ghi kết quả', _sc(all=(QL,), team=(LC,), mine=(C,)), True, 'Bộ phận mình gồm cả khách chưa giao CSKH.'),
+        P('complaints.read', 'Xem khiếu nại', _sc(all=(QL, LC, C), mine=(LT, LS, S, LTP, TP, BS, KTV)), True, 'Của mình: phiếu mình ghi, được giao hoặc được hỏi ý kiến.'),
+        P('complaints.create', 'Ghi khiếu nại, góp ý', _on(QL, LT, LS, S, LC, C, LTP, TP, BS, KTV)),
+        P('complaints.assign', 'Giao người, xử lý mọi khiếu nại', _on(QL, LC), help='Người được giao thì tự xử lý được phiếu của mình.'),
+        P('complaints.opinion', 'Cho ý kiến chuyên môn về khiếu nại', _on(BS)),
+        P('complaints.stats', 'Xem thống kê khiếu nại', _on(QL, LC), help='Có tên bác sĩ, KTV và số khiếu nại của từng người.'),
+        P('complaints.delete', 'Xoá khiếu nại', _on(QL)),
     ]),
     ('Marketing', 'marketing', [
         P('mkt.read', 'Xem việc nội dung', _sc(all=(QL, LM, M), mine=(BS,)), True, 'Của mình: việc mình có một bước phải làm hoặc do mình tạo.'),

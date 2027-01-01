@@ -176,9 +176,9 @@ export function Kanban({ columns, items, colOf, card, canDrag, onDrop }) {
 
 /* ---- khung phải, hộp thoại ---- */
 const useEsc = fn => { const f = useRef(fn); useEffect(() => { f.current = fn }); useEffect(() => { const h = e => { if (e.key === 'Escape') f.current() }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h) }, []) }
-export function Drawer({ label, head, onClose, children }) {
+export function Drawer({ label, head, foot, onClose, children }) {
   useEsc(() => { if (!document.querySelector('.kh-ov.m, [data-hop]')) onClose() })
-  return <div className="kh-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="kh-dr" role="dialog" aria-modal="true" aria-label={label}><header>{head}<button type="button" className="kh-ic" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header><div>{children}</div></section></div>
+  return <div className="kh-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="kh-dr" role="dialog" aria-modal="true" aria-label={label}><header>{head}<button type="button" className="kh-ic" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header><div>{children}</div>{foot}</section></div>
 }
 /** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. alt: [chữ, hàm, bấm được] nút phụ bên trái, chạy y như nút chính. Hàm trả O_LAI thì hộp không đóng (hộp nhiều bước). */
 export const O_LAI = Symbol('o lai')

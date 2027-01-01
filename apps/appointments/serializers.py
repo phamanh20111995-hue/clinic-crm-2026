@@ -102,6 +102,7 @@ class AppointmentRowSerializer(AppointmentRangeSerializer):
     minutes = serializers.IntegerField(source='duration', read_only=True)
     is_new = serializers.SerializerMethodField()
     alerts = serializers.SerializerMethodField()
+    reminds = serializers.SerializerMethodField()
     last_note = serializers.SerializerMethodField()
     course_progress = serializers.SerializerMethodField()
     treatment_course_names = serializers.SerializerMethodField()
@@ -111,6 +112,9 @@ class AppointmentRowSerializer(AppointmentRangeSerializer):
 
     def get_alerts(self, obj):
         return self.context['alerts'].get(obj.customer_id, [])
+
+    def get_reminds(self, obj):
+        return self.context['reminds'].get(obj.customer_id, [])
 
     def get_last_note(self, obj):
         return self.context['notes'].get(obj.customer_id, '')
@@ -125,7 +129,7 @@ class AppointmentRowSerializer(AppointmentRangeSerializer):
         return [c['name'] for c in self._courses(obj)]
 
     class Meta(AppointmentRangeSerializer.Meta):
-        fields = AppointmentRangeSerializer.Meta.fields + ['code', 'booked_by', 'minutes', 'arrived_at', 'started_at', 'no_session_reason', 'is_new', 'alerts', 'last_note', 'course_progress']
+        fields = AppointmentRangeSerializer.Meta.fields + ['code', 'booked_by', 'minutes', 'arrived_at', 'started_at', 'no_session_reason', 'is_new', 'alerts', 'reminds', 'last_note', 'course_progress']
 
 
 class BookSerializer(serializers.ModelSerializer):

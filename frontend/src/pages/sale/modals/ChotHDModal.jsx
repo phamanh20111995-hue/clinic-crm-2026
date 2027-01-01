@@ -4,6 +4,7 @@ import { IconX, IconSend } from '@tabler/icons-react'
 import { getServices, createContract, updateContract, submitContract, getMyCustomers } from '../../../api/sale'
 import { getProducts } from '../../../api/inventory'
 import { getAllUsers } from '../../../api/letan'
+import { getGiamDenBu } from '../../../api/khieunai'
 import { createDeposit } from '../../../api/deposits'
 import useAuthStore from '../../../store/authStore'
 import toast from 'react-hot-toast'
@@ -105,6 +106,16 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
     qty:    Number(g.qty) || 1,
   })))
 
+  // Giảm đền bù khiếu nại đã duyệt: bấm Dùng thì trừ vào dòng dịch vụ, mỗi mức dùng cho một đơn
+  const [denBu, setDenBu] = useState([]), [dungDB, setDungDB] = useState(null)
+  useEffect(() => { setDenBu([]); setDungDB(null); if (!isEdit && form.customer) getGiamDenBu(form.customer).then(r => setDenBu(r.data.results)).catch(() => {}) }, [form.customer, isEdit])
+  const bamDenBu = o => {
+    if (dungDB) { setServiceLines(ls => ls.map((l, i) => (i === dungDB.i ? { ...l, discount: Math.max(0, (l.discount || 0) - dungDB.amount) } : l))); if (dungDB.id === o.id) return setDungDB(null) }
+    const i = serviceLines.findIndex(l => lineTotal(l) > o.amount)
+    if (i < 0) return toast.error('Chọn dịch vụ có giá lớn hơn mức giảm trước.')
+    setServiceLines(ls => ls.map((l, k) => (k === i ? { ...l, discount: (l.discount || 0) + o.amount } : l))); setDungDB({ ...o, i })
+  }
+
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const totalAmount = serviceLines.reduce((s, l) => s + lineTotal(l), 0)
@@ -166,7 +177,8 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
   }
 
   const addLine = () => setServiceLines(ls => [...ls, emptyLine()])
-  const removeLine = (i) => setServiceLines(ls => ls.filter((_, idx) => idx !== i))
+  const removeLine = (i) => { if (dungDB) setDungDB(dungDB.i === i ? null : dungDB.i > i ? { ...dungDB, i: dungDB.i - 1 } : dungDB); xoaLine(i) }
+  const xoaLine = (i) => setServiceLines(ls => ls.filter((_, idx) => idx !== i))
 
   // Quà / DV tặng kèm (KHÔNG tính tiền, KHÔNG giảm doanh thu)
   const addGift = () => setGifts(g => [...g, { kind: 'product', ref_id: '', name: '', qty: 1 }])
@@ -235,6 +247,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
       sale_round:      form.sale_round,
       notes:           form.notes,
       nguoi_ban:       form.nguoi_ban || null,
+      ...(dungDB && { complaint_offer: dungDB.id }),
     }
   }
 
@@ -513,6 +526,9 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
             </button>
           </div>
 
+          {denBu.map(o => <div key={o.id} style={{ border: '1px solid #f5d9a8', background: '#fffbeb', borderRadius: 8, padding: '8px 12px', marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
+            <span style={{ flex: 1 }}>Khách có giảm đền bù <b>{fmtMoney(o.amount)}</b> từ khiếu nại {o.code}{o.note && `, ${o.note}`}.</span>
+            <button type="button" onClick={() => bamDenBu(o)} style={{ border: `1px solid ${ACCENT}`, background: dungDB?.id === o.id ? '#fff' : ACCENT, color: dungDB?.id === o.id ? ACCENT : '#fff', borderRadius: 7, padding: '5px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>{dungDB?.id === o.id ? 'Bỏ dùng' : 'Dùng'}</button></div>)}
           {/* Tổng giá trị HĐ — khoá */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>

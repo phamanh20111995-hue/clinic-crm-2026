@@ -15,7 +15,7 @@ export function PayWay({ method, setMethod, payee, setPayee }) {
 }
 
 /** Lập phiếu hoàn cho một đơn: chọn số buổi trả lại, máy chủ tính tiền. */
-export default function RefundDialog({ order, onClose, onDone }) {
+export default function RefundDialog({ order, reason0, onClose, onDone }) {
   const cancelled = order.approval_status === 'cancelled'
   const lines = cancelled ? [] : order.lines.filter(l => l.left > 0)
   const [ks, setKs] = useState(() => Object.fromEntries(lines.map(l => [l.id, String(l.left)])))
@@ -35,8 +35,8 @@ export default function RefundDialog({ order, onClose, onDone }) {
 
   const nothing = q && q.amount <= 0 && q.value <= 0
   return (
-    <OrderDialog title={`Hoàn tiền đơn ${order.contract_no}`} submitText="Gửi duyệt" reasonLabel="Lý do hoàn" ready={!!q && !nothing} onClose={onClose}
-      onSubmit={reason => createRefund({ contract: order.id, lines: JSON.parse(body), method, payee: method === 'transfer' ? payee : '', reason }).then(r => { sent(r); onDone() })}>
+    <OrderDialog title={`Hoàn tiền đơn ${order.contract_no}`} submitText="Gửi duyệt" reasonLabel="Lý do hoàn" reason0={reason0} ready={!!q && !nothing} onClose={onClose}
+      onSubmit={reason => createRefund({ contract: order.id, lines: JSON.parse(body), method, payee: method === 'transfer' ? payee : '', reason }).then(r => { sent(r); onDone(r) })}>
       {lines.length > 0 && <div className="od-tw"><table>
         <thead><tr><th>Khách trả lại</th><th className="n">Còn</th><th className="n">Trả lại</th></tr></thead>
         <tbody>{lines.map(l => <tr key={l.id}><td>{l.name}</td><td className="n">{l.left}</td>
