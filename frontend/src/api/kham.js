@@ -4,6 +4,7 @@ const A = '/api/appointments/', K = id => `/api/customers/${id}/`
 export const getBuoi = id => api.get(`${A}${id}/visit/`)
 export const suaDong = (id, data) => api.patch(`${A}${id}/lines/`, data)
 export const boDong = (id, service) => api.delete(`${A}${id}/lines/`, { params: { service } })
+export const suaVatTu = (id, data) => api.patch(`${A}${id}/materials/`, data)
 export const getMay = () => api.get(A + 'machines/')
 export const getTienSu = id => api.get(K(id) + 'health/')
 export const luuTienSu = (id, data) => api.patch(K(id) + 'health/', data)

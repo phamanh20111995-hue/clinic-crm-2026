@@ -85,6 +85,10 @@ Object.assign(KINDS, {
     { key: 'text', label: 'Là câu chữ để chép', help: 'Bật thì tư liệu là chữ, phải duyệt rồi Tele, Sale, Trực page mới chép được. Tắt thì là file hoặc link.', init: false },
     { key: 'customer', label: 'Thường có hình khách', help: 'Thêm mới thì tích sẵn ô có hình khách và hỏi hạn khách cho dùng.', init: false, when: d => !d.text },
   ] },
+  stock_group: { title: 'Nhóm hàng', add: 'Thêm nhóm', ph: 'Ví dụ: Dụng cụ', used: 'Số hàng' },
+  stock_unit: { title: 'Đơn vị tính', add: 'Thêm đơn vị', ph: 'Ví dụ: Can', used: 'Số hàng' },
+  stock_use: { title: 'Lý do xuất dùng', add: 'Thêm lý do', ph: 'Ví dụ: Mẫu thử cho khách', used: 'Số phiếu' },
+  stock_scrap: { title: 'Lý do huỷ, trả hàng', add: 'Thêm lý do', ph: 'Ví dụ: Bảo quản sai', used: 'Số phiếu' },
   complaint_type: { title: 'Loại khiếu nại', add: 'Thêm loại', ph: 'Ví dụ: Giao hàng sai', used: 'Số phiếu', fields: [
     { key: 'doctor', label: 'Phải có ý kiến bác sĩ', help: 'Bật thì phiếu tự xin ý kiến bác sĩ điều trị.', init: false },
     { key: 'severe', label: 'Tự lên Nghiêm trọng', help: 'Chọn loại này lúc ghi thì mức độ tự chuyển, vẫn sửa lại được.', init: false },

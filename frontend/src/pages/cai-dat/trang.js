@@ -1,4 +1,5 @@
 import {
+  IconPackage,
   IconPhone, IconArrowBackUp, IconStethoscope, IconCalendarOff, IconHeadset, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
@@ -57,6 +58,7 @@ export const GROUPS = [
     { key: 'thue-gtgt', label: 'Thuế GTGT, nhóm thuế', Icon: IconPercentage, find: 'công ty hộ kinh doanh vat thuế suất chữa bệnh thẩm mỹ bán hàng hoá đơn tncn tỷ lệ' },
     { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
     { key: 'huy-hoan', label: 'Huỷ đơn, hoàn tiền', Icon: IconArrowBackUp, find: 'hoàn tiền huỷ hợp đồng phiếu thu ghi nhầm trả hàng' },
+    { key: 'kho', label: 'Kho', Icon: IconPackage, find: 'tồn vật tư định mức lô hạn dùng xuất trước huỷ hàng trả nhà cung cấp kiểm kho đếm nhóm hàng đơn vị tính lý do đề nghị mua' },
     { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },
     { key: 'luong-duyet', label: 'Luồng duyệt', Icon: IconGitMerge, find: 'đề xuất chi nghỉ phép ca người duyệt bước trưởng bộ phận kế toán chủ doanh nghiệp xác nhận thu cọc tự duyệt ngân sách marketing kế hoạch tháng vượt' },
   ] },

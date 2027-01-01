@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from apps.cauhinh.period import in_period
 from apps.accounts.scoping import get_active_clinic
+from apps.accounts.scoping import till_ok, till_q
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_methods, get_setting
@@ -107,6 +108,8 @@ def deposit_list_create(request):
         if not get_viewable_customer(request.user, d['customer']):
             return Response({'detail': 'Khách này ngoài phạm vi của bạn.'}, status=404)
         clinic_id = _num(d.get('clinic_id')) or get_active_clinic() or request.user.home_clinic_id
+        if not till_ok(request.user, clinic_id):
+            return Response({'detail': 'Bạn không được gán cơ sở này.'}, status=403)
         if cash:
             check_open(clinic_id, _parse_date(d.get('received_at')) or timezone.localdate())
         dep = Deposit.objects.create(
@@ -130,7 +133,7 @@ def deposit_list_create(request):
     sc = scope(request.user, 'deposits.read')
     if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
-    qs = Deposit.objects.select_related('customer', 'received_by', 'verified_by', 'nguoi_nhan', 'applied_contract', 'settled_by').prefetch_related('refunds').filter(customer_q(request.user, sc, 'customer__') | Q(received_by=request.user), is_deleted=False)
+    qs = Deposit.objects.select_related('customer', 'received_by', 'verified_by', 'nguoi_nhan', 'applied_contract', 'settled_by').prefetch_related('refunds').filter((customer_q(request.user, sc, 'customer__') & till_q(request.user)) | Q(received_by=request.user), is_deleted=False)
     status = request.query_params.get('status')
     verify_status = request.query_params.get('verify_status')
     customer_id = request.query_params.get('customer_id')
@@ -165,8 +168,8 @@ def deposit_customer_contracts(request):
     return Response(rows)
 
 
-def _lock(pk):
-    dep = Deposit.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+def _lock(pk, user):
+    dep = Deposit.objects.select_for_update().filter(till_q(user) | Q(received_by=user), pk=pk, is_deleted=False).first()
     if not dep:
         raise NotFound({'detail': 'Không tìm thấy phiếu cọc.'})
     return dep
@@ -192,7 +195,7 @@ def deposit_apply(request, pk):
     """Tru coc vao 1 don da duyet cua chinh khach do. Body {contract_id}."""
     if not can(request.user, 'deposits.confirm'):
         return Response({'detail': 'Bạn không có quyền trừ cọc.'}, status=403)
-    dep = _lock(pk)
+    dep = _lock(pk, request.user)
     _holding(dep)
     c = Contract.objects.select_for_update().filter(pk=request.data.get('contract_id'), is_deleted=False).first()
     if not c:
@@ -222,7 +225,7 @@ def deposit_settle(request, pk):
     note = str(request.data.get('note') or '').strip()
     if not note:
         return Response({'detail': 'Vui lòng ghi lý do.'}, status=400)
-    dep = _lock(pk)
+    dep = _lock(pk, request.user)
     _holding(dep)
     dep.status, dep.settled_at, dep.settled_by, dep.settle_note = 'mat', timezone.localdate(), request.user, note
     dep.save(update_fields=['status', 'settled_at', 'settled_by', 'settle_note'])
@@ -235,7 +238,7 @@ def deposit_settle(request, pk):
 @transaction.atomic
 def deposit_delete(request, pk):
     """Xoa phieu coc ghi nham. Chua xac nhan: nguoi ghi hoac quan ly. Da xac nhan: can quyen huy phieu thu, nguoi khac nguoi ghi, co ly do."""
-    dep = _lock(pk)
+    dep = _lock(pk, request.user)
     user, reason = request.user, str(request.data.get('reason') or '').strip()
     if dep.status != 'giu':
         return Response({'detail': 'Phiếu cọc đã tất toán, không xoá được.'}, status=400)
@@ -265,7 +268,7 @@ def deposit_verify(request, pk):
     """KT xac nhan thu coc hoac bao lech (maker-checker). Body {action: xac_nhan|lech, note}."""
     if not can(request.user, 'deposits.confirm'):
         return Response({'detail': 'Bạn không có quyền xác nhận cọc.'}, status=403)
-    dep = _lock(pk)
+    dep = _lock(pk, request.user)
     if dep.verify_status not in ('cho_xac_nhan', 'lech'):
         return Response({'detail': 'Phiếu cọc này đã xác nhận rồi.'}, status=400)
     if not can_verify(request.user, dep, 'deposits.confirm'):
@@ -287,7 +290,7 @@ def deposit_verify(request, pk):
 def deposit_edit(request, pk):
     """Nguoi ghi sua lai phieu coc khi bi bao lech (hoac con cho xac nhan) -> ve 'cho xac nhan'.
     Gia tri cu -> moi luu vao nhat ky."""
-    dep = Deposit.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+    dep = Deposit.objects.select_for_update().filter(till_q(request.user) | Q(received_by=request.user), pk=pk, is_deleted=False).first()
     if not dep:
         return Response({'detail': 'Khong tim thay coc.'}, status=404)
     if dep.verify_status not in ('cho_xac_nhan', 'lech') or dep.status != 'giu':

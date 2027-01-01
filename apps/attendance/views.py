@@ -49,6 +49,7 @@ DEPARTMENT_GROUPS = {
     'Y tế': ['BS', 'KTV'],
     'Lễ tân': ['LE_TAN'],
     'Kế toán': ['KE_TOAN'],
+    'Thu ngân': ['THU_NGAN'],
     'Ban quản lý': ['QUAN_LY', 'CHU_DN'],
     'Khác': ['KHAC'],
 }

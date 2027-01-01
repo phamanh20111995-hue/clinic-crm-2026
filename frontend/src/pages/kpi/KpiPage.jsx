@@ -31,7 +31,7 @@ function getRoleKpiKey(role) {
     MKT: 'mkt', LEAD_MKT: 'mkt', SEEDING: 'mkt', LEAD_SEEDING: 'mkt',
     CSKH: 'cskh', LEAD_CSKH: 'cskh',
     QUAN_LY: 'ql', CHU_DN: 'ql',
-    LE_TAN: 'letanktv', KE_TOAN: 'letanktv',
+    LE_TAN: 'letanktv', KE_TOAN: 'letanktv', THU_NGAN: 'letanktv',
   }
   return map[role] ?? 'sale'
 }

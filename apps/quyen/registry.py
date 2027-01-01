@@ -9,6 +9,8 @@ QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, BS, KTV = (
     'QUAN_LY', 'KE_TOAN', 'LE_TAN', 'LEAD_SALE', 'SALE', 'LEAD_TELE', 'TELE', 'LEAD_CSKH', 'CSKH',
     'LEAD_MKT', 'MKT', 'LEAD_TRUC_PAGE', 'TRUC_PAGE', 'BS', 'KTV')
 LSD, SD = 'LEAD_SEEDING', 'SEEDING'
+TN = 'THU_NGAN'
+TILL_ROLES = (TN,)          # gắn với quầy của cơ sở được gán: chỉ thấy tiền của cơ sở đó
 OWNER = 'CHU_DN'
 SCOPES = ('mine', 'team', 'all')
 
@@ -31,7 +33,7 @@ def _sc(all=(), team=(), mine=()):
 
 
 _FRONT = (QL, KT, LT, LS, S, LTE, T, LC, C, LTP, TP)          # các vai làm việc trực tiếp với hồ sơ khách
-_STAFF = (QL, KT, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, LSD, SD, BS, KTV)
+_STAFF = (QL, KT, TN, LT, LS, S, LTE, T, LC, C, LM, M, LTP, TP, LSD, SD, BS, KTV)
 _DESK = (QL, KT, LS, S, LTE, T, LC, C, TP)
 _CARE = (QL, LC, C)
 _MONEY = _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, C))   # xem tiền: quản lý/kế toán, lead xem bộ phận, nhân viên xem khách mình
@@ -47,14 +49,14 @@ GROUPS = [
         P('screen.sale', 'Sale', _on(QL, LS, S)),
         P('screen.letan', 'Lễ tân', _on(QL, LT)),
         P('screen.bskt', 'Bác sĩ / KTV', _on(QL, BS, KTV)),
-        P('screen.ketoan', 'Kế toán', _on(QL, KT)),
+        P('screen.ketoan', 'Kế toán, kho', _on(QL, KT, TN), help='Mỗi mục bên trong theo quyền riêng. Người chỉ giữ kho thì bật quyền này và các quyền ở nhóm Kho.'),
         P('screen.hcns', 'HCNS', _on(QL)),
         P('screen.quanly', 'Quản lý', _on(QL)),
         P('screen.customers', 'Khách hàng tổng hợp', _on(QL, KT)),
         P('screen.new', 'Các màn đang xây', _on(QL), help='Rewards, R&D, AI Hub, Báo cáo, Kết nối kênh, Dữ liệu.'),
     ]),
     ('Lịch hẹn', 'appointments', [
-        P('appointments.read', 'Xem', _sc(all=(QL, KT, LT, LS, LTE, T, LC, C), mine=(S, TP, BS, KTV)), True),
+        P('appointments.read', 'Xem', _sc(all=(QL, KT, TN, LT, LS, LTE, T, LC, C), mine=(S, TP, BS, KTV)), True),
         P('appointments.create', 'Tạo', _on(*_FRONT)),
         P('appointments.update', 'Sửa, đổi trạng thái', _on(*_FRONT, BS, KTV), help='Chỉ các lịch trong phạm vi được xem.'),
         P('appointments.reschedule', 'Đổi giờ lịch do bộ phận khác đặt', _on(*(r for r in _FRONT if r != LT)),
@@ -67,7 +69,7 @@ GROUPS = [
         P('appointments.force', 'Lưu lịch khi đang trùng', _on(QL), help='Chỉ dùng khi Quy định lịch hẹn đặt là Quản lý mới lưu được.'),
     ]),
     ('Khách hàng', 'customers', [
-        P('customers.read', 'Xem hồ sơ', _sc(all=(QL, KT, LT, LS, LTE, LC, C, TP), mine=(S, T, BS, KTV)), True,
+        P('customers.read', 'Xem hồ sơ', _sc(all=(QL, KT, TN, LT, LS, LTE, LC, C, TP), mine=(S, T, BS, KTV)), True,
           'Của mình: khách mình phụ trách hoặc có lịch với mình.'),
         P('customers.create', 'Tạo', _on(*_FRONT)),
         P('customers.update', 'Sửa', _on(*_FRONT)),
@@ -78,7 +80,7 @@ GROUPS = [
         P('photos.approve', 'Duyệt cho Marketing dùng ảnh khách', _on(QL, LM)),
         P('customers.merge', 'Gộp khách trùng', _on(QL)),
         P('customers.view_money', 'Xem tiền của khách', _MONEY, True, 'Tổng giá trị, đã thu, upsale. Còn nợ là quyền riêng ở dưới.'),
-        P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all'}, True),
+        P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all', TN: 'all'}, True),
         P('customers.view_round1', 'Xem tiền vòng 1', _sc(all=(QL,), team=(LTE,), mine=(T,)), True),
     ]),
     # Chỉ ẩn, hiện cột trên màn hình. Cột tiền do quyền xem tiền ở nhóm Khách hàng quyết định.
@@ -164,7 +166,7 @@ GROUPS = [
         P('inbox.settings', 'Sửa Cài đặt phần Trực page', _on(QL, LM, LTP)),
     ]),
     ('Hợp đồng', 'contracts', [
-        P('contracts.read', 'Xem', _MONEY, True),
+        P('contracts.read', 'Xem', {**_MONEY, TN: 'all'}, True, 'Thu ngân: chỉ đơn của cơ sở được gán.'),
         P('contracts.create', 'Tạo, sửa nháp, gửi duyệt', _on(QL, KT, LS, S, LC, C)),
         P('contracts.approve', 'Duyệt, từ chối', _on(QL, KT)),
         P('contracts.cancel', 'Huỷ đơn đã duyệt', _on(QL, KT)),
@@ -172,18 +174,18 @@ GROUPS = [
         P('contracts.manage', 'Giao hàng của hợp đồng người khác', _on(QL)),
     ]),
     ('Thu tiền, đặt cọc', 'payments', [
-        P('payments.create', 'Ghi thu', _on(QL, KT, S)),
-        P('payments.verify', 'Xác nhận thu, tiền trả góp về', _on(QL, KT)),
+        P('payments.create', 'Ghi thu', _on(QL, KT, TN, S)),
+        P('payments.verify', 'Xác nhận thu, tiền trả góp về', _on(QL, KT, TN)),
         P('refunds.create', 'Lập phiếu hoàn tiền', _on(QL, KT, LS, S, LC, C), help='Ai duyệt thì đặt ở Luồng duyệt.'),
         P('refunds.pay', 'Ghi đã chi tiền hoàn', _on(QL, KT)),
         P('payments.void', 'Huỷ phiếu thu ghi nhầm', _on(QL, KT)),
-        P('deposits.read', 'Xem phiếu cọc', _MONEY, True),
-        P('deposits.create', 'Tạo phiếu cọc', _on(QL, KT, LS, S, LTE, LC, C)),
-        P('deposits.confirm', 'Xác nhận, trừ vào đơn, ghi mất cọc', _on(QL, KT)),
+        P('deposits.read', 'Xem phiếu cọc', {**_MONEY, TN: 'all'}, True),
+        P('deposits.create', 'Tạo phiếu cọc', _on(QL, KT, TN, LS, S, LTE, LC, C)),
+        P('deposits.confirm', 'Xác nhận, trừ vào đơn, ghi mất cọc', _on(QL, KT, TN)),
         P('deposits.manage', 'Xoá phiếu cọc của người khác', _on(QL)),
     ]),
     ('Sổ quỹ, đề xuất chi', 'cashbook', [
-        P('cashbook.manage', 'Sổ quỹ, đối soát két, tiền về ngân hàng', _on(QL, KT)),
+        P('cashbook.manage', 'Sổ quỹ, đối soát két, tiền về ngân hàng', _on(QL, KT, TN)),
         P('cashbook.reopen', 'Mở lại ngày đã chốt két', _on(QL)),
         P('expense.read_all', 'Xem đề xuất chi của mọi người', _on(QL, KT), help='Ai cũng xem được đề xuất của mình và đề xuất chờ mình duyệt.'),
         P('expense.pay', 'Ghi chi', _on(QL, KT)),
@@ -206,7 +208,10 @@ GROUPS = [
         P('charts.manage', 'Sửa danh mục, xoá sơ đồ của người khác', _on(QL)),
     ]),
     ('Kho', 'inventory', [
-        P('inventory.manage', 'Nhập kho, giá vốn, nhà cung cấp, sản phẩm', _on(QL, KT)),
+        P('inventory.read', 'Xem tồn, phiếu, sổ kho', _on(QL, KT, TN), help='Chỉ kho của cơ sở được gán.'),
+        P('inventory.stock', 'Nhập, xuất, chuyển, huỷ, trả hàng, kiểm kho', _on(QL, KT, TN), help='Huỷ, trả hàng, lệch kiểm kho ai duyệt thì đặt ở Luồng duyệt.'),
+        P('inventory.cost', 'Xem giá vốn, giá trị kho', _on(QL, KT, TN)),
+        P('inventory.manage', 'Sửa hàng hoá, nhà cung cấp, định mức dịch vụ', _on(QL, KT)),
     ]),
     ('Báo cáo', 'reports', [
         P('reports.read', 'Xem KPI', _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, T, C, LT, LM, M, LTP, TP, BS, KTV)), True),

@@ -172,6 +172,13 @@ def _slots(v):
     return sorted(set(v))
 
 
+def _expense_code(v):
+    from .services import catalog_items
+    if not any(i.code == v and i.is_active for i in catalog_items('expense')):
+        raise ValueError('Chọn một loại chi đang dùng.')
+    return v
+
+
 def _expense_codes(v):
     from .services import catalog_items
     known = [i.code for i in catalog_items('expense')]
@@ -279,6 +286,16 @@ SETTINGS = {
     'care.max_miss': Def(3, _int(0, 20), 'CSKH gọi hụt liên tiếp tối đa', per_clinic=False),
     'care.keep_days': Def(1, _int(0, 14), 'Tới mốc hỏi thăm mà chưa gọi được thì giữ thêm', per_clinic=False),
     'care.message': Def('Chào {ten}, {phong_kham} hỏi thăm sau buổi {dich_vu} ngày {ngay}. Hôm nay mình thấy thế nào ạ? Có gì bất thường mình chụp ảnh gửi lại giúp phòng khám nhé.', _message, 'Tin nhắn hỏi thăm', per_clinic=False),
+    # Kho (cách dùng: apps/inventory)
+    'stock.fefo': Def(True, _bool, 'Lô gần hết hạn xuất trước', per_clinic=False),
+    'stock.auto_use': Def(True, _bool, 'Hoàn thành buổi thì tự trừ vật tư theo định mức', per_clinic=False),
+    'stock.approve_out': Def(True, _bool, 'Huỷ hàng, trả nhà cung cấp phải duyệt', per_clinic=False),
+    'stock.approve_count': Def(True, _bool, 'Kiểm kho lệch thì phải duyệt mới chỉnh tồn', per_clinic=False),
+    'stock.hide_system': Def(True, _bool, 'Lúc đếm không hiện số phần mềm', per_clinic=False),
+    'stock.expiry_days': Def(90, _int(1, 730), 'Báo sắp hết hạn trước', per_clinic=False),
+    'stock.expiry_urgent': Def(30, _int(0, 365), 'Báo gấp khi còn', per_clinic=False),
+    'stock.buy_days': Def(45, _int(7, 365), 'Gợi ý mua đủ dùng trong', per_clinic=False),
+    'stock.expense': Def('vat_tu', _expense_code, 'Đề nghị mua hàng ghi vào loại chi', per_clinic=False),
     # Khiếu nại (cách dùng: apps/customers/complaints.py)
     'complaint.days_severe': Def(1, _int(1, 60), 'Hạn xử lý mức Nghiêm trọng', per_clinic=False),
     'complaint.days_mid': Def(3, _int(1, 60), 'Hạn xử lý mức Trung bình', per_clinic=False),
@@ -300,7 +317,7 @@ SETTINGS = {
     'sale.unsold_days': Def(3, _int(0, 60), 'Khách chưa chốt, Sale gọi xong thì nhắc lại sau', per_clinic=False),
     # Ngày nghỉ, nghỉ phép (luật: apps/attendance/off.py)
     'work.groups': Def([{'name': 'Khối văn phòng', 'depts': ['mkt', 'seeding', 'truc', 'tele', 'cskh', 'ke_toan', 'hcns']},
-                        {'name': 'Khối cơ sở', 'depts': ['sale', 'le_tan', 'bs', 'ktv', 'quan_ly']}], _dept_groups, 'Nhóm bộ phận khi thêm ngày nghỉ', per_clinic=False),
+                        {'name': 'Khối cơ sở', 'depts': ['sale', 'le_tan', 'thu_ngan', 'bs', 'ktv', 'quan_ly']}], _dept_groups, 'Nhóm bộ phận khi thêm ngày nghỉ', per_clinic=False),
     'work.notice_days': Def(3, _int(0, 30), 'Báo người được nghỉ trước mấy ngày', per_clinic=False),
     'work.leave_off': Def(True, _bool, 'Hạn việc tránh cả ngày nghỉ phép đã duyệt', per_clinic=False),
     # Tiền Marketing theo kế hoạch tháng (luật: apps/contracts/budget.py)
@@ -413,6 +430,11 @@ SETTINGS = {
     'code.mkt_seed': Def(_c('SD', '', 'none', 4), _code, 'Mã bài seeding', per_clinic=False),
     'code.complaint': Def(_c('KN', '', 'none', 4), _code, 'Mã khiếu nại, góp ý', per_clinic=False),
     'code.stock_entry': Def(_c('PN', 'YYYYMMDD', 'day', 3), _code, 'Mã phiếu nhập kho', per_clinic=False),
+    'code.stock_use': Def(_c('XD', '', 'none', 4), _code, 'Mã phiếu xuất dùng', per_clinic=False),
+    'code.stock_move': Def(_c('CK', '', 'none', 4), _code, 'Mã phiếu chuyển kho', per_clinic=False),
+    'code.stock_scrap': Def(_c('XH', '', 'none', 4), _code, 'Mã phiếu huỷ hàng', per_clinic=False),
+    'code.stock_return': Def(_c('TN', '', 'none', 4), _code, 'Mã phiếu trả nhà cung cấp', per_clinic=False),
+    'code.stock_count': Def(_c('KK', '', 'none', 4), _code, 'Mã phiếu kiểm kho', per_clinic=False),
 }
 
 

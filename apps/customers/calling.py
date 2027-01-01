@@ -497,6 +497,8 @@ def run_due(force=False):
                      data={'customer_id': one.pk, 'dept': dept}, people=[person])
     from .complaints import run_due as run_complaints
     run_complaints(now)
+    from apps.inventory.alerts import run_due as run_stock
+    run_stock()
     _late(now)
 
 

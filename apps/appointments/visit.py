@@ -131,6 +131,10 @@ def visit_view(request, pk):
         x['last'], (x['care_days'], x['rebook_days'], _) = before.get(x['service']), get_care_rule(services[x['service']])
         x['aftercare'] = services[x['service']].aftercare
         x['queue'] = max((queue.get(m['id'], 0) for m in x['machines']), default=0)
+    from apps.inventory import visits as materials
+    used = materials.rows(a, ids)
+    for x in lines:
+        x['materials'] = used[x['service']]
     qs, state = health.questions(), health.states([a.customer_id]).get(a.customer_id)
     c, today = a.customer, timezone.localdate()
     courses = c.treatment_courses.filter(is_deleted=False, contract__is_deleted=False).select_related('service', 'contract')
@@ -158,6 +162,29 @@ def line_view(request, pk):
         return _save_line(request, pk)
 
 
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def material_view(request, pk):
+    """PATCH /api/appointments/<id>/materials/ {service, product, qty}: số vật tư thực dùng. Buổi đã xong vẫn sửa được, kho đổi theo phần chênh."""
+    from apps.inventory import visits as materials
+    from .views import _get
+    if not can(request.user, 'appointments.record'):
+        raise _bad('Chỉ bác sĩ, KTV, Quản lý sửa được vật tư của buổi.')
+    a, bad = _get(request, pk, 'appointments.update', 'Bạn không có quyền sửa buổi khám.')
+    if bad:
+        return bad
+    Appointment.objects.filter(pk=pk).update(service=F('service'))
+    a.refresh_from_db()
+    if a.status in ('cancelled', 'chua_chot'):
+        raise _bad('Buổi này đã huỷ.')
+    ids, s = [x['service'] for x in lines_of(a)], request.data.get('service')
+    if s not in ids:
+        raise _bad('Dịch vụ này không có trong buổi.')
+    materials.change(request.user, a, s, request.data)
+    return Response({'service': s, 'materials': materials.rows(a, [s])[s]})
+
+
 def _save_line(request, pk):
     from django.contrib.auth import get_user_model
     from apps.contracts.models import TreatmentCourse
@@ -177,6 +204,7 @@ def _save_line(request, pk):
             raise _bad('Dịch vụ này không có trong buổi.')
         a.services.remove(service)
         a.lines.filter(service=service).delete()
+        a.materials.filter(service=service).delete()
         a.treatment_course_ids = [c for c in a.treatment_course_ids or [] if c not in own]
         a.service = a.services.order_by('pk').first()
         a.save(update_fields=['treatment_course_ids', 'service'])

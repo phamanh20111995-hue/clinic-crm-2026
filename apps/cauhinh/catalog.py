@@ -377,6 +377,16 @@ def _dept(code, name, roles, take, *types):
 PHOTO_GUIDES = ('mat', 'trai45', 'phai45', 'trai90', 'phai90', 'than', 'khong')
 
 
+def _stock(model, **kw):
+    return django_apps.get_model('inventory', model).objects.filter(**kw).count()
+
+
+def _rename_unit(item, old):
+    P = django_apps.get_model('inventory', 'Product').objects
+    P.filter(unit=old).update(unit=item.name)
+    P.filter(pack_unit=old).update(pack_unit=item.name)
+
+
 def _complaint_data(d, item):
     """doctor: phải có ý kiến bác sĩ. severe: chọn loại này thì mức độ tự lên Nghiêm trọng."""
     return {k: bool(d.get(k, item.data.get(k, False) if item else False)) for k in ('doctor', 'severe')}
@@ -525,6 +535,7 @@ KINDS = {
         _dept('hcns', 'HCNS', [], [], 'Tuyển người', 'Giấy tờ, xác nhận', 'Mua sắm, sửa chữa'),
         _dept('sale', 'Sale', ['LEAD_SALE', 'SALE'], ['LEAD_SALE'], 'Tư vấn lại khách', 'Kiểm tra hợp đồng'),
         _dept('le_tan', 'Lễ tân', ['LE_TAN'], ['LE_TAN'], 'Đổi lịch, đổi phòng', 'Kiểm tra hồ sơ khách'),
+        _dept('thu_ngan', 'Thu ngân', ['THU_NGAN'], ['THU_NGAN'], 'Kiểm tra tiền tại quầy', 'Cấp vật tư, kiểm kho'),
         _dept('bs', 'Bác sĩ', ['BS'], [], 'Hỏi chuyên môn', 'Duyệt nội dung chuyên môn'),
         _dept('ktv', 'Kỹ thuật viên', ['KTV'], [], 'Kiểm tra máy, vật tư'),
         _dept('quan_ly', 'Quản lý', ['QUAN_LY'], ['QUAN_LY'], 'Việc tại cơ sở', 'Khiếu nại nội bộ'),
@@ -602,6 +613,19 @@ KINDS = {
     'mkt_seed_drop': Kind('Lý do không tiềm năng', (
         _s('hoi', 'Chỉ hỏi cho biết'), _s('xa', 'Ở xa'), _s('gia', 'Chê giá'), _s('im', 'Không trả lời nữa'), _s('spam', 'Quấy rối, quảng cáo'),
     ), used=lambda i: _mkt('SeedChat', reason=i.code)),
+    # ---- Kho ----
+    'stock_group': Kind('Nhóm hàng', (
+        _s('my_pham', 'Mỹ phẩm'), _s('thuoc_ke_don', 'Thuốc kê đơn'), _s('thuoc_khong_ke_don', 'Thuốc không kê đơn'), _s('vat_tu', 'Vật tư tiêu hao'),
+    ), used=lambda i: _stock('Product', category=i.code, is_deleted=False)),
+    'stock_unit': Kind('Đơn vị tính', (
+        _s('cai', 'Cái'), _s('hop', 'Hộp'), _s('lo', 'Lọ'), _s('ong', 'Ống'), _s('tuyp', 'Tuýp'), _s('chai', 'Chai'), _s('goi', 'Gói'), _s('mieng', 'Miếng'), _s('vien', 'Viên'), _s('doi', 'Đôi'), _s('bo', 'Bộ'),
+    ), used=lambda i: _stock('Product', unit=i.name, is_deleted=False), on_rename=_rename_unit),
+    'stock_use': Kind('Lý do xuất dùng', (
+        _s('phong_lam', 'Dùng tại phòng làm'), _s('dao_tao', 'Đào tạo, làm mẫu'), _s('noi_bo', 'Nhân viên dùng'), _s('khac', 'Khác'),
+    ), used=lambda i: _stock('StockEntry', kind='xuat', reason=i.code)),
+    'stock_scrap': Kind('Lý do huỷ, trả hàng', (
+        _s('het_han', 'Hết hạn'), _s('hong', 'Hỏng, vỡ'), _s('loi', 'Hàng lỗi'), _s('sai', 'Giao sai hàng'), _s('khac', 'Khác'),
+    ), used=lambda i: _stock('StockEntry', kind__in=('huy', 'tra'), reason=i.code)),
     # ---- Khiếu nại ----
     'complaint_type': Kind('Loại khiếu nại', (
         _s('ket_qua', 'Kết quả điều trị', doctor=True, severe=False), _s('tac_dung_phu', 'Tác dụng phụ', doctor=True, severe=True), _s('ky_thuat', 'Bác sĩ, kỹ thuật', doctor=True, severe=False),
@@ -702,6 +726,10 @@ def seed_catalogs(sender=None, using='default', **kwargs):
     leads = CatalogItem.objects.using(using).filter(kind='lead_status')
     if leads.exists() and not leads.filter(code='khong_ll').exists():                    # bản cũ chưa có trạng thái này
         CatalogItem.objects.using(using).create(kind='lead_status', code='khong_ll', name='Không liên lạc được', color='#6b7280', is_system=True, order=50, data={'queue': False})
+    depts = CatalogItem.objects.using(using).filter(kind='work_dept')
+    if depts.exists() and not any('THU_NGAN' in i.data.get('roles', []) for i in depts) and not depts.filter(code='thu_ngan').exists():      # vai Thu ngân có sau
+        _, name, color, system, data = next(x for x in KINDS['work_dept'].seeds if x[0] == 'thu_ngan')
+        CatalogItem.objects.using(using).create(kind='work_dept', code='thu_ngan', name=name, color=color, is_system=system, order=50, data=data)
     for kind, k in KINDS.items():
         if CatalogItem.objects.using(using).filter(kind=kind).exists():
             continue

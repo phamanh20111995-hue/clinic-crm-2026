@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Btn, Field, Modal, Tag } from '../../../components/khung'
 
-export const LOAI = { leave: 'Nghỉ phép', cancel: 'Xin huỷ nghỉ', shift: 'Đăng ký ca', expense: 'Đề xuất chi', ask: 'Nhờ bộ phận khác', refund: 'Hoàn tiền', session: 'Điều chỉnh buổi', complaint: 'Giảm giá đền bù', plan: 'Kế hoạch Marketing' }
+export const LOAI = { leave: 'Nghỉ phép', cancel: 'Xin huỷ nghỉ', shift: 'Đăng ký ca', expense: 'Đề xuất chi', ask: 'Nhờ bộ phận khác', refund: 'Hoàn tiền', session: 'Điều chỉnh buổi', complaint: 'Giảm giá đền bù', plan: 'Kế hoạch Marketing', stock: 'Phiếu kho', count: 'Kiểm kho' }
 export const vnd = n => `${Number(n || 0).toLocaleString('vi-VN')}đ`
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const addDay = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return iso(d) }

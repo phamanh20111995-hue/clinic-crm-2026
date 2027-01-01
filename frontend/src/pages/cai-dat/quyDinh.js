@@ -230,6 +230,24 @@ export const GOI_KHACH = [
   ] },
 ]
 
+export const KHO = (chi) => [
+  { title: 'Xuất, dùng hàng', Icon: IconListCheck, rows: [
+    ['stock.fefo', 'Lô gần hết hạn xuất trước', 'Lô đã quá hạn thì không bao giờ tự xuất. Tắt thì lấy lô nhập trước, người xuất chọn lô khác được.'],
+    ['stock.auto_use', 'Khách về thì tự trừ vật tư theo định mức', 'Thiếu hàng vẫn cho khách về, phần thiếu vào danh sách chờ trừ bù ở Kế toán, mục Tồn kho. Định mức đặt ở mục Định mức dịch vụ.'],
+  ] },
+  { title: 'Phải duyệt', Icon: IconArrowBackUp, rows: [
+    ['stock.approve_out', 'Huỷ hàng, trả nhà cung cấp', 'Duyệt xong mới trừ kho. Ai duyệt thì đặt ở Luồng duyệt, đang là Quản lý.'],
+    ['stock.approve_count', 'Kiểm kho bị lệch', 'Duyệt xong mới chỉnh tồn. Người đếm không tự duyệt được.'],
+    ['stock.hide_system', 'Lúc đếm không hiện số phần mềm', 'Người đếm không biết trước số, tránh ghi cho khớp.'],
+  ] },
+  { title: 'Nhắc và gợi ý', Icon: IconClock, rows: [
+    ['stock.expiry_days', 'Báo sắp hết hạn trước', 'Tô vàng ở Tồn kho, báo người giữ kho và Quản lý.', { min: 1, max: 730, unit: 'ngày' }],
+    ['stock.expiry_urgent', 'Báo gấp khi còn', 'Tô đỏ, báo thêm một lần.', { min: 0, max: 365, unit: 'ngày' }],
+    ['stock.buy_days', 'Gợi ý mua đủ dùng trong', 'Tính theo mức dùng 30 ngày qua.', { min: 7, max: 365, unit: 'ngày' }],
+    ['stock.expense', 'Đề nghị mua ghi vào loại chi', 'Loại chi thêm, sửa ở trang Loại chi.', chi.filter(c => c.is_active).map(c => [c.code, c.name])],
+  ] },
+]
+
 export const KHIEU_NAI = [
   { title: 'Hạn xử lý', Icon: IconClock, rows: [
     ['complaint.days_severe', 'Mức Nghiêm trọng', 'Ghi phiếu là báo Lead CSKH, Quản lý, Chủ doanh nghiệp ngay.', { min: 1, max: 60, unit: 'ngày' }],

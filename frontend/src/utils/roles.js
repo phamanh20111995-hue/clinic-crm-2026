@@ -9,6 +9,7 @@ export const ROLES = {
   CSKH:      { label: 'CSKH',       color: 'bg-emerald-100 text-emerald-800' },
   LE_TAN:    { label: 'Lễ tân',     color: 'bg-yellow-100 text-yellow-800' },
   KE_TOAN:   { label: 'Kế toán',   color: 'bg-orange-100 text-orange-800' },
+  THU_NGAN:  { label: 'Thu ngân',  color: 'bg-orange-100 text-orange-800' },
 }
 
 export const getRoleLabel = (role) => ROLES[role]?.label ?? role

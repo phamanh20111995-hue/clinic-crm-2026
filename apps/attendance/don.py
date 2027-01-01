@@ -18,6 +18,8 @@ from apps.contracts import expense_api as ex
 from apps.contracts.models import ExpenseRequest, Refund, SessionAdjustment
 from apps.customers.models import ComplaintOffer
 from apps.duyet import services as duyet
+from apps.inventory.docs import what as stock_what
+from apps.inventory.models import StockCount, StockEntry
 from apps.marketing.asks import HURRY, can_take, doc_links, is_done
 from apps.marketing.models import ContentTask, MktRequest, Plan, TaskStep
 from apps.quyen.services import can, scope
@@ -235,6 +237,15 @@ def _to_approve(c, notes=True):
             r = base('complaint', o.pk, o.complaint.code, f'Giảm giá đền bù {o.complaint.customer.full_name}', money(o.amount), o, o.created_at, duyet.steps_of(o, 'complaint'))
             r['info'] = [['Khách nói', o.complaint.content[:300]], ['Ghi chú', o.note]]
             add(r, duyet.current_step(o, 'complaint'), o.user, o.clinic_id)
+    for e in StockEntry.objects.filter(status='pending', is_deleted=False).select_related('created_by', 'supplier').prefetch_related('lines__product'):
+        if duyet.can_approve(u, e, 'stock'):
+            r = base('stock', e.pk, e.entry_no, e.get_kind_display() + (f' {e.supplier.name}' if e.supplier_id else ''), money(e.total_cost) if can(u, 'inventory.cost') else '', e, e.created_at, duyet.steps_of(e, 'stock'))
+            r['info'] = [['Hàng', stock_what(e)], ['Lý do', catalog_name('stock_scrap', e.reason)], ['Ghi chú', e.note]]
+            add(r, duyet.current_step(e, 'stock'), e.user, e.clinic_id)
+    for k in StockCount.objects.filter(status='pending').select_related('user').prefetch_related('lines'):
+        if duyet.can_approve(u, k, 'stock'):
+            wrong = sum(x.counted != x.system for x in k.lines.all())
+            add(base('count', k.pk, k.code, 'Kiểm kho lệch', f'{wrong} dòng', k, k.created_at, duyet.steps_of(k, 'stock')), duyet.current_step(k, 'stock'), k.user, k.clinic_id, link=f'/ketoan?tab=kiem&phieu={k.pk}')
     for p in Plan.objects.filter(status=Plan.PENDING).select_related('user'):
         if duyet.can_approve(u, p, 'mkt_plan'):
             add(base('plan', p.pk, f'KH {p.month:%m/%Y}', f'Kế hoạch marketing tháng {p.month:%m/%Y}, bản {p.version}', '', p, p.submitted_at or p.updated_at, duyet.steps_of(p, 'mkt_plan')),

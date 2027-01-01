@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.scoping import till_q
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.period import in_period
 from apps.cauhinh.services import catalog_items, check_methods
@@ -271,7 +272,7 @@ def installment_list(request):
     sc = scope(request.user, 'contracts.read')
     if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
-    qs = (Installment.objects
+    qs = (Installment.objects.filter(till_q(request.user, 'payment__contract__clinic_id'))
           .filter(contract_q(request.user, sc, 'payment__contract__'))
           .select_related('payment', 'payment__contract', 'payment__contract__customer')
           .all())
@@ -307,7 +308,7 @@ def confirm_installment(request, pk):
 
 def _settle_installment(user, pk, actual):
     """Tien tra gop da ve. None = khong co hoac da ghi ve truoc do (bam hai lan)."""
-    inst = Installment.objects.select_for_update().filter(pk=pk).exclude(status='da_ve').first()
+    inst = Installment.objects.select_for_update().filter(till_q(user, 'payment__contract__clinic_id'), pk=pk).exclude(status='da_ve').first()
     if not inst:
         return None
     try:
@@ -341,7 +342,7 @@ def payments_pending(request):
     """Hop thu doi soat: cac lan thu dang cho xac nhan (KT/QL)."""
     if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Khong co quyen.'}, status=403)
-    qs = (Payment.objects.filter(verify_status__in=['cho_xac_nhan', 'lech'])
+    qs = (Payment.objects.filter(till_q(request.user, 'contract__clinic_id'), verify_status__in=['cho_xac_nhan', 'lech'])
           .select_related('contract', 'contract__customer', 'received_by')
           .prefetch_related('installments'))
     data = []
@@ -362,7 +363,7 @@ def verify_payment(request, pk):
     """QL/KT xac nhan hoac bao lech mot lan thu. Body: {action:'confirm'|'flag', note}."""
     if not can(request.user, 'payments.verify'):
         return Response({'detail': 'Ban khong co quyen doi soat.'}, status=403)
-    payment = Payment.objects.select_for_update().filter(pk=pk).first()
+    payment = Payment.objects.select_for_update().filter(till_q(request.user, 'contract__clinic_id'), pk=pk).first()
     if not payment:
         return Response({'detail': 'Khong tim thay lan thu.'}, status=404)
     if payment.verify_status == 'da_xac_nhan':
@@ -412,7 +413,7 @@ def payments_mine(request):
 def edit_payment(request, pk):
     """Nguoi ghi sua lai lan thu (TM/CK) khi bi bao lech -> reset ve 'cho_xac_nhan'.
     V1: khong sua duoc lan thu co tra gop (de KT xu ly tay). Gia tri cu -> moi luu vao nhat ky."""
-    payment = Payment.objects.select_for_update().filter(pk=pk).first()
+    payment = Payment.objects.select_for_update().filter(till_q(request.user, 'contract__clinic_id'), pk=pk).first()
     if not payment:
         return Response({'detail': 'Khong tim thay lan thu.'}, status=404)
     is_owner = payment.received_by_id == request.user.id
@@ -552,7 +553,7 @@ def bank_settlement_list(request):
     rows = []
 
     if kind_f in (None, '', 'the'):
-        card_qs = (Payment.objects.filter(card_amount__gt=0)
+        card_qs = (Payment.objects.filter(till_q(request.user, 'contract__clinic_id'), card_amount__gt=0)
                    .select_related('contract', 'contract__customer', 'received_by'))
         if status_f == 'cho':
             card_qs = card_qs.filter(card_settled=False)
@@ -569,7 +570,7 @@ def bank_settlement_list(request):
             })
 
     if kind_f in (None, '', 'tragop'):
-        inst_qs = (Installment.objects
+        inst_qs = (Installment.objects.filter(till_q(request.user, 'payment__contract__clinic_id'))
                    .select_related('payment', 'payment__contract', 'payment__contract__customer'))
         if status_f == 'cho':
             inst_qs = inst_qs.exclude(status='da_ve')
@@ -586,7 +587,7 @@ def bank_settlement_list(request):
             })
 
     if kind_f == 'ck' or request.query_params.get('ck'):          # chuyen khoan: tien ve = ke toan da xac nhan lan thu
-        for p in (Payment.objects.filter(transfer_amount__gt=0, contract__is_deleted=False).select_related('contract__customer', 'received_by')):
+        for p in (Payment.objects.filter(till_q(request.user, 'contract__clinic_id'), transfer_amount__gt=0, contract__is_deleted=False).select_related('contract__customer', 'received_by')):
             seen, c = p.verify_status == 'da_xac_nhan', p.contract
             if status_f and seen != (status_f == 'da'):
                 continue
@@ -614,7 +615,7 @@ def confirm_card_settled(request, pk):
     """Xac nhan khoan THE da ve bank (quet so du). Body tuy chon: {actual_date}."""
     if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Khong co quyen xac nhan.'}, status=403)
-    p = Payment.objects.select_for_update().filter(pk=pk, card_amount__gt=0, card_settled=False).first()
+    p = Payment.objects.select_for_update().filter(till_q(request.user, 'contract__clinic_id'), pk=pk, card_amount__gt=0, card_settled=False).first()
     if not p:
         return Response({'detail': 'Không tìm thấy khoản thẻ, hoặc tiền đã ghi về rồi.'}, status=400)
     actual = request.data.get('actual_date') or timezone.localdate().isoformat()

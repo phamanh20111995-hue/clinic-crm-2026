@@ -14,6 +14,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.scoping import till_q
 from apps.audit.services import log
 from apps.cauhinh.codes import next_code
 from apps.cauhinh.period import in_period
@@ -352,7 +353,7 @@ def _pay(r, user, data):
 def refund_action(request, pk, action):
     """POST /api/contracts/refunds/{id}/approve|reject|withdraw|pay/"""
     user = request.user
-    r = Refund.objects.select_for_update().filter(pk=pk).first()
+    r = Refund.objects.select_for_update().filter(till_q(user) | Q(user=user), pk=pk).first()
     if not r:
         return Response({'detail': 'Không tìm thấy phiếu.'}, status=404)
     if action not in ('approve', 'reject', 'withdraw', 'pay'):

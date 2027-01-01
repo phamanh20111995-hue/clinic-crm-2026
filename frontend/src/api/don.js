@@ -32,6 +32,7 @@ export const previewExpense = (params) => api.get(`${E}/preview/`, { params })
 export const answer = (r, what, reason = '') => {
   if (r.type === 'expense') return what === 'withdraw' ? api.post(`${E}/${r.id}/delete/`, { reason: 'Người gửi rút' }) : api.post(`${E}/${r.id}/${what}/`, { reason })
   if (r.type === 'complaint') return api.post(`/api/complaints/offers/${r.id}/${what}/`, { reason })
+  if (r.type === 'stock') return api.post(`/api/inventory/docs/${r.id}/${what}/`, { reason })
   if (r.type === 'ask') return actAsk(r.id, { action: what, reason })
   if (r.type === 'leave') return what === 'withdraw' ? api.post(`${A}/leaves/${r.id}/withdraw/`) : api.post(`${A}/leaves/${r.id}/approve/`, { action: what, reason })
   return api.post(r.type === 'cancel' ? `${A}/leave-cancels/${r.id}/` : `${A}/shift-assignments/batch/${r.id}/`, { action: what, reason })

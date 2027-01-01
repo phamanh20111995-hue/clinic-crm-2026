@@ -16,6 +16,7 @@ urlpatterns = [
     path('<int:pk>/',                     views.AppointmentDetailView.as_view(),     name='appointment-detail'),
     path('machines/',                     visit.machines_view,                     name='appointment-machines'),
     path('<int:pk>/visit/',               visit.visit_view,                        name='appointment-visit'),
+    path('<int:pk>/materials/',           visit.material_view,                     name='appointment-materials'),
     path('<int:pk>/lines/',               visit.line_view,                         name='appointment-lines'),
     path('<int:pk>/checkin/',             views.checkin_view,                        name='appointment-checkin'),
     path('<int:pk>/assign-sale/', views.assign_sale, name='appointment-assign-sale'),

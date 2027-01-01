@@ -8,6 +8,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.scoping import till_q
 from apps.audit.services import log
 from apps.cauhinh.period import in_period
 from apps.cauhinh.services import get_setting
@@ -111,13 +112,13 @@ def receipts(request):
         add(f'p{x.id}', x.received_at, x.created_at, f'{x.contract.contract_no}/{order[x.contract_id].index(x.id) + 1}',
             {'cash': int(x.cash_amount), 'transfer': int(x.transfer_amount), 'card': int(x.card_amount), 'installment': int(x.installment_amount)},
             x.contract.customer, x.received_by, x.verify_status, x.card_ref, kind='thu', contract_id=x.contract_id, contract_no=x.contract.contract_no, note=x.note)
-    deps = Deposit.objects.filter(customer_q(user, sc, 'customer__'), is_deleted=False)
+    deps = Deposit.objects.filter(till_q(user), customer_q(user, sc, 'customer__'), is_deleted=False)
     deps = in_period(deps.filter(clinic_id=cid) if cid else deps, p, 'received_at')
     for d in deps.select_related('customer', 'received_by'):
         cash = d.cash_amount if d.cash_amount or d.transfer_amount else d.amount if d.method == 'cash' else 0
         add(f'd{d.id}', d.received_at, d.created_at, d.code, {'cash': int(cash), 'transfer': int(d.amount) - int(cash), 'card': 0, 'installment': 0},
             d.customer, d.received_by, d.verify_status, d.so_phieu, kind='coc', contract_id=None, contract_no='', note=d.reason)
-    refs = Refund.objects.filter(customer_q(user, sc, 'customer__'), status='paid')
+    refs = Refund.objects.filter(till_q(user), customer_q(user, sc, 'customer__'), status='paid')
     refs = in_period(refs.filter(clinic_id=cid) if cid else refs, p, 'paid_at')
     for r in refs.select_related('customer', 'paid_by', 'contract'):
         n = -int(r.amount)

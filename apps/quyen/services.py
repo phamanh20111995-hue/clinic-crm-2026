@@ -116,7 +116,8 @@ def customer_in_scope(user, customer, sc):
 def contract_q(user, sc, prefix=''):
     """Hợp đồng của mình = mình lập, mình bán, hoặc của khách mình phụ trách."""
     if sc == 'all':
-        return Q(pk__isnull=False)      # không dùng Q() rỗng: 'rỗng | điều kiện' chỉ còn lại điều kiện
+        from apps.accounts.scoping import till_q
+        return till_q(user, f'{prefix}clinic_id')
     if sc is None:
         return Q(pk__in=[])
     return customer_q(user, sc, f'{prefix}customer__') | Q(**{f'{prefix}created_by': user}) | Q(**{f'{prefix}nguoi_ban': user})

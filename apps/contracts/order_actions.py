@@ -15,7 +15,8 @@ from apps.audit.services import log
 from apps.cauhinh.services import get_setting
 from apps.chat.notifications import notify_event
 from apps.duyet import services as duyet
-from apps.inventory.models import Product, StockMovement
+from apps.inventory import stock
+from apps.inventory.models import Product
 from apps.quyen.services import can, customer_in_scope, scope
 
 from .ledger import close_contract, open_ledger, post_entry
@@ -71,15 +72,16 @@ def _take_back(contract, user):
             continue
         if i.get('delivery_status') == 'da_giao':
             qty = int(i.get('qty') or 1)
-            product = Product.objects.select_for_update().filter(pk=i['product_id']).first()
-            if product:
-                cost = int(product.cost_price if i.get('cost_price') is None else i['cost_price'])
-                total = max(0, product.stock) + qty
-                product.cost_price = round((max(0, product.stock) * int(product.cost_price) + qty * cost) / total)
-                product.stock += qty
-                product.save(update_fields=['stock', 'cost_price'])
-                StockMovement.objects.create(product=product, change=qty, reason='khach_tra', ref_type='contract', ref_id=contract.id,
-                                             cost_at_time=cost, note=f'Huỷ đơn {contract.contract_no}', created_by=user)
+            cost = i.get('cost_price')
+            note = f'Huỷ đơn {contract.contract_no}'
+            if Product.objects.filter(pk=i['product_id']).exists():
+                # hàng về đúng lô đã xuất; đơn cũ chưa ghi lô thì nhập vào kho của cơ sở
+                lots = stock.sold_lots(('contract', contract.id), i['product_id'], qty)
+                for code, expiry, clinic, n in lots:
+                    stock.put(i['product_id'], clinic, n, 'khach_tra', user, ('contract', contract.id), code, expiry, cost=cost, note=note)
+                rest = qty - sum(x[3] for x in lots)
+                if rest:
+                    stock.put(i['product_id'], contract.clinic_id or stock.main_clinic(), rest, 'khach_tra', user, ('contract', contract.id), cost=cost, note=note)
             i['delivery_status'] = 'da_tra'
         else:
             i['delivery_status'] = 'huy'

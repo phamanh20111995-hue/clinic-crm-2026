@@ -1,0 +1,10 @@
+/* Riêng cho màn Kho. Còn lại dùng khung chung. */
+.ko-i { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px } .ko-i > span { color: var(--mu) } .ko-i > b { font-weight: 500; overflow-wrap: anywhere }
+.ko-2 { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start }
+.ko-vt { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-bottom: 1px solid var(--ln2) } .ko-vt > :first-child { flex: 1; min-width: 0 } .ko-vt small { display: block; color: var(--mu) } .ko-vt .kh-in { width: 84px; text-align: right }
+.ko-p { width: 100%; border-collapse: collapse } .ko-p th { text-align: left; font-weight: 500; color: #4a566e; padding: 4px 6px } .ko-p td { padding: 5px 6px; vertical-align: top } .ko-p .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+.ko-ds { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: start }
+.ko-dm { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0 } .ko-dm.t { border-top: 1px solid var(--ln2); margin-top: 5px; padding-top: 8px; color: var(--mu) }
+.ko-ft { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--ln); background: #fff }
+.ko-sl { display: flex; gap: 6px; align-items: center } .ko-sl .kh-in { min-width: 76px }
+@media (max-width: 860px) { .ko-2 { grid-template-columns: 1fr } }

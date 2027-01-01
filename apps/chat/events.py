@@ -69,6 +69,11 @@ EVENTS = {
     'inbox_wait': Event('Trực page: khách chờ trả lời quá lâu', 'Người phụ trách', ('LEAD_TRUC_PAGE', 'LEAD_MKT'), 'inbox'),
     'inbox_assigned': Event('Trực page: khách nhắn được giao cho mình', 'Người được giao', type='inbox'),
     'inbox_problem': Event('Khách báo có vấn đề qua tin nhắn', 'CSKH của khách', ('LEAD_CSKH',), 'complaint'),
+    'stock_low': Event('Hàng xuống dưới mức tối thiểu', 'Người giữ kho cơ sở', ('QUAN_LY',), 'stock_low'),
+    'stock_expiry': Event('Hàng sắp hết hạn', 'Người giữ kho cơ sở', ('QUAN_LY',), 'stock_low'),
+    'stock_coming': Event('Có hàng chuyển kho đang tới', 'Người giữ kho nhận', type='stock'),
+    'stock_short': Event('Nhận hàng chuyển kho bị thiếu', 'Người gửi hàng', ('QUAN_LY',), 'stock'),
+    'stock_miss': Event('Buổi điều trị thiếu vật tư trong kho', 'Người giữ kho cơ sở', (), 'stock_miss'),
     'salary_done': Event('Bảng lương được duyệt hoặc đã trả', 'Người nhận lương'),
 }
 

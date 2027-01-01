@@ -86,7 +86,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
     card_ref:         initialData?.card_info?.ref ?? '',
   })
   const [serviceLines, setServiceLines] = useState(() => {
-    const paid = (initialData?.items ?? []).filter(it => !it.is_gift)
+    const paid = (initialData?.items ?? []).filter(it => !it.is_gift && !(it.product_id && !it.service_id))
     if (isEdit && paid.length) {
       return paid.map(item => ({
         service_id: String(item.service_id ?? ''),
@@ -99,6 +99,12 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
     if (defaultLines?.length) return defaultLines.map(l => ({ ...emptyLine(), ...l, service_id: String(l.service_id) }))
     return [emptyLine()]
   })
+  // Sản phẩm, thuốc bán kèm hoặc bán lẻ: kế toán duyệt là trừ kho của cơ sở
+  const [hang, setHang] = useState(() => (initialData?.items ?? []).filter(it => !it.is_gift && it.product_id && !it.service_id).map(it => ({ product_id: String(it.product_id), name: it.name ?? '', qty: it.qty || 1, unit_price: Math.round((it.price || 0) / (it.qty || 1)), discount: it.discount || 0 })))
+  const tienHang = l => Math.max(0, (l.qty || 0) * (l.unit_price || 0) - (l.discount || 0))
+  const doiHang = (i, v) => setHang(ls => ls.map((l, k) => (k === i ? { ...l, ...v } : l)))
+  const coSo = defaultCustomer?.clinic_id ?? initialData?.clinic ?? authUser?.home_clinic ?? authUser?.home_clinic_id
+  const conHang = p => p.here ?? p.stock ?? 0
   const [gifts, setGifts] = useState(() => (initialData?.gifts ?? []).map(g => ({
     kind:   g.kind ?? (g.type === 'service' ? 'service' : 'product'),
     ref_id: g.ref_id != null ? String(g.ref_id) : '',
@@ -118,7 +124,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  const totalAmount = serviceLines.reduce((s, l) => s + lineTotal(l), 0)
+  const totalAmount = serviceLines.reduce((s, l) => s + lineTotal(l), 0) + hang.reduce((s, l) => s + tienHang(l), 0)
   // Trả trước: chế độ trả góp tách TM + CK; các chế độ khác dùng 1 ô đợt 1
   const traTruoc = httt === 'tg'
     ? (Number(form.ck_amount || 0) + Number(form.tm_amount || 0))
@@ -146,7 +152,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
       setServices(l)
       if (defaultLines) setServiceLines(o => o.map(x => { const sv = l.find(y => String(y.id) === x.service_id); return sv && !x.unit_price ? { ...x, unit_price: Number(sv.unit_price) || 0 } : x }))
     }).catch(() => {})
-    getProducts().then(r => setProducts(r.data?.results ?? r.data ?? [])).catch(() => {})
+    getProducts(coSo ? { clinic: coSo } : {}).then(r => setProducts(r.data?.results ?? r.data ?? [])).catch(() => {})
     getMyCustomers().then(r => setCustomers(r.data?.results ?? r.data ?? [])).catch(() => {})
     getAllUsers().then(r => setAllUsers(r.data?.results ?? r.data ?? [])).catch(() => {})
   }, [])
@@ -216,7 +222,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
     }
     const paymentStatus = (cashAmt + transferAmt) >= finalAmount ? 'received' : (cashAmt + transferAmt) > 0 ? 'partial' : 'unpaid'
     // Dòng dịch vụ (có tính tiền)
-    const paidItems = serviceLines.map(l => ({
+    const paidItems = serviceLines.filter(l => l.service_id || !hang.some(h => h.product_id)).map(l => ({
       service_id: l.service_id ? Number(l.service_id) : null,
       name:       l.name || 'Dịch vụ',
       sessions:   l.sessions,
@@ -230,11 +236,11 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
     )
     return {
       customer: form.customer,
-      items: [...paidItems, ...giftItems],
+      items: [...paidItems, ...hang.filter(l => l.product_id).map(l => ({ product_id: Number(l.product_id), name: l.name, qty: l.qty, price: l.qty * l.unit_price, discount: l.discount })), ...giftItems],
       gifts: gifts.filter(g => g.ref_id).map(g => ({ type: g.kind, ref_id: Number(g.ref_id), name: g.name, qty: Number(g.qty) || 1 })),
       promotions: [],
       total_amount:    finalAmount,
-      discount_amount: serviceLines.reduce((s, l) => s + (l.discount || 0), 0),
+      discount_amount: [...serviceLines, ...hang].reduce((s, l) => s + (l.discount || 0), 0),
       final_amount:    finalAmount,
       payment_method:  paymentMethod,
       cash_amount:     cashAmt,
@@ -278,7 +284,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
   const handleSave = async (andSubmit = false) => {
     if (mode === 'coc') return handleSaveCoc()
     if (!form.customer) { toast.error('Chọn khách hàng'); return }
-    if (!serviceLines.some(l => l.service_id)) { toast.error('Chọn ít nhất 1 dịch vụ'); return }
+    if (!serviceLines.some(l => l.service_id) && !hang.some(l => l.product_id)) { toast.error('Chọn ít nhất 1 dịch vụ hoặc 1 sản phẩm'); return }
     if (serviceLines.some(l => !l.sessions || l.sessions < 1)) { toast.error('Số buổi phải ≥ 1'); return }
     if (totalAmount <= 0) { toast.error('Tổng giá trị HĐ phải > 0'); return }
     setSaving(true)
@@ -433,7 +439,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
 
           {/* Danh sách dịch vụ */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Dịch vụ *</label>
+            <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Dịch vụ</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {serviceLines.map((line, i) => (
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 72px 96px 96px 28px', gap: 6, alignItems: 'center' }}>
@@ -479,6 +485,31 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
             </button>
           </div>
 
+          {/* Sản phẩm, thuốc */}
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>Sản phẩm, thuốc</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {hang.map((l, i) => { const p = products.find(x => String(x.id) === l.product_id); return (
+                <div key={i}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 72px 96px 96px 28px', gap: 6, alignItems: 'center' }}>
+                    <select aria-label={`Sản phẩm ${i + 1}`} value={l.product_id} onChange={e => { const x = products.find(y => String(y.id) === e.target.value); doiHang(i, { product_id: e.target.value, name: x?.name ?? '', unit_price: Number(x?.sell_price) || 0 }) }} style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 10px', fontSize: 13, boxSizing: 'border-box', minWidth: 0 }}>
+                      <option value="">— Chọn sản phẩm —</option>
+                      {products.filter(x => (x.is_active && Number(x.sell_price) > 0) || String(x.id) === l.product_id).map(x => <option key={x.id} value={x.id}>{x.name} (còn {conHang(x)})</option>)}
+                    </select>
+                    <input type="number" min={1} aria-label={`Số lượng sản phẩm ${i + 1}`} value={l.qty} onChange={e => doiHang(i, { qty: Math.max(1, Number(e.target.value) || 1) })} style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 8px', fontSize: 13, boxSizing: 'border-box', textAlign: 'center' }} />
+                    <input type="number" min={0} aria-label={`Chiết khấu sản phẩm ${i + 1}`} placeholder="CK ₫" value={l.discount || ''} onChange={e => doiHang(i, { discount: Number(e.target.value) || 0 })} style={{ border: '1px solid #dde3ef', borderRadius: 7, padding: '7px 8px', fontSize: 13, boxSizing: 'border-box', textAlign: 'right' }} />
+                    <div style={{ border: '1px solid #e5e7eb', borderRadius: 7, padding: '7px 8px', fontSize: 12, background: '#f9fafb', color: ACCENT, fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden' }}>{fmtMoney(tienHang(l))}</div>
+                    <button type="button" aria-label={`Bỏ sản phẩm ${i + 1}`} onClick={() => setHang(ls => ls.filter((_, k) => k !== i))} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#9ca3af', fontSize: 18, lineHeight: 1, padding: 0 }}>×</button>
+                  </div>
+                  {p && l.qty > conHang(p) && <div style={{ fontSize: 12, color: '#b45309', marginTop: 3 }}>Kho còn {conHang(p)}, thiếu thì đơn ghi chờ giao, hàng về bấm Giao hàng.</div>}
+                </div>) })}
+            </div>
+            <button type="button" onClick={() => setHang(ls => [...ls, { product_id: '', name: '', qty: 1, unit_price: 0, discount: 0 }])}
+              style={{ marginTop: hang.length ? 8 : 0, width: '100%', padding: '6px', border: `1px dashed ${ACCENT}`, borderRadius: 7, background: 'none', color: ACCENT, fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
+              + Thêm sản phẩm, thuốc
+            </button>
+          </div>
+
           {/* Quà / DV tặng kèm — KHÔNG tính tiền, KHÔNG giảm doanh thu */}
           <div style={{ padding: 12, background: '#fefce8', border: '1px solid #fde68a', borderRadius: 8 }}>
             <p style={{ fontSize: 12, fontWeight: 700, color: '#854d0e', margin: '0 0 2px' }}>🎁 Quà / DV tặng kèm</p>
@@ -496,7 +527,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
                       <select value={g.ref_id} onChange={e => { const p = products.find(x => String(x.id) === e.target.value); updateGift(i, { ref_id: e.target.value, name: p?.name || '' }) }}
                         style={{ border: '1px solid #fcd34d', borderRadius: 6, padding: '6px 8px', fontSize: 12, boxSizing: 'border-box', background: '#fff' }}>
                         <option value="">— Chọn SP/thuốc —</option>
-                        {products.map(p => <option key={p.id} value={p.id}>{p.name} (tồn {p.stock ?? 0})</option>)}
+                        {products.filter(p => p.is_active || String(p.id) === g.ref_id).map(p => <option key={p.id} value={p.id}>{p.name} (còn {conHang(p)})</option>)}
                       </select>
                     ) : (
                       <select value={g.ref_id} onChange={e => { const s = services.find(x => String(x.id) === e.target.value); updateGift(i, { ref_id: e.target.value, name: s?.name || '' }) }}

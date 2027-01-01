@@ -14,6 +14,7 @@ from apps.cauhinh.codes import next_code
 from apps.cauhinh.period import in_period
 from apps.cauhinh.services import check_catalog_code
 from apps.chat.notifications import notify_event
+from apps.accounts.scoping import till_q
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.services import get_setting
 from apps.duyet.services import build_chain, can_act, notify
@@ -347,6 +348,8 @@ def expense_list_create(request):
         qs = qs.filter(requested_by=request.user)
     if not can(request.user, 'expense.read_all'):      # cua minh, hoac minh la nguoi ky
         qs = qs.filter(Q(requested_by=request.user) | Q(approvals__role=request.user.role)).distinct()
+    else:
+        qs = qs.filter(till_q(request.user) | Q(requested_by=request.user))
     if scope == 'to_approve':
         qs = qs.filter(status='cho_duyet')
     qs = in_period(qs, request.query_params, 'created_at__date', keep=Q(status__in=('cho_duyet', 'da_duyet')))
@@ -431,7 +434,7 @@ def expense_pay(request, pk):
     """Ghi 'da chi' sau khi duyet xong (feed so quy chi). Body {paid_method, paid_at, note}."""
     if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
-    e = ExpenseRequest.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+    e = ExpenseRequest.objects.select_for_update().filter(till_q(request.user), pk=pk, is_deleted=False).first()
     if not e:
         return Response({'detail': 'Khong tim thay de xuat chi.'}, status=404)
     if e.is_installment:
@@ -558,7 +561,7 @@ def expense_payout_pay(request, pk):
     """Ghi chi 1 KY tra gop. Body {method, paid_at, note}. Het ky -> de xuat chuyen 'da_chi'."""
     if not can(request.user, 'expense.pay'):
         return Response({'detail': 'Khong co quyen ghi chi.'}, status=403)
-    po = ExpensePayout.objects.select_for_update().filter(pk=pk, request__is_deleted=False).first()
+    po = ExpensePayout.objects.select_for_update().filter(till_q(request.user), pk=pk, request__is_deleted=False).first()
     if not po:
         return Response({'detail': 'Khong tim thay ky tra gop.'}, status=404)
     e = po.request

@@ -24,6 +24,7 @@ import ChatPage         from './pages/chat/ChatPage'
 import CustomerDetailPage from './pages/customer-detail/CustomerDetailPage'
 import SalePage          from './pages/sale/SalePage'
 import KetoanPage        from './pages/ketoan/KetoanPage'
+import KhoPage           from './pages/kho/KhoPage'
 import MarketingPage     from './pages/marketing/MarketingPage'
 import SeedingPage       from './pages/seeding/SeedingPage'
 import CskhPage          from './pages/cskh/CskhPage'
@@ -96,6 +97,7 @@ export default function App() {
         <Route path="/truc-page"    element={<PrivateRoute perm="screen.truc"><TrucPage /></PrivateRoute>} />
         <Route path="/letan"        element={<PrivateRoute perm="screen.letan"><LetanPage /></PrivateRoute>} />
         <Route path="/sale"         element={<PrivateRoute perm="screen.sale"><SalePage /></PrivateRoute>} />
+        <Route path="/kho"          element={<PrivateRoute perm="screen.ketoan"><KhoPage /></PrivateRoute>} />
         <Route path="/ketoan"       element={<PrivateRoute perm="screen.ketoan"><KetoanPage /></PrivateRoute>} />
         <Route path="/seeding"      element={<PrivateRoute perm="screen.seeding"><SeedingPage /></PrivateRoute>} />
         <Route path="/marketing"    element={<PrivateRoute perm="screen.marketing"><MarketingPage /></PrivateRoute>} />

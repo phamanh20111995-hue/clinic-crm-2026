@@ -27,6 +27,7 @@ import GhiChu, { useGhiChu } from './GhiChu'
 import HoanThanh from './HoanThanh'
 import { InPhieu } from './InPhieu'
 import SoDo from './SoDo.jsx'
+import VatTu from './VatTu'
 import '../lich/lich.css'
 import './kham.css'
 
@@ -89,7 +90,7 @@ export default function KhamDetailPage() {
         {L.note && <div className="kh-note" style={{ whiteSpace: 'pre-wrap' }}>{L.note}</div>}<div><button type="button" className="kh-lnk" onClick={() => nav(`/kham/${L.id}`)}>Mở buổi đó</button></div></>}</div></Card>
         <Card title="Gói còn buổi" extra={<button type="button" className="kh-lnk kh-r" onClick={() => doiTab('goi')}>Xem tất cả</button>}><div className="kh-bd kh-stk"><GoiCon ds={v.courses} /></div></Card></div>
       <div className="kh-stk"><Card title="Dịch vụ trong buổi" extra={<span className="kh-r kh-fx"><span className="kh-mu">{v.lines.filter(l => l.done).length}/{v.lines.length} đã làm</span>{sua && !xong && <Btn s onClick={() => setHop({ k: 'them' })}><IconPlus size={14} />Thêm dịch vụ</Btn>}</span>}>
-        {v.lines.map(l => <Dong key={l.service} l={l} v={v} dtri={dtri} kho={kho} sua={sua && !xong} lam={sua && !xong && can('appointments.record')} doi={doiDong} lenDon={lenDon} moMay={() => setHop({ k: 'may' })} moSoDo={() => doiTab('sodo')} bo={async () => { try { const r = await boDong(v.id, l.service); setV(o => ({ ...o, lines: o.lines.filter(x => r.data.lines.some(y => y.service === x.service)) })); tai() } catch (e) { showErr(e) } }} />)}
+        {v.lines.map(l => <Dong key={l.service} l={l} v={v} dtri={dtri} kho={kho} sua={sua && !xong} lam={sua && !xong && can('appointments.record')} doi={doiDong} lenDon={lenDon} moMay={() => setHop({ k: 'may' })} moSoDo={() => doiTab('sodo')} tai={tai} bo={async () => { try { const r = await boDong(v.id, l.service); setV(o => ({ ...o, lines: o.lines.filter(x => r.data.lines.some(y => y.service === x.service)) })); tai() } catch (e) { showErr(e) } }} />)}
         {!v.lines.length && <div className="kh-bd kh-mu">Chưa chọn dịch vụ nào.</div>}</Card></div>
       <div className="kh-stk"><Card title="Ghi chú"><GhiChu khach={v.customer} ds={ghi} tai={taiGhi} kenh={['dieu_tri', 'cham_soc', 'noi_bo']} buoi={v.id} khoa={!v.can_edit} /></Card>
         {(v.next || v.next_plan) && <Card title="Buổi sau"><div className="kh-bd">{v.next ? <button type="button" className="kh-lnk" onClick={() => nav(`/kham/${v.next.id}`)}>{gio(v.next.at)} {dmy(ngay(v.next.at))}</button> : v.next_plan === 'goi' ? 'Khách chưa chốt ngày, CSKH nhắc đặt lịch.' : 'Không cần hẹn.'}</div></Card>}
@@ -113,7 +114,7 @@ export default function KhamDetailPage() {
 }
 
 /** Một dịch vụ trong buổi. Ô thông số lưu khi rời ô, chỉ gửi ô vừa sửa. */
-function Dong({ l, v, dtri, kho, sua, lam, doi, bo, lenDon, moMay, moSoDo }) {
+function Dong({ l, v, dtri, kho, sua, lam, doi, bo, lenDon, moMay, moSoDo, tai }) {
   const can = useCan(), chay = ['consulting', 'in_progress'].includes(v.status), het = ketThuc(v), g = v.courses.find(c => c.id === l.courses[0]), chon = v.courses.filter(c => c.service === l.service && (c.usable && c.left > 0 || l.courses.includes(c.id))), [xoa, setXoa] = useState(false)
   const ten = [...new Set([...l.param_names, ...Object.keys(l.params)])], co = ten.filter(k => l.params[k]).length, cu = l.last?.params, hoatDong = (kho.machines.length > 0 && l.machines.length > 0)
   return <div className="hs-dv"><div className="kh-fx"><b>{l.name}</b><Tag tone={l.done ? 'ok' : ''} plain={!l.done}>{l.done ? 'Đã làm' : het ? 'Không làm' : 'Chưa làm'}</Tag>{l.minutes > 0 && <span className="kh-mu">{l.minutes} phút</span>}<span className="kh-r kh-fx">{lam && chay && <Btn s p={!l.done} onClick={() => doi({ service: l.service, done: !l.done })}>{l.done ? 'Bỏ đánh dấu' : 'Đã làm xong'}</Btn>}{sua && can('appointments.create') && <Menu label={`Thao tác ${l.name}`} items={[['Bỏ khỏi buổi', () => setXoa(true)]]} />}</span></div>
@@ -124,6 +125,7 @@ function Dong({ l, v, dtri, kho, sua, lam, doi, bo, lenDon, moMay, moSoDo }) {
     {can('charts.read') && (l.zones.length > 0 || (!het && dtri)) && <div className="kh-fx kh-sm"><span className="kh-mu">Vùng</span>{l.zones.length ? [...new Set(l.zones)].join(', ') : <span className="kh-mu">chưa đánh dấu</span>}<button type="button" className="kh-lnk" onClick={moSoDo}>{l.zones.length || !can('charts.update') ? 'Xem sơ đồ' : 'Đánh dấu'}</button></div>}
     {(ten.length > 0) && <div className="hs-tso"><div className="kh-fx kh-sm"><b>Thông số</b><span className="kh-mu">{co}/{ten.length} ô</span>{lam && cu && <span className="kh-r"><Btn s onClick={() => doi({ service: l.service, params: Object.fromEntries(Object.entries(cu).filter(([k]) => l.param_names.includes(k))) }, `Đã chép thông số ngày ${dmy(ngay(l.last.at))}, sửa lại nếu khác`)}>Chép lần trước {dmy(ngay(l.last.at)).slice(0, 5)}</Btn></span>}</div>
       <div className="hs-tsg">{ten.map(k => <label key={k}><span>{k}</span>{lam ? <OSo key={`${k}${l.params[k] ?? ''}`} ten={k} v={l.params[k] ?? ''} goi={cu?.[k] ? `lần trước ${cu[k]}` : ''} luu={x => doi({ service: l.service, params: { [k]: x } })} /> : <b>{l.params[k] || '—'}</b>}</label>)}</div></div>}
+    <VatTu l={l} v={v} sua={v.can_edit && can('appointments.record') && can('appointments.update')} tai={tai} />
     {xoa && <Modal title={`Bỏ ${l.name} khỏi buổi?`} danger submitText="Bỏ" width={440} onClose={() => setXoa(false)} onSubmit={bo}><div>Thông số đã ghi của dịch vụ này cũng mất. Gói của khách không bị trừ.</div></Modal>}</div>
 }
 function OSo({ ten, v, goi, luu }) {

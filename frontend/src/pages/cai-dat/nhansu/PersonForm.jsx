@@ -16,7 +16,7 @@ export default function PersonForm({ mode, person, preRole, preDepts, users, rol
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const set = v => { setErr(''); setS(x => ({ ...x, ...v })) }
   const slot = mode === 'new' ? s.slot : mode === 'edit' && person.status === 'cho'
-  const role = baseOf(s.role), mkt = MKT.includes(role), home = s.clinics.includes(s.home) ? s.home : s.clinics[0] ?? null
+  const role = baseOf(s.role), mkt = MKT.includes(role), mot = role === 'THU_NGAN', home = s.clinics.includes(s.home) ? s.home : s.clinics[0] ?? null
   const loginChanged = mode === 'edit' && person.status === 'on' && ((person.phone && digits(s.phone) !== digits(person.phone)) || s.email.trim().toLowerCase() !== person.email.toLowerCase())
   const moved = s.channels.map(c => [channels.find(x => x.code === c), users.find(u => u.id !== person?.id && u.channels.includes(c))]).filter(([c, u]) => c && u)
 
@@ -59,12 +59,12 @@ export default function PersonForm({ mode, person, preRole, preDepts, users, rol
       {loginChanged && <Field label={<Need>Mật khẩu của bạn</Need>} help={person.me ? 'Bạn đang đổi thông tin đăng nhập của mình.' : `Đang đổi thông tin đăng nhập của ${person.name}. Người này sẽ được báo.`}><input className="cd-in" type="password" autoComplete="current-password" value={s.password} onChange={e => set({ password: e.target.value })} /></Field>}
       <h3 className="tk-h">Công việc</h3>
       <Field label={<Need>Vai trò</Need>} help={person?.me ? 'Không tự đổi vai trò của chính mình.' : mode === 'edit' && s.role !== person.role_key ? 'Đổi vai trò thì người này phải đăng nhập lại.' : 'Xem được gì, sửa được gì là theo vai trò. Chỉnh quyền của vai ở trang Phân quyền.'}>
-        <select className="cd-in" value={s.role} disabled={person?.me} onChange={e => { const r = baseOf(e.target.value); set({ role: e.target.value, depts: MKT.includes(r) ? auto(r, s.depts) : [], channels: MKT.includes(r) ? s.channels : [] }) }}>
+        <select className="cd-in" value={s.role} disabled={person?.me} onChange={e => { const r = baseOf(e.target.value); set({ role: e.target.value, ...(r === 'THU_NGAN' && { clinics: s.clinics.slice(0, 1) }), depts: MKT.includes(r) ? auto(r, s.depts) : [], channels: MKT.includes(r) ? s.channels : [] }) }}>
           <option value="">Chọn vai trò</option>{roles.filter(r => isOwner || !r.owner_only || r.value === s.role).map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
       </Field>
       {role === 'CHU_DN' ? <div className="cd-note">Chủ doanh nghiệp thấy mọi cơ sở, không cần chọn.</div> : <div className="cd-two">
-        <Group label={<Need>Cơ sở được phép</Need>} help="Chỉ thấy lịch, khách, tiền của cơ sở được chọn."><Chips options={clinics.map(c => [c.id, c.name])} value={s.clinics} onChange={v => set({ clinics: v })} /></Group>
+        <Group label={<Need>Cơ sở được phép</Need>} help={mot ? 'Thu ngân gắn với quầy của một cơ sở. Chỉ thấy tiền và kho của cơ sở đó.' : 'Chỉ thấy lịch, khách, tiền của cơ sở được chọn.'}><Chips options={clinics.map(c => [c.id, c.name])} value={s.clinics} onChange={v => set({ clinics: mot ? v.slice(-1) : v })} /></Group>
         <Field label="Cơ sở chính"><select className="cd-in" value={home ?? ''} onChange={e => set({ home: Number(e.target.value) })}>{s.clinics.length ? clinics.filter(c => s.clinics.includes(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>) : <option value="">Chọn cơ sở trước</option>}</select></Field>
       </div>}
       {mkt && <>

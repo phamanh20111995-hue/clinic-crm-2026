@@ -9,7 +9,7 @@ import { toExcel } from '../../../utils/toExcel'
 import { Bang, co, lucVN, ngayVN, tien, tong, useTai, vnd } from '../chung'
 import ChiTietCongModal from '../modals/ChiTietCongModal'
 
-export const BP = { SALE: 'Sale', LEAD_SALE: 'Sale', TELE: 'Tele', LEAD_TELE: 'Tele', TRUC_PAGE: 'Tele', CSKH: 'CSKH', LEAD_CSKH: 'CSKH', MKT: 'Marketing', LEAD_MKT: 'Marketing', SEEDING: 'Seeding', LEAD_SEEDING: 'Seeding', LE_TAN: 'Lễ tân', KE_TOAN: 'Kế toán', BS: 'Bác sĩ, KTV', KTV: 'Bác sĩ, KTV', QUAN_LY: 'Quản lý', CHU_DN: 'Quản lý', HCNS: 'HCNS' }
+export const BP = { SALE: 'Sale', LEAD_SALE: 'Sale', TELE: 'Tele', LEAD_TELE: 'Tele', TRUC_PAGE: 'Tele', CSKH: 'CSKH', LEAD_CSKH: 'CSKH', MKT: 'Marketing', LEAD_MKT: 'Marketing', SEEDING: 'Seeding', LEAD_SEEDING: 'Seeding', LE_TAN: 'Lễ tân', KE_TOAN: 'Kế toán', THU_NGAN: 'Kế toán', BS: 'Bác sĩ, KTV', KTV: 'Bác sĩ, KTV', QUAN_LY: 'Quản lý', CHU_DN: 'Quản lý', HCNS: 'HCNS' }
 const TT = { draft: ['Nháp', ''], approved: ['Chờ trả', 'wa'], paid: ['Đã trả', 'ok'] }, n = Number, p2 = r => n(r.competency || 0) + n(r.allowance || 0), p3 = r => n(r.commission || 0) + n(r.tua_income || 0) + n(r.bonus || 0), lanh = r => n(r.thuc_lanh ?? r.total), bp = r => BP[r.user_role] || 'Khác', tru = x => (n(x) > 0 ? <span className="kh-bad">−{vnd(x)}</span> : '0đ')
 export default function BangLuong() {
   const nay = new Date(), quan = useCan()('salary.manage'), [ky, setKy] = useState({ y: nay.getFullYear(), m: nay.getMonth() + 1 }), [q, setQ] = useState(''), [phong, setPhong] = useState(''), [st, setSt] = useState(''), [chon, setChon] = useState([]), [cong, setCong] = useState(null), [hoi, setHoi] = useState(null), [ct, setCt] = useState(null)

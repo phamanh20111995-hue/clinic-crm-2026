@@ -5,7 +5,7 @@ from django.conf import settings
 ROLE_CHOICES = [
     ('QUAN_LY','Quản lý'),('CHU_DN','Chủ doanh nghiệp'),
     ('LEAD_SALE','Lead Sale'),('LEAD_TELE','Lead Tele'),('LEAD_CSKH','Lead CSKH'),
-    ('SALE','Sale'),('TELE','Tele'),('CSKH','CSKH'),('LE_TAN','Lễ tân'),('KE_TOAN','Kế toán'),
+    ('SALE','Sale'),('TELE','Tele'),('CSKH','CSKH'),('LE_TAN','Lễ tân'),('KE_TOAN','Kế toán'),('THU_NGAN','Thu ngân'),
     ('MKT','Marketing'),('LEAD_MKT','Lead Marketing'),
     ('TRUC_PAGE','Trực page'),('LEAD_TRUC_PAGE','Lead Trực page'),
     ('SEEDING','Seeding'),('LEAD_SEEDING','Lead Seeding'),

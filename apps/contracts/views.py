@@ -22,7 +22,8 @@ from apps.quyen.services import can, contract_q, customer_q, scope
 from apps.chat.notifications import notify_event
 from apps.accounts.scoping import scope_by_clinic
 from apps.customers.pagination import CustomerPagination
-from apps.inventory.models import Product, StockMovement
+from apps.inventory import stock
+from apps.inventory.models import Product
 
 
 def _contract_queryset(user):
@@ -224,35 +225,19 @@ def approve_contract(request, pk):
             qty = int(item.get('qty', 1) or 1)
             is_gift = bool(item.get('is_gift'))
             delivery = item.get('delivery_status') or 'giao_ngay'
-            product = Product.objects.select_for_update().filter(id=product_id).first()
+            product = Product.objects.filter(id=product_id).first()
             if not product:
                 continue
-            if is_gift:
-                # hang tang: tru ton ngay, doanh thu 0, ghi chi phi khuyen mai
-                product.stock = product.stock - qty
-                product.save(update_fields=['stock'])
-                StockMovement.objects.create(
-                    product=product, change=-qty, reason='tang',
-                    ref_type='contract', ref_id=contract.id,
-                    cost_at_time=product.cost_price, created_by=request.user)
-                item['cost_price'] = int(product.cost_price)
-                item['delivery_status'] = 'da_giao'
-                changed = True
-            elif delivery == 'dat_truoc' or product.stock < qty:
-                # hang chua ve / khong du ton -> dat truoc, cho giao, chua tru ton
+            clinic = contract.clinic_id or stock.main_clinic()
+            stock.lock(product.pk)
+            # Hang chua ve, khong du ton: cho giao, chua tru kho. Ban hay tang deu khong duoc lam am kho
+            if (delivery == 'dat_truoc' and not is_gift) or stock.usable(product, clinic) < qty:
                 item['delivery_status'] = 'cho_giao'
-                changed = True
             else:
-                # co san + giao ngay -> tru ton ngay
-                product.stock = product.stock - qty
-                product.save(update_fields=['stock'])
-                StockMovement.objects.create(
-                    product=product, change=-qty, reason='ban',
-                    ref_type='contract', ref_id=contract.id,
-                    cost_at_time=product.cost_price, created_by=request.user)
+                stock.take(product.pk, clinic, qty, 'tang' if is_gift else 'ban', request.user, ('contract', contract.id))
                 item['cost_price'] = int(product.cost_price)
                 item['delivery_status'] = 'da_giao'
-                changed = True
+            changed = True
         if changed:
             contract.items = items
             contract.save(update_fields=['items'])
@@ -294,18 +279,15 @@ def deliver_contract(request, pk):
             if only_product and str(product_id) != str(only_product):
                 continue
             qty = int(item.get('qty', 1) or 1)
-            product = Product.objects.select_for_update().filter(id=product_id).first()
+            product = Product.objects.filter(id=product_id).first()
             if not product:
                 continue
-            if product.stock < qty:
+            clinic = contract.clinic_id or stock.main_clinic()
+            stock.lock(product.pk)
+            if stock.usable(product, clinic) < qty:
                 thieu_ton.append(item.get('name') or str(product_id))
                 continue
-            product.stock = product.stock - qty
-            product.save(update_fields=['stock'])
-            StockMovement.objects.create(
-                product=product, change=-qty, reason='ban',
-                ref_type='contract', ref_id=contract.id,
-                cost_at_time=product.cost_price, created_by=request.user)
+            stock.take(product.pk, clinic, qty, 'tang' if item.get('is_gift') else 'ban', request.user, ('contract', contract.id))
             item['cost_price'] = int(product.cost_price)
             item['delivery_status'] = 'da_giao'
             delivered.append(product.name)

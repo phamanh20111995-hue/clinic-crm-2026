@@ -19,6 +19,11 @@ TARGETS = {
     'mkt_seed': ('marketing', 'SeedPost', 'code'),
     'complaint': ('customers', 'Complaint', 'code'),
     'stock_entry': ('inventory', 'StockEntry', 'entry_no'),
+    'stock_use': ('inventory', 'StockEntry', 'entry_no'),
+    'stock_move': ('inventory', 'StockEntry', 'entry_no'),
+    'stock_scrap': ('inventory', 'StockEntry', 'entry_no'),
+    'stock_return': ('inventory', 'StockEntry', 'entry_no'),
+    'stock_count': ('inventory', 'StockCount', 'code'),
 }
 
 

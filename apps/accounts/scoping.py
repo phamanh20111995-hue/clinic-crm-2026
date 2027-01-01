@@ -49,6 +49,24 @@ def scope_by_clinic(qs, user, field='clinic'):
     return qs.filter(Q(**{f'{field}_id__in': ids}) | Q(**{f'{field}__isnull': True}))
 
 
+def till_q(user, field='clinic_id'):
+    """Vai gắn với quầy một cơ sở (Thu ngân) chỉ thấy tiền của cơ sở mình. Vai khác không lọc ở đây."""
+    from apps.quyen.registry import TILL_ROLES
+    ids = accessible_clinic_ids(user) if user and user.role in TILL_ROLES else None
+    if ids is None:
+        return Q(pk__isnull=False)
+    from apps.contracts.cashbook import main_clinic_id
+    ids = ids or [user.home_clinic_id]
+    q = Q(**{f'{field}__in': ids})
+    return q | Q(**{f'{field}__isnull': True}) if main_clinic_id() in ids else q      # phiếu cũ chưa ghi cơ sở thuộc cơ sở chính
+
+
+def till_ok(user, clinic_id):
+    from apps.quyen.registry import TILL_ROLES
+    ids = accessible_clinic_ids(user) if user.role in TILL_ROLES else None
+    return ids is None or clinic_id in (ids or [user.home_clinic_id])
+
+
 class ActiveClinicMiddleware:
     """Doc header 'X-Active-Clinic' (id co so, hoac 'all'/rong) -> thread-local moi request."""
     def __init__(self, get_response):

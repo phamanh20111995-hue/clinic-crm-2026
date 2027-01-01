@@ -215,7 +215,7 @@ class KetoanTests(_Base):
         E = '/api/inventory/'
         line = {'product': p.id, 'qty': 2, 'cost_price': 100}
         for st in ('debt', 'paid'):
-            r = self.call('KE_TOAN', 'post', E + 'stock-entries/', {'supplier': s.id, 'date': self.d, 'payment_status': st, 'lines': [line, line]})
+            r = self.call('KE_TOAN', 'post', E + 'docs/', {'kind': 'nhap', 'supplier': s.id, 'date': self.d, 'payment_status': st, 'lines': [line, line]})
             self.assertEqual(r.status_code, 201, r.data)
         p.refresh_from_db()
         self.assertEqual((p.stock, int(p.cost_price)), (8, 100))                                    # một hàng hai dòng vẫn cộng đủ

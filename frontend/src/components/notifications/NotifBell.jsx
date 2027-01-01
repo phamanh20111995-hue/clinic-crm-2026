@@ -111,6 +111,14 @@ export default function NotifBell() {
       path = '/marketing?tab=duyet'
     } else if (nType === 'photo') {
       path = `/marketing?tab=${n.data?.tab || 'kho'}`
+    } else if (nType === 'stock' && /chờ bạn duyệt/.test(n.title) && !can('inventory.read')) {
+      path = '/lich-lam-viec?tab=xuly'
+    } else if (nType === 'stock') {
+      path = n.data?.count_id ? `/ketoan?tab=kiem&phieu=${n.data.count_id}` : `/ketoan?tab=phieu&phieu=${n.data?.entry_id}`
+    } else if (nType === 'stock_low') {
+      path = n.data?.clinic_id ? '/ketoan?tab=ton&xem=lo&loc=han' : '/ketoan?tab=ton&loc=het'
+    } else if (nType === 'stock_miss') {
+      path = '/ketoan?tab=ton&thieu=1'
     } else if (nType === 'mkt_plan') {
       path = `/marketing?tab=kehoach&thang=${n.data?.month}`
     } else if (nType === 'mkt_request') {

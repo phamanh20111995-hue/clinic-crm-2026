@@ -615,6 +615,7 @@ class ExpenseRequest(models.Model):
     due_date = models.DateField(null=True, blank=True, help_text='Han can chi (tuy chon)')
     is_urgent = models.BooleanField(default=False, help_text='Chi gap / uu tien')
     supplier = models.ForeignKey('inventory.Supplier', null=True, blank=True, on_delete=models.SET_NULL, related_name='expenses', help_text='Tra tien nha cung cap: ghi chi xong thi tru cong no')
+    stock_lines = models.JSONField(default=list, blank=True, help_text='De nghi mua hang: [{product, qty}] theo don vi tinh ton')
     # Mua tra gop (PK tra dan hang thang): so ky + ngay ky dau -> sinh lich ExpensePayout khi duyet xong
     so_ky = models.PositiveIntegerField(default=0, help_text='So ky tra gop (chi khi payment_method=installment)')
     ky_dau = models.DateField(null=True, blank=True, help_text='Ngay ky tra dau tien')
