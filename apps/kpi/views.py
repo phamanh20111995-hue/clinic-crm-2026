@@ -37,7 +37,7 @@ def _compute_kpi(user, month, year):
 
     # Calls (Tele)
     calls_actual = CallHistory.objects.filter(
-        customer__tele=user,
+        customer__tele=user, dept='tele',
         called_at__year=year, called_at__month=month,
     ).count()
 
@@ -173,7 +173,7 @@ def kpi_tele(request):
     result = []
     for u in tele_users:
         calls = CallHistory.objects.filter(
-            customer__tele=u,
+            customer__tele=u, dept='tele',
             called_at__year=year, called_at__month=month,
         )
         total_calls = calls.count()

@@ -6,6 +6,7 @@ from . import deposit_api
 from . import order_api
 from . import order_actions
 from . import refunds
+from . import bank, cashday, debt, taxes
 
 urlpatterns = [
     path('', views.ContractListCreateView.as_view(), name='contract-list-create'),
@@ -22,7 +23,26 @@ urlpatterns = [
     path('payments/<int:pk>/card-settled/', payment_api.confirm_card_settled, name='payment-card-settled'),
     path('doanh-thu-chi-tiet/', payment_api.doanh_thu_chi_tiet, name='doanh-thu-chi-tiet'),
     path('bank-settlement/', payment_api.bank_settlement_list, name='bank-settlement'),
-    path('cash-recon/', payment_api.cash_recon, name='cash-recon'),
+    path('cash-recon/', cashday.cash_recon, name='cash-recon'),
+    path('cash-recon/reopen/', cashday.cash_reopen, name='cash-reopen'),
+    path('cash-handover/', cashday.cash_handover, name='cash-handover'),
+    path('cash-days/', cashday.cash_days, name='cash-days'),
+    path('cash-log/', cashday.cash_log, name='cash-log'),
+    path('cash-entry/', cashday.cash_entry, name='cash-entry'),
+    path('cash-entry/<int:pk>/void/', cashday.cash_entry, name='cash-entry-void'),
+    path('bank-txns/', bank.bank_txns, name='bank-txns'),
+    path('bank-txns/<int:pk>/resolve/', bank.bank_resolve, name='bank-resolve'),
+    path('cong-no/summary/', debt.debt_summary, name='debt-summary'),
+    path('receipts/', debt.receipts, name='receipts'),
+    path('deposits/unearned/', debt.unearned, name='unearned'),
+    path('revenue-book/', taxes.revenue_book, name='revenue-book'),
+    path('tax-groups/', taxes.tax_groups, name='tax-groups'),
+    path('invoices/', taxes.invoices, name='invoices'),
+    path('invoices/<int:pk>/void/', taxes.invoice_void, name='invoice-void'),
+    path('medical-files/', taxes.medical_files, name='medical-files'),
+    path('<int:pk>/invoice/', taxes.invoice_save, name='invoice-save'),
+    path('<int:pk>/invoice-want/', taxes.invoice_want, name='invoice-want'),
+    path('<int:pk>/due/', debt.set_due, name='contract-due'),
     # De xuat chi + duyet nhieu tang + so quy chi
     path('expenses/', expense_api.expense_list_create, name='expense-list-create'),
     path('expenses/preview/', expense_api.expense_preview, name='expense-preview'),

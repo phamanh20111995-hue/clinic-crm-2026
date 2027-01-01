@@ -81,15 +81,13 @@ export default function InlineDateTimeCell({
           alignItems: 'center',
           gap: 4,
           userSelect: 'none',
-          color: '#64748b',
-          fontSize: 11,
         }}
       >
         {hasValue ? (
           <>
             {displayDate}
             {!hideTime && time && (
-              <span style={{ fontFamily: 'monospace', marginLeft: displayDate ? 4 : 0 }}>{time}</span>
+              <span style={{ marginLeft: displayDate ? 4 : 0 }}>{time}</span>
             )}
           </>
         ) : '—'}

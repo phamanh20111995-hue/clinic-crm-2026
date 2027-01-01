@@ -11,6 +11,8 @@ from .serializers import (
     ContractListSerializer, ContractDetailSerializer,
     ContractCreateSerializer, ContractUpdateSerializer,
 )
+from .cashday import check_open
+from .debt import default_due
 from .payment_api import build_installment
 from apps.cauhinh.period import in_period
 from apps.audit.services import log
@@ -28,7 +30,7 @@ def _contract_queryset(user):
     qs = Contract.objects.filter(is_deleted=False).select_related(
         'customer', 'created_by', 'approved_by', 'appointment'
     )
-    qs = scope_by_clinic(qs, user).prefetch_related('payments__installments', 'applied_deposits', 'refunds')  # Dot 2C: loc theo co so
+    qs = scope_by_clinic(qs, user).prefetch_related('payments__installments', 'applied_deposits', 'refunds', 'lines__service', 'lines__product', 'invoices')  # Dot 2C: loc theo co so
     return qs.filter(contract_q(user, scope(user, 'contracts.read')))
 
 
@@ -131,6 +133,7 @@ def approve_contract(request, pk):
         contract.approval_status = 'approved'
         contract.approved_by = request.user
         contract.approved_at = timezone.now()
+        contract.due_date = contract.due_date or default_due(contract, timezone.localdate())
         contract.save()
         open_contract(contract, None)          # don gui duyet truoc khi co so thi nap so luc nay
         log(request.user, 'contract.approve', contract, summary=f'Duyệt đơn {contract.contract_no}')
@@ -181,6 +184,8 @@ def approve_contract(request, pk):
         _fcard = int(contract.card_amount or 0)
         _cinfo = dict(contract.card_info or {})
         if (_fc + _ft + _fcard) > 0 and not contract.payments.exists():
+            if _fc:
+                check_open(contract.clinic_id, timezone.localdate())
             Payment.objects.create(
                 contract=contract, total=_fc + _ft + _fcard,
                 cash_amount=_fc, transfer_amount=_ft,

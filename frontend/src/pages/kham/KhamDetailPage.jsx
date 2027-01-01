@@ -43,7 +43,7 @@ export default function KhamDetailPage() {
   const [ghi, taiGhi] = useGhiChu(v?.customer), khachH = useKhach(['anh', 'goi', 'bieumau'].includes(tab) ? v?.customer : null), { khach, don } = khachH
   const doiTab = k => { if (k === 'buoi') tai(); setSp(k === 'buoi' ? {} : { tab: k }, { replace: true }) }, sdt = !can('appointments.record') || can('customers.update')
   const buoi = useMemo(() => v && { id: v.id, ngay: ngay(v.scheduled_at), khoa: !v.can_edit || (ketThuc(v) && ngay(v.scheduled_at) !== today()) }, [v?.id, v?.scheduled_at, v?.can_edit, v?.status])
-  const tabs = [{ key: 'buoi', label: 'Buổi này' }, can('charts.read') && { key: 'sodo', label: `Sơ đồ${mocSD ? ` ${mocSD}` : ''}` }, { key: 'anh', label: 'Ảnh' }, { key: 'goi', label: can('contracts.read') ? 'Gói, thanh toán' : 'Gói' }, { key: 'bieumau', label: 'Biểu mẫu' }].filter(Boolean).map(t => ({ ...t, title: 'Buổi khám' }))
+  const tabs = [{ key: 'buoi', label: 'Buổi này' }, can('charts.read') && { key: 'sodo', label: `Sơ đồ${mocSD ? ` ${mocSD}` : ''}` }, { key: 'anh', label: 'Ảnh, video' }, { key: 'goi', label: can('contracts.read') ? 'Gói, thanh toán' : 'Gói' }, { key: 'bieumau', label: 'Biểu mẫu' }].filter(Boolean).map(t => ({ ...t, title: 'Buổi khám' }))
   const page = c => <Page title={can('appointments.reception') ? 'Lễ tân' : 'Lịch hẹn'} groups={[{ key: 'k', label: 'Buổi khám', tabs }]} tab={tabs.some(t => t.key === tab) ? tab : 'buoi'} onTab={doiTab}
     actions={<><Btn onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav('/letan'))}><IconChevronLeft size={16} />Quay lại</Btn>{can('settings.update') && <Btn onClick={() => nav('/cai-dat?trang=buoi-kham')}><IconSettings size={16} />Cài đặt</Btn>}</>}><Body>{c}</Body></Page>
   if (loi === 'quyen') return page(<Empty title="Không xem được buổi khám này">Buổi không còn, hoặc khách ngoài phạm vi bạn được xem.</Empty>)
@@ -92,7 +92,7 @@ export default function KhamDetailPage() {
         {(v.next || v.next_plan) && <Card title="Buổi sau"><div className="kh-bd">{v.next ? <button type="button" className="kh-lnk" onClick={() => nav(`/kham/${v.next.id}`)}>{gio(v.next.at)} {dmy(ngay(v.next.at))}</button> : v.next_plan === 'goi' ? 'Khách chưa chốt ngày, CSKH nhắc đặt lịch.' : 'Không cần hẹn.'}</div></Card>}
         <NhatKy log={v.log} /></div></div>}
     {daMo && can('charts.read') && <div className="kh-stk" hidden={tab !== 'sodo'} style={tab === 'sodo' ? undefined : { display: 'none' }}><SoDo khach={khachGon} buoi={buoi} onDon={lenDon} onDem={setMocSD} /></div>}
-    {['anh', 'goi', 'bieumau'].includes(tab) && (khachH.loi ? <Failed onRetry={khachH.tai} /> : !khach ? <Loading /> : tab === 'anh' ? <AnhTab customer={khach} images={khach.images ?? []} canUpload={can('customers.photos') && v.can_edit} onChanged={khachH.tai} />
+    {['anh', 'goi', 'bieumau'].includes(tab) && (khachH.loi ? <Failed onRetry={khachH.tai} /> : !khach ? <Loading /> : tab === 'anh' ? <AnhTab customer={khach} buoi={v.id} canUpload={can('customers.photos') && v.can_edit} onChanged={khachH.tai} />
       : tab === 'goi' ? <><GoiTheTab customer={khach} contracts={don} canBook={can('appointments.create')} canMoney={can('contracts.read')} onDon={lenDon} />{can('contracts.read') && <TaiChinhTab contracts={don} customer={khach} onChanged={khachH.tai} />}</>
         : <BieuMauTT51Tab customer={khach} appointmentId={id} viewOnly={!v.can_edit} />)}
     {hop?.k === 'form' && <FormLich key={hop.a?.id ?? 'moi'} a={hop.a} khach={hop.a ? undefined : khachGon} moi={hop.moi} onClose={dong} onDone={() => { dong(); nhan() }} />}

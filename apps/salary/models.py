@@ -90,6 +90,8 @@ class MonthlySalary(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                     null=True, blank=True, related_name='approved_salaries')
     approved_at = models.DateTimeField(null=True, blank=True)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='paid_salaries')
+    paid_at = models.DateField(null=True, blank=True)
     calc = models.JSONField(default=dict, blank=True, help_text='Bản chụp quy tắc và từng bước tính lúc tính lương')
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -1,75 +1,18 @@
-import { useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import AppLayout from '../../components/layout/AppLayout'
-import useAuthStore from '../../store/authStore'
-import TelePageView from './views/TelePageView'
-import CustomerFormModal from '../customers/CustomerFormModal'
-import ChotHDModal from '../sale/modals/ChotHDModal'
-import { IconPlus } from '@tabler/icons-react'
+import { getPageStats } from '../../api/tele'
 import { useCan } from '../../store/configStore'
+import HoanSo from '../goi/HoanSo'
+import LichSuGoi from '../goi/LichSuGoi'
+import ManGoi from '../goi/ManGoi'
+import { vnd } from '../lich/chung'
+
+const BASE = {}
+const so = s => [{ k: '', label: 'Tổng data', value: s.total }, { k: 'chua', label: 'Chưa gọi', value: s.chua_goi, tone: 'bl' }, { k: 'nong', label: 'Data nóng', value: s.nong, tone: 'rd' }, { k: 'hen', label: 'Đang hẹn gọi lại', value: s.dang_hen, tone: 'wa' }, { k: 'dat', label: 'Đã đặt lịch', value: s.da_dat, tone: 'ok' },
+  ...(s.round1_value == null ? [] : [{ label: 'Đơn vòng 1', value: vnd(s.round1_value), tien: true }, { label: 'Đã thu vòng 1', value: vnd(s.round1_paid), tone: 'ok', tien: true }, { label: 'Còn nợ vòng 1', value: vnd(s.round1_debt), tone: s.round1_debt > 0 ? 'wa' : '', tien: true }])]
 
 export default function TelePage() {
-  const { user } = useAuthStore()
-  const can = useCan()
-
-  const canTrucPage = can('screen.truc')
-  const canTele     = can('screen.tele')
-
-  const [showNewData, setShowNewData] = useState(false)
-  const [reloadKey, setReloadKey]     = useState(0)
-  const [showChot, setShowChot]       = useState(false)
-
-  const [searchParams] = useSearchParams()
-  const teleAccent = '#0369a1'
-
-  const displayName = user?.display_name || user?.email || ''
-
-  // Trực page đã tách thành màn riêng
-  if (canTrucPage && (!canTele || searchParams.get('mode') === 'truc')) return <Navigate to="/truc-page" replace />
-
-  const NewDataBtn = (
-    <button
-      onClick={() => setShowNewData(true)}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 5,
-        padding: '6px 14px', borderRadius: 7, border: 'none',
-        background: teleAccent, color: '#fff',
-        fontSize: 12, fontWeight: 600, cursor: 'pointer',
-      }}
-    >
-      <IconPlus size={14} stroke={2.5} />
-      Nhập data mới
-    </button>
-  )
-
-  const topbarActions = (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      {can('customers.create') && NewDataBtn}
-    </div>
-  )
-
-  return (
-    <AppLayout
-      title="Tele"
-      meta={displayName}
-      actions={topbarActions}
-      bare
-    >
-      {/* Tele */}
-      {canTele && (
-        <TelePageView
-          onNewData={() => setShowNewData(true)}
-          reloadKey={reloadKey}
-        />
-      )}
-
-      {showNewData && (
-        <CustomerFormModal
-          onClose={() => setShowNewData(false)}
-          onSaved={() => { setReloadKey(k => k + 1); setShowNewData(false) }}
-        />
-      )}
-      {showChot && <ChotHDModal onClose={() => setShowChot(false)} onDone={() => setShowChot(false)} />}
-    </AppLayout>
-  )
+  const can = useCan(), [params] = useSearchParams()
+  if (can('screen.truc') && (!can('screen.tele') || params.get('mode') === 'truc')) return <Navigate to="/truc-page" replace />      // Trực page đã là màn riêng
+  const them = [can('leads.call') && { key: 'goi', label: 'Lịch sử gọi', node: () => <LichSuGoi dept="tele" /> }, can('leads.return') && { key: 'hoan', label: 'Hoàn số', node: ({ doi }) => <HoanSo onDem={doi} /> }].filter(Boolean)
+  return <ManGoi dept="tele" title="Tele" ten={['Data của tôi', 'Tất cả data']} base={BASE} laySo={getPageStats} soOf={so} them={them} demThem={d => ({ hoan: d.returns })} />
 }

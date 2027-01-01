@@ -1,32 +1,13 @@
-import { useState } from 'react'
-import useAuthStore from '../../store/authStore'
-import AppLayout from '../../components/layout/AppLayout'
-import CskhPageView from './views/CskhPageView'
-import CustomerFormModal from '../customers/CustomerFormModal'
+import { getCskhStats } from '../../api/cskh'
+import { useCan } from '../../store/configStore'
+import LichSuGoi from '../goi/LichSuGoi'
+import ManGoi from '../goi/ManGoi'
 
-const ACCENT  = '#be185d'
+const BASE = { is_customer: true }
+const so = (s, lead) => [{ k: '', label: lead ? 'Tổng khách' : 'Khách của tôi', value: s.total }, { k: 'can', label: 'Cần liên hệ', value: s.can, tone: 'wa' }, { k: 'theo', label: 'Đang theo liệu trình', value: s.dang_theo, tone: 'bl' }, { k: 'kn', label: 'Khiếu nại', value: s.khieu_nai, tone: 'rd' }, { k: 'het', label: 'Sắp hết gói', value: s.sap_het, tone: 'wa' },
+  { label: 'Lịch hẹn hôm nay', value: s.cham_soc_today }]
 
 export default function CskhPage() {
-  const user = useAuthStore(s => s.user)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [showForm, setShowForm]   = useState(false)
-
-  const displayName = user?.display_name || user?.email || ''
-
-  return (
-    <AppLayout
-      title="CSKH"
-      meta={displayName}
-      bare
-    >
-      <CskhPageView reloadKey={reloadKey} />
-
-      {showForm && (
-        <CustomerFormModal
-          onClose={() => setShowForm(false)}
-          onSaved={() => { setReloadKey(k => k + 1); setShowForm(false) }}
-        />
-      )}
-    </AppLayout>
-  )
+  const can = useCan()
+  return <ManGoi dept="cskh" title="CSKH" ten={['Khách của tôi', 'Tất cả khách']} base={BASE} laySo={getCskhStats} soOf={so} them={[can('care.call') && { key: 'goi', label: 'Lịch sử gọi', node: () => <LichSuGoi dept="cskh" /> }].filter(Boolean)} />
 }

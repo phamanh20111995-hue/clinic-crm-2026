@@ -20,6 +20,7 @@ from apps.duyet.services import build_chain, can_act, notify
 from apps.quyen.services import can
 from config.media import media_name
 from . import budget, cashbook
+from .cashday import check_open, clinic_of
 from .models import CashDeposit, ExpenseApproval, ExpensePayout, ExpenseRequest
 
 
@@ -181,6 +182,23 @@ def _paid_by_signer(user, e):
     return get_setting('pay.expense_separate') and e.approvals.filter(approver=user, status='duyet').exists()
 
 
+def _pay_supplier(e, user, amount, method, day):
+    """Phiếu trả nhà cung cấp chi xong thì trừ vào công nợ của họ."""
+    if e.supplier_id:
+        from apps.inventory.models import SupplierPayment
+        SupplierPayment.objects.create(supplier_id=e.supplier_id, amount=amount, method='cash' if method == 'cash' else 'transfer', date=day, expense=e, note=e.code, created_by=user)
+
+
+def _supplier(raw):
+    from apps.inventory.models import Supplier
+    if not raw:
+        return None
+    s = Supplier.objects.filter(pk=raw).first() if str(raw).isdigit() else None
+    if not s:
+        raise ValidationError({'detail': 'Không tìm thấy nhà cung cấp.'})
+    return s
+
+
 def _why_not(user, e, step):
     if step and user.id == e.requested_by_id:
         return 'Không tự duyệt đề xuất của mình được.'
@@ -211,6 +229,8 @@ def _expense_row(e, user=None):
         'category_label': e.get_category_display(),
         'program': e.program_id,
         'program_name': e.program.name if e.program_id else '',
+        'supplier': e.supplier_id,
+        'supplier_name': e.supplier.name if e.supplier_id else '',
         'plan_month': e.plan_month.isoformat()[:7] if e.plan_month else '',
         'title': e.title,
         'reason': e.reason,
@@ -281,6 +301,7 @@ def expense_list_create(request):
                 clinic_id=d.get('clinic_id') or None,
                 category=category,
                 program=_program(d.get('program')),
+                supplier=_supplier(d.get('supplier')),
                 plan_month=month,
                 title=title,
                 reason=d.get('reason', ''),
@@ -311,7 +332,7 @@ def expense_list_create(request):
         return Response(_expense_row(e, request.user), status=201)
 
     # GET
-    qs = ExpenseRequest.objects.select_related('clinic', 'requested_by', 'paid_by', 'advance_for', 'program').prefetch_related('approvals__approver', 'payouts__paid_by').filter(is_deleted=False)
+    qs = ExpenseRequest.objects.select_related('clinic', 'requested_by', 'paid_by', 'advance_for', 'program', 'supplier').prefetch_related('approvals__approver', 'payouts__paid_by').filter(is_deleted=False)
     status = request.query_params.get('status')
     category = request.query_params.get('category')
     clinic_id = request.query_params.get('clinic_id')
@@ -424,6 +445,8 @@ def expense_pay(request, pk):
         d = timezone.datetime.strptime(paid_at, '%Y-%m-%d').date()
     except (ValueError, TypeError):
         d = timezone.localdate()
+    if (request.data.get('paid_method') or e.payment_method) == 'cash':
+        check_open(e.clinic_id, d)
     e.status = 'da_chi'
     e.paid_by = request.user
     e.paid_at = d
@@ -434,6 +457,7 @@ def expense_pay(request, pk):
     if new_ct:
         e.chung_tu = (e.chung_tu or []) + _docs(new_ct)
     e.save(update_fields=['status', 'paid_by', 'paid_at', 'paid_method', 'paid_note', 'chung_tu'])
+    _pay_supplier(e, request.user, e.amount, e.paid_method, d)
     log(request.user, 'expense.pay', e, summary=f'Ghi chi {e.code}, {int(e.amount):,}đ'.replace(',', '.'))
     _notify_user(e.requested_by, f'Đề xuất chi {e.code} đã được chi', body=e.title,
                  data={'kind': 'expense', 'expense_id': e.id})
@@ -481,6 +505,7 @@ def expense_edit(request, pk):
         e.payee_qr = d.get('payee_qr', e.payee_qr)
         e.due_date = _parse_date(d.get('due_date')) or e.due_date
         e.is_urgent = bool(d.get('is_urgent', e.is_urgent))
+        e.supplier = _supplier(d['supplier']) if 'supplier' in d else e.supplier
         e.so_ky = int(d.get('so_ky') or e.so_ky or 0)
         e.ky_dau = _parse_date(d.get('ky_dau')) or e.ky_dau
         e.chung_tu = _docs(d['chung_tu'] or []) if 'chung_tu' in d else e.chung_tu
@@ -548,11 +573,14 @@ def expense_payout_pay(request, pk):
         po.paid_at = timezone.datetime.strptime(paid_at, '%Y-%m-%d').date()
     except (ValueError, TypeError):
         po.paid_at = timezone.localdate()
+    if (request.data.get('method') or po.method) == 'cash':
+        check_open(e.clinic_id, po.paid_at)
     po.status = 'da_chi'
     po.paid_by = request.user
     po.method = request.data.get('method') or po.method
     po.note = request.data.get('note', '')
     po.save()
+    _pay_supplier(e, request.user, po.amount, po.method, po.paid_at)
     log(request.user, 'expense.pay', e, summary=f'Ghi chi {e.code} kỳ {po.ky_no}/{e.so_ky}, {int(po.amount):,}đ'.replace(',', '.'))
     if not e.payouts.filter(status='cho_chi').exists():
         e.status = 'da_chi'
@@ -568,16 +596,21 @@ def cash_book(request):
     if not can(request.user, 'cashbook.manage'):
         return Response({'detail': 'Bạn không có quyền xem sổ quỹ.'}, status=403)
     start, end = _parse_date(request.query_params.get('from')), _parse_date(request.query_params.get('to'))
-    clinic_id = _num(request.query_params.get('clinic_id')) or None
+    clinic_id = clinic_of(request.user, request.query_params.get('clinic_id'))
     first, anchor = cashbook.opening(start, clinic_id)
     rows = cashbook.rows(clinic_id, start, end)
     t = {k: sum(r['amount'] for r in rows if r['kind'] == k) for k in cashbook.SIGN}
     t['hoan'] += t.pop('hoan_don')
     change = cashbook.total(rows)
+    left = cashbook.balance(end, clinic_id) if end else first + change      # giua ky co dem ket thi theo so dem
+    if end and cashbook.recons(clinic_id).filter(date=end, is_closed=True).exists():
+        left = int(cashbook.recons(clinic_id).filter(date=end, is_closed=True).first().tien_dem)
     return Response({
+        'clinic_id': clinic_id,
         'rows': [{**r, 'date': r['date'].isoformat()} for r in rows],
-        'summary': {'so_du_dau': first, **{f'tong_{k}': v for k, v in t.items()}, 'ton_cuoi': first + change,
-                    'chenh': change + t['nop'], 'anchor_date': anchor.date.isoformat() if anchor else None},
+        'summary': {'so_du_dau': first, **{f'tong_{k}': v for k, v in t.items()}, 'ton_cuoi': left,
+                    'chenh': change + t['nop'], 'lech_dem': left - first - change, 'anchor_date': anchor.date.isoformat() if anchor else None,
+                    'limit': get_setting('cash.limit', clinic_id)},
     })
 
 
@@ -586,9 +619,9 @@ def cash_book(request):
 def cash_deposit(request):
     """Phieu nop quy ngan hang. GET: danh sach gan day. POST {date, amount, bank_note, note, clinic_id}."""
     if not can(request.user, 'cashbook.manage'):
-        return Response({'detail': 'Khong co quyen.'}, status=403)
+        return Response({'detail': 'Bạn không có quyền ghi sổ quỹ.'}, status=403)
     if request.method == 'GET':
-        qs = CashDeposit.objects.select_related('clinic', 'deposited_by').all()[:100]
+        qs = CashDeposit.objects.select_related('clinic', 'deposited_by').filter(cashbook.clinic_q('clinic_id', clinic_of(request.user, request.query_params.get('clinic_id'))))[:100]
         return Response([{
             'id': d.id, 'date': d.date.isoformat(), 'amount': int(d.amount),
             'bank_note': d.bank_note, 'note': d.note,
@@ -598,10 +631,14 @@ def cash_deposit(request):
     data = request.data or {}
     amount = _num(data.get('amount'))
     if amount <= 0:
-        return Response({'detail': 'So tien nop phai lon hon 0.'}, status=400)
+        return Response({'detail': 'Số tiền nộp phải lớn hơn 0.'}, status=400)
+    clinic_id, day = clinic_of(request.user, data.get('clinic_id')), _parse_date(data.get('date')) or timezone.localdate()
+    if day > timezone.localdate():
+        return Response({'detail': 'Ngày nộp không được sau hôm nay.'}, status=400)
+    check_open(clinic_id, day)
     d = CashDeposit.objects.create(
-        clinic_id=data.get('clinic_id') or None,
-        date=_parse_date(data.get('date')) or timezone.localdate(),
+        clinic_id=clinic_id,
+        date=day,
         amount=amount,
         bank_note=data.get('bank_note', ''),
         note=data.get('note', ''),

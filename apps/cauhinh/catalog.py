@@ -43,6 +43,31 @@ def _lead_data(d, item):
     return {'queue': True if item and item.code == 'chua_goi' else _flag(d, 'queue')}
 
 
+CALL_KINDS = ('talk', 'miss', 'wrong', 'issue', 'return')
+NEXT_KINDS = ('book', 'again', 'order', 'lost', 'none')
+CALL_DEPTS = ('tele', 'sale', 'cskh')
+
+
+def _call_data(kinds):
+    """kind: phần mềm làm gì tiếp (mục có sẵn thì khoá) · depts: bộ phận nào thấy · status: Tele ghi thì đổi trạng thái data sang mã này."""
+    def clean(d, item):
+        kind = item.data['kind'] if item and item.is_system else d.get('kind')
+        if kind not in kinds:
+            raise ValueError('Chọn cách xử lý.')
+        depts = d.get('depts')
+        if not isinstance(depts, list) or not depts or any(x not in CALL_DEPTS for x in depts):
+            raise ValueError('Chọn ít nhất một bộ phận.')
+        status = d.get('status') or ''
+        if status and not django_apps.get_model('cauhinh', 'CatalogItem').objects.filter(kind='lead_status', code=status).exists():
+            raise ValueError('Trạng thái data không có trong danh mục.')
+        return {'kind': kind, 'depts': [x for x in CALL_DEPTS if x in depts], 'status': status}
+    return clean
+
+
+def _calls(**f):
+    return django_apps.get_model('customers', 'CallHistory').objects.filter(**f).count()
+
+
 def _partner_data(d, item):
     """type: vay thì chờ giải ngân, thẻ thì tiền về ngay · days: số ngày làm việc · skip: thứ không chuyển tiền."""
     if d.get('type') not in ('vay_tieu_dung', 'the_tin_dung'):
@@ -349,6 +374,39 @@ def _dept(code, name, roles, take, *types):
     return _s(code, name, system=code in ('mkt', 'cskh'), roles=roles, who=None, take=take, types=list(types))
 
 
+PHOTO_GUIDES = ('mat', 'trai45', 'phai45', 'trai90', 'phai90', 'than', 'khong')
+
+
+def _angle_data(d, item):
+    guide = d.get('guide', item.data.get('guide', 'khong') if item else 'khong')
+    if guide not in PHOTO_GUIDES:
+        raise ValueError('Khung ngắm không hợp lệ.')
+    return {'guide': guide}
+
+
+def _set_data(d, item):
+    """angles: các góc phải chụp, theo thứ tự."""
+    from .models import CatalogItem
+    angles, have = d.get('angles', item.data.get('angles') if item else None), set(CatalogItem.objects.filter(kind='photo_angle').values_list('code', flat=True))
+    if not isinstance(angles, list) or not angles or len(angles) > 12 or len(set(angles)) != len(angles) or not all(a in have for a in angles):
+        raise ValueError('Chọn từ 1 đến 12 góc chụp, không trùng nhau.')
+    return {'angles': angles}
+
+
+def _set_busy(item):
+    from .services import get_setting
+    return 'Đang là bộ góc mặc định. Đổi bộ mặc định trước.' if get_setting('photo.default_set') == item.code else ''
+
+
+def _in_sets(code):
+    from .models import CatalogItem
+    return sum(code in i.data.get('angles', []) for i in CatalogItem.objects.filter(kind='photo_set'))
+
+
+def _photos(**kw):
+    return django_apps.get_model('customers', 'CustomerImage').all_objects.filter(**kw).count()
+
+
 def _st(key, name, dept, hours, kind='lam', cond='', strict=False, shoot=False, src=False):
     """hours: số giờ làm; None là 1 ngày."""
     return {'key': key, 'name': name, 'dept': dept, 'time': hours or 1, 'unit': 'gio' if hours else 'ngay', 'src': src, 'kind': kind, 'cond': cond, 'strict': strict, 'shoot': shoot}
@@ -402,14 +460,44 @@ KINDS = {
         _s('sai_so', 'Sai số', '#b91c1c', True, queue=False), _s('tu_choi', 'Từ chối', '#b91c1c', queue=False),
         _s('hoan_so', 'Hoàn số', '#c2410c', True, queue=False), _s('dat_lich', 'Đặt lịch', '#15803d', True, queue=False),
         _s('hen_goi', 'Hẹn gọi lại', '#a16207', queue=True), _s('can_tv', 'Cần tư vấn thêm', '#a16207', queue=True),
-        _s('khong_qt', 'Không quan tâm', '#6b7280', queue=False),
+        _s('khong_qt', 'Không quan tâm', '#6b7280', queue=False), _s('khong_ll', 'Không liên lạc được', '#6b7280', True, queue=False),
         _s('cho_phan_cskh', 'Chờ phân CSKH', '#7c3aed', True, queue=False), _s('dang_cham_soc', 'Đang chăm sóc', '#7c3aed', True, queue=False),
     ), used=lambda i: _customers(status=i.code), has_color=True, clean_data=_lead_data),
+    'call_result': Kind('Kết quả gọi', (
+        _s('nghe', 'Đã nghe máy', '', True, kind='talk', depts=['tele', 'sale'], status=''), _s('on', 'Khách ổn', '', True, kind='talk', depts=['cskh'], status=''),
+        _s('van_de', 'Có vấn đề', '', True, kind='issue', depts=['cskh'], status=''), _s('khong_nghe', 'Không nghe', '', True, kind='miss', depts=['tele', 'sale', 'cskh'], status='khong_nghe'),
+        _s('thue_bao', 'Thuê bao', kind='miss', depts=['tele', 'sale', 'cskh'], status='thue_bao'), _s('sai_so', 'Sai số', kind='wrong', depts=['tele'], status='sai_so'),
+        _s('hoan_so', 'Xin hoàn số', '', True, kind='return', depts=['tele'], status='hoan_so'),
+    ), used=lambda i: _calls(result=i.code), clean_data=_call_data(CALL_KINDS)),
+    'call_next': Kind('Bước tiếp theo sau khi gọi', (
+        _s('dat_lich', 'Đặt lịch', '', True, kind='book', depts=['tele', 'sale', 'cskh'], status='dat_lich'), _s('hen_goi', 'Hẹn gọi lại', '', True, kind='again', depts=['tele', 'sale', 'cskh'], status='hen_goi'),
+        _s('can_tv', 'Cần tư vấn thêm', kind='again', depts=['tele'], status='can_tv'), _s('len_don', 'Lên đơn', '', True, kind='order', depts=['sale', 'cskh'], status=''),
+        _s('khong_qt', 'Không quan tâm', kind='lost', depts=['tele'], status='khong_qt'), _s('khong_mua', 'Không mua nữa', kind='lost', depts=['sale'], status=''),
+        _s('xong', 'Không cần làm gì thêm', kind='none', depts=['cskh'], status=''),
+    ), used=lambda i: _calls(consult_result=i.code), clean_data=_call_data(NEXT_KINDS)),
+    'lost_reason': Kind('Lý do không mua', (
+        _s('gia_cao', 'Giá cao'), _s('o_xa', 'Ở xa'), _s('noi_khac', 'Đã làm nơi khác'), _s('het_nhu_cau', 'Hết nhu cầu'),
+    ), used=lambda i: _calls(reason=i.code)),
     'expense': Kind('Loại chi', (
         _s('co_so', 'Chi phí cơ sở / chi nhánh'), _s('vat_tu', 'Vật tư / thuốc'), _s('van_phong_pham', 'Văn phòng phẩm'),
         _s('tele', 'Tele / Data'), _s('mkt', 'Marketing'), _s('cskh', 'CSKH'), _s('sale', 'Sale'),
         _s('nap_ads', 'Nạp tài khoản quảng cáo', system=True), _s('hoa_don_vat', 'Lấy hóa đơn VAT về công ty'), _s('luong_ung', 'Tạm ứng / lương', system=True), _s('khac', 'Khác', system=True),
     ), used=lambda i: django_apps.get_model('contracts', 'ExpenseRequest').objects.filter(category=i.code, is_deleted=False).count()),
+    'photo_angle': Kind('Góc chụp', (
+        _s('chinh_dien', 'Chính diện', guide='mat'), _s('trai_45', 'Nghiêng trái 45 độ', guide='trai45'), _s('phai_45', 'Nghiêng phải 45 độ', guide='phai45'),
+        _s('trai_90', 'Nghiêng trái 90 độ', guide='trai90'), _s('phai_90', 'Nghiêng phải 90 độ', guide='phai90'),
+        _s('than_truoc', 'Thân trước', guide='than'), _s('than_sau', 'Thân sau', guide='than'), _s('can_canh', 'Cận cảnh vùng', guide='khong'),
+    ), used=lambda i: _photos(angle=i.code) + _in_sets(i.code), clean_data=_angle_data),
+    'photo_set': Kind('Bộ góc chụp', (
+        _s('mat', 'Mặt cơ bản', angles=['chinh_dien', 'trai_45', 'phai_45']), _s('seo', 'Mặt đủ 5 góc', angles=['chinh_dien', 'trai_45', 'phai_45', 'trai_90', 'phai_90']),
+        _s('co_the', 'Cơ thể', angles=['than_truoc', 'than_sau']), _s('vung', 'Một vùng nhỏ', angles=['can_canh']),
+    ), used=lambda i: django_apps.get_model('services', 'Service').objects.filter(photo_set=i.code).count(), clean_data=_set_data, busy=_set_busy),
+    'cash_in': Kind('Loại thu khác', (
+        _s('dau_quy', 'Bỏ tiền đầu quỹ'), _s('hoan_ung', 'Nhân viên hoàn tạm ứng'), _s('rut_nh', 'Rút tiền ngân hàng về két'), _s('khac', 'Khác', system=True),
+    ), used=lambda i: django_apps.get_model('contracts', 'CashEntry').objects.filter(kind=i.code).count()),
+    'tax_group': Kind('Nhóm thuế', (
+        _s('chua_benh', 'Chữa bệnh', system=True), _s('tham_my', 'Thẩm mỹ', system=True), _s('ban_hang', 'Bán hàng', system=True),
+    ), used=lambda i: django_apps.get_model('services', 'Service').objects.filter(tax_group=i.code).count() + django_apps.get_model('inventory', 'Product').objects.filter(tax_group=i.code).count()),
     'instal_partner': Kind('Bên trả góp', tuple(
         _s(code, name, type='vay_tieu_dung', days=1, skip=[4, 5, 6]) for code, name in (
             ('home_credit', 'Home Credit'), ('fe_credit', 'FE Credit'), ('hd_saison', 'HD Saison'), ('mcredit', 'Mcredit'),
@@ -589,6 +677,9 @@ def seed_catalogs(sender=None, using='default', **kwargs):
             i.save(using=using, update_fields=['data'])
     if CatalogItem.objects.using(using).filter(kind='expense').exists() and not CatalogItem.objects.using(using).filter(kind='expense', code='nap_ads').exists():
         CatalogItem.objects.using(using).create(kind='expense', code='nap_ads', name='Nạp tài khoản quảng cáo', is_system=True, order=50, data={})
+    leads = CatalogItem.objects.using(using).filter(kind='lead_status')
+    if leads.exists() and not leads.filter(code='khong_ll').exists():                    # bản cũ chưa có trạng thái này
+        CatalogItem.objects.using(using).create(kind='lead_status', code='khong_ll', name='Không liên lạc được', color='#6b7280', is_system=True, order=50, data={'queue': False})
     for kind, k in KINDS.items():
         if CatalogItem.objects.using(using).filter(kind=kind).exists():
             continue

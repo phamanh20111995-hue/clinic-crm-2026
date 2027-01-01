@@ -13,6 +13,8 @@ from rest_framework.serializers import BooleanField, DateField
 from apps.audit.services import diff, log
 from apps.cauhinh.services import catalog_items, catalog_name, get_setting
 from apps.chat.notifications import notify_event
+from apps.customers.models import PhotoRequest
+from apps.customers.photos import consent_of as photo_consent
 from apps.quyen.registry import OWNER
 from apps.quyen.services import can
 from apps.quyen.views import needs
@@ -52,7 +54,7 @@ def consent_state(a):
     if not a.has_customer:
         return ''
     if not a.consent_until:
-        return 'missing'
+        return 'ok' if a.consent_open else 'missing'
     left = (a.consent_until - timezone.localdate()).days
     return 'dead' if left < 0 else 'soon' if left <= get_setting('mkt.consent_soon') else 'ok'
 
@@ -80,7 +82,7 @@ def _url(v, request):
 
 
 def asset_brief(a):
-    return {'id': a.pk, 'name': a.name, 'kind': a.kind, 'consent': consent_state(a), 'consent_until': a.consent_until}
+    return {'id': a.pk, 'name': a.name, 'kind': a.kind, 'consent': consent_state(a), 'consent_until': a.consent_until, 'consent_open': a.consent_open}
 
 
 def _doctor(user, team):
@@ -196,8 +198,15 @@ def _save(a, d):
             a.consent_until = DateField().run_validation(d.get('consent_until')) if d.get('consent_until') else None
         except ValidationError:
             fail('Ngày hết hạn không hợp lệ.')
+    if 'consent_open' in d:
+        a.consent_open = _flag(d.get('consent_open'))
     if not a.has_customer:
-        a.consent_until = None
+        a.consent_until, a.consent_open = None, False
+    if a.consent_until:
+        a.consent_open = False
+    if a.pk and PhotoRequest.objects.filter(asset=a, status='duyet').exists():
+        c = photo_consent(PhotoRequest.objects.get(asset=a).customer_id)
+        a.has_customer, a.consent_until, a.consent_open = True, c.until if c else None, bool(c and not c.until)     # theo phiếu khách ký, không sửa tay
     a.save()
 
 
@@ -277,6 +286,8 @@ def asset_action(request, pk, action):
             v = add_version(a, user, request.FILES.get('file'), request.data.get('link'), request.data.get('text'), team)
             log(user, 'mkt.asset.edit', a, summary=f'{a.name}: thêm bản {v.no}')
         elif action in ('off', 'on'):
+            if action == 'on' and PhotoRequest.objects.filter(asset=a, status='go').exists():
+                fail('Khách đã rút lại đồng ý nên không dùng lại ảnh này được.')
             a.is_active = action == 'on'
             a.save(update_fields=['is_active'])
             log(user, 'mkt.asset.edit', a, summary=f'{a.name}: {"dùng lại" if a.is_active else "ngừng dùng"}')

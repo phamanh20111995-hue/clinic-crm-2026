@@ -1,0 +1,38 @@
+/* Hoá đơn đã xuất bên MISA, ghi số vào đúng đơn. Đơn khách yêu cầu mà chưa xuất luôn nổi lên đầu. */
+import { useState } from 'react'
+import toast from 'react-hot-toast'
+import { getInvoices, saveInvoice, voidInvoice, wantInvoice } from '../../../api/payments'
+import TimeFilter from '../../../components/common/TimeFilter'
+import useTimeRange from '../../../components/common/useTimeRange'
+import { Body, Btn, Check, Failed, Field, Kpis, Loading, Menu, Modal, Search, Seg, Tag } from '../../../components/khung'
+import OrderNo from '../../../components/orders/OrderNo'
+import { Bang, Khach, LyDo, Tien, co, homNay, mang, ngayVN, tien, tong, useTai, vnd } from '../chung'
+
+const TT = { yeu_cau: ['Khách yêu cầu', 'rd'], thieu: ['Xuất chưa đủ tiền', 'wa'], chua: ['Chưa xuất', ''], xong: ['Đã xuất', 'ok'] }, XEP = { yeu_cau: 0, thieu: 1, chua: 2, xong: 3 }
+export default function HoaDon() {
+  const t = useTimeRange('kt-hoadon', { def: 'mo' }), [st, setSt] = useState(''), [q, setQ] = useState(''), [hop, setHop] = useState(null), [d, tai, hong] = useTai(() => getInvoices(t.params).then(mang), JSON.stringify(t.params))
+  if (hong) return <Body><Failed onRetry={tai} /></Body>
+  if (!d) return <Body><Loading /></Body>
+  const du = r => r.paid && r.state === 'chua', khop = k => (k === 'du' ? d.filter(du) : k ? d.filter(r => r.state === k) : d), rows = khop(st).filter(r => co(q, r.contract_no, r.customer_name, r.info?.buyer, r.info?.tax_code, ...r.invoices.map(i => i.number))), noi = (r, f) => r.invoices.map(f).filter(Boolean).join(', ')
+  const cot = [{ key: 'ma', label: 'Mã đơn', lock: true, sort: r => r.contract_no, render: r => <OrderNo id={r.id} no={r.contract_no} onChanged={tai} /> }, { key: 'ngay', label: 'Ngày duyệt', sort: r => r.date, x: r => ngayVN(r.date), render: r => ngayVN(r.date) }, { key: 'kh', label: 'Khách hàng', min: 150, sort: r => r.customer_name, render: r => <Khach id={r.customer_id} ten={r.customer_name} phu={r.info?.buyer} /> }, { key: 'mst', label: 'Mã số thuế', x: r => noi(r, i => i.tax_code) || r.info?.tax_code, render: r => noi(r, i => i.tax_code) || r.info?.tax_code || '—' }, tien('tong', 'Tiền đơn', r => r.amount), tien('vat', 'Thuế ước tính', r => r.vat), { key: 'so', label: 'Số hoá đơn', x: r => noi(r, i => i.number), render: r => (r.invoices.length ? r.invoices.map(i => <div key={i.id}>{i.file ? <a className="kh-lnk" href={i.file} target="_blank" rel="noreferrer">{i.number}</a> : <b>{i.number}</b>} <span className="kh-mu kh-sm">{ngayVN(i.date)}</span></div>) : '—') }, tien('hd', 'Tiền trên hoá đơn', r => tong(r.invoices, 'amount'), { render: r => (r.invoices.length ? vnd(tong(r.invoices, 'amount')) : '—') }), { key: 'st', label: 'Trạng thái', sort: r => XEP[r.state] * 2 + (du(r) ? 0 : 1), x: r => TT[r.state][0], render: r => <><Tag plain tone={du(r) ? 'wa' : TT[r.state][1]}>{TT[r.state][0]}</Tag>{du(r) && <div className="kh-mu kh-sm">khách đã trả đủ</div>}</> }]
+  const the = (k, label, tone) => ({ label, value: khop(k).length, sub: vnd(tong(khop(k), 'amount')), tone: khop(k).length ? tone : '', onClick: () => setSt(st === k ? '' : k) })
+  return <Body>
+    <Kpis items={[the('yeu_cau', 'Khách yêu cầu, chưa xuất', 'rd'), the('du', 'Đã trả đủ, chưa xuất', 'wa'), the('thieu', 'Xuất chưa đủ tiền', 'wa'), the('xong', 'Đã xuất', 'ok')]} />
+    <div className="kh-fx"><Seg label="Trạng thái" value={st} onChange={setSt} options={[['', 'Tất cả'], ['yeu_cau', 'Khách yêu cầu'], ['du', 'Đã trả đủ, chưa xuất'], ['thieu', 'Chưa đủ tiền'], ['xong', 'Đã xuất']]} /><Search value={q} onChange={setQ} placeholder="Tìm đơn, khách, số hoá đơn" /><TimeFilter t={t} /></div>
+    <Bang ten="hoa-don" sort="st" columns={cot} rows={rows} empty="Không có đơn nào khớp." actions={r => <span className="kh-fx" style={{ flexWrap: 'nowrap', justifyContent: 'flex-end' }}>{r.state !== 'xong' && <Btn s p onClick={() => setHop({ ghi: r })}>Ghi số</Btn>}<Menu label={`Thao tác hoá đơn đơn ${r.contract_no}`} items={[[r.info?.want ? 'Sửa thông tin xuất hoá đơn' : 'Khách yêu cầu xuất hoá đơn', () => setHop({ want: r })], r.state === 'xong' && ['Ghi thêm hoá đơn', () => setHop({ ghi: r })], ...r.invoices.map(i => [`Bỏ hoá đơn ${i.number}`, () => setHop({ bo: i, r })])]} /></span>} />
+    {hop?.ghi && <GhiSo r={hop.ghi} onClose={() => setHop(null)} onDone={tai} />}
+    {hop?.want && <YeuCau r={hop.want} onClose={() => setHop(null)} onDone={tai} />}
+    {hop?.bo && <LyDo title={`Bỏ hoá đơn ${hop.bo.number}`} submitText="Bỏ hoá đơn" danger note={`Đơn ${hop.r.contract_no} trở lại chưa xuất. Phần mềm chỉ bỏ số đã ghi, hoá đơn bên MISA phải huỷ hoặc điều chỉnh riêng.`} onClose={() => setHop(null)} onSubmit={async reason => { await voidInvoice(hop.bo.id, { reason }); toast.success('Đã bỏ hoá đơn'); tai() }} />}
+  </Body>
+}
+function GhiSo({ r, onClose, onDone }) {
+  const da = tong(r.invoices, 'amount'), con = Math.max(0, r.amount - da), [f, setF] = useState({ number: '', date: homNay(), amount: con, vat: r.amount ? Math.round(r.vat * con / r.amount) : 0, buyer: r.info?.buyer || r.customer_name, tax_code: r.info?.tax_code ?? '' }), [file, setFile] = useState(null), set = v => setF(o => ({ ...o, ...v }))
+  const luu = async () => { const d = new FormData(); Object.entries(f).forEach(([k, v]) => d.append(k, v)); if (file) d.append('file', file); await saveInvoice(r.id, d); toast.success('Đã ghi số hoá đơn'); onDone() }
+  return <Modal title={`Ghi số hoá đơn cho ${r.contract_no}`} width={600} ready={!!f.number.trim() && f.amount > 0 && f.vat < f.amount && !!f.date && f.date <= homNay()} onClose={onClose} onSubmit={luu}>
+    <div className="kh-g2"><Field label="Số hoá đơn" need><input autoFocus className="kh-in" maxLength={40} value={f.number} onChange={e => set({ number: e.target.value })} /></Field><Field label="Ngày xuất" need><input type="date" className="kh-in" max={homNay()} value={f.date} onChange={e => set({ date: e.target.value })} /></Field><Field label="Tổng tiền trên hoá đơn" need help={f.amount && f.amount !== con ? `Đơn còn ${vnd(con)} chưa xuất` : undefined}><Tien value={f.amount} onChange={amount => set({ amount })} /></Field><Field label="Trong đó thuế GTGT" help="Điền sẵn theo mức đang đặt, sửa theo hoá đơn"><Tien value={f.vat} onChange={vat => set({ vat })} /></Field><Field label="Tên người mua"><input className="kh-in" maxLength={200} value={f.buyer} onChange={e => set({ buyer: e.target.value })} /></Field><Field label="Mã số thuế"><input className="kh-in" maxLength={20} value={f.tax_code} onChange={e => set({ tax_code: e.target.value })} /></Field></div>
+    <div className="kh-fx"><label className="kh-btn">{file ? 'Đổi tệp' : 'Đính kèm hoá đơn'}<input type="file" hidden accept=".pdf,.xml,.jpg,.jpeg,.png" aria-label="Tệp hoá đơn" onChange={e => setFile(e.target.files[0] ?? null)} /></label><span className="kh-mu">{file?.name ?? 'PDF, XML hoặc ảnh, tối đa 10MB'}</span></div></Modal>
+}
+function YeuCau({ r, onClose, onDone }) {
+  const i = r.info ?? {}, [f, setF] = useState({ want: i.want ?? true, buyer: i.buyer || r.customer_name, tax_code: i.tax_code ?? '', address: i.address ?? '', email: i.email ?? '' }), set = v => setF(o => ({ ...o, ...v })), o = (k, l) => <Field label={l}><input className="kh-in" maxLength={200} value={f[k]} onChange={e => set({ [k]: e.target.value })} /></Field>
+  return <Modal title={`Thông tin xuất hoá đơn, đơn ${r.contract_no}`} width={560} onClose={onClose} onSubmit={async () => { await wantInvoice(r.id, f); toast.success('Đã lưu'); onDone() }}><Check checked={f.want} onChange={want => set({ want })}>Khách yêu cầu xuất hoá đơn</Check><div className="kh-g2">{o('buyer', 'Tên người mua')}{o('tax_code', 'Mã số thuế')}{o('address', 'Địa chỉ')}{o('email', 'Email nhận hoá đơn')}</div></Modal>
+}

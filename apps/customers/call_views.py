@@ -1,182 +1,174 @@
-"""
-/api/calls/* — Luồng Tele theo CLAUDE.md:
-  Hàng chờ → Ghi KQ → Hoàn số → Lead Tele duyệt
-"""
-from rest_framework import generics, status
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django.utils import timezone
+"""/api/calls/*: việc gọi khách của Tele, Sale, CSKH và hoàn số. Luật nằm ở calling.py."""
 from django.db import transaction
-from rest_framework.exceptions import ValidationError
+from django.db.models import Avg, Count, Q
+from django.utils import timezone
+from rest_framework import generics
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
-from apps.cauhinh.services import check_catalog_code, codes_with
-from apps.quyen.services import can, customer_in_scope, customer_q, scope
-from .models import Customer, CallHistory, ReturnRequest
-from .serializers import CallHistorySerializer, ReturnRequestSerializer
+from apps.audit.services import log
+from apps.cauhinh.period import in_period
+from apps.cauhinh.services import catalog_name, get_setting
+from apps.chat.notifications import notify_event
+from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
+from . import calling
+from .models import CallHistory, Customer, ReturnRequest
+from .pagination import CustomerPagination
+from .serializers import ReturnRequestSerializer
 
-class TeleQueueView(generics.ListAPIView):
-    """
-    GET /api/calls/queue/
-    Hàng chờ Tele: KH được assign cho mình, chưa đặt lịch.
-    Lead Tele thấy toàn bộ hàng chờ của team.
-    Sort: data_type (nóng trước), created_at asc.
-    """
-    serializer_class = None  # dùng inline
-    permission_classes = [IsAuthenticated]
 
-    def get(self, request):
-        from .serializers import CustomerListSerializer
-        user = request.user
-        if not can(user, 'leads.call'):
-            return Response({'detail': 'Chỉ Tele mới xem hàng chờ.'}, status=403)
+def _who(request):
+    v = request.query_params.get('nguoi', '')
+    return int(v) if v.isdigit() else None
 
-        qs = Customer.objects.filter(
-            is_deleted=False,
-            status__in=codes_with('lead_status', 'queue'),
-        ).select_related('tele', 'sale')
 
-        if scope(user, 'leads.call') != 'all':
-            qs = qs.filter(customer_q(user, scope(user, 'leads.call')))
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def work_view(request):
+    """GET /api/calls/viec/?dept=tele|sale|cskh&nguoi= : việc hôm nay, chia nhóm theo mức gấp."""
+    dept = calling.dept_of(request.query_params.get('dept'))
+    groups = calling.work(request.user, dept, _who(request))
+    waiting = ReturnRequest.objects.filter(status='pending').count() if dept == 'tele' and can(request.user, 'leads.return') else 0
+    return Response({'groups': groups, 'count': sum(g['count'] for g in groups), 'returns': waiting})
 
-        # Filter thêm
-        p = request.query_params
-        if p.get('data_type'): qs = qs.filter(data_type=p['data_type'])
-        if p.get('tele_id'):   qs = qs.filter(tele_id=p['tele_id'])
-        if p.get('status'):    qs = qs.filter(status=p['status'])
 
-        # Sort: nóng trước, sau đó cũ nhất lên đầu
-        DATA_ORDER = {'nong': 0, 'am': 1, 'thuong': 2}
-        qs = qs.order_by('created_at')
-        results = sorted(qs, key=lambda c: DATA_ORDER.get(c.data_type, 99))
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def staff_view(request):
+    """GET /api/calls/nguoi/?dept= : người của bộ phận và số khách đang giữ, để lọc và chia."""
+    dept = calling.dept_of(request.query_params.get('dept'))
+    if scope(request.user, calling.PERM[dept]) in (None, 'mine') and not can(request.user, f'assign.{dept}'):
+        raise PermissionDenied('Bạn không có quyền xem danh sách này.')
+    held = dict(Customer.objects.filter(is_deleted=False, **{f'{dept}__isnull': False}).values_list(dept).annotate(n=Count('pk')).order_by())
+    fresh = dict(Customer.objects.filter(is_deleted=False, status='chua_goi', tele__isnull=False).values_list('tele').annotate(n=Count('pk')).order_by()) if dept == 'tele' else {}
+    return Response([{'id': u.pk, 'name': u.display_name, 'lead': u.role.startswith('LEAD_'), 'held': held.get(u.pk, 0), 'fresh': fresh.get(u.pk, 0)} for u in calling.staff(dept)])
 
-        from django.core.paginator import Paginator
-        page_size = int(p.get('page_size', 20))
-        page_num = int(p.get('page', 1))
-        paginator = Paginator(results, page_size)
-        page = paginator.get_page(page_num)
-        return Response({
-            'count': paginator.count,
-            'total_pages': paginator.num_pages,
-            'results': CustomerListSerializer(page.object_list, many=True, context={'request': request}).data
-        })
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def customer_view(request, pk):
+    return Response(calling.detail(request.user, calling.dept_of(request.query_params.get('dept')), pk))
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def calls_view(request):
+    """POST: ghi kết quả một cuộc gọi. GET ?dept=&from=&to=&nguoi=&kq=&q= : lịch sử gọi và số liệu trong khoảng."""
+    if request.method == 'POST':
+        return Response(calling.save_call(request.user, request.data), status=201)
+    p, dept = request.query_params, calling.dept_of(request.query_params.get('dept'))
+    sc = scope(request.user, calling.PERM[dept])
+    if sc is None:
+        raise PermissionDenied('Bạn không có quyền xem cuộc gọi của bộ phận này.')
+    qs = CallHistory.objects.filter(dept=dept, customer__is_deleted=False).select_related('customer', 'tele').order_by('-called_at', '-pk')
+    if sc == 'mine':
+        qs = qs.filter(tele=request.user)
+    elif sc == 'team':
+        qs = qs.filter(tele__role__in=calling.ROLES[dept])
+    if _who(request):
+        qs = qs.filter(tele=_who(request))
+    if p.get('q'):
+        qs = qs.filter(Q(customer__full_name__icontains=p['q']) | Q(customer__phone__icontains=p['q'].replace(' ', '')))
+    else:
+        qs = in_period(qs, p, 'called_at__date')
+    # cuộc gọi cũ chưa có ô kind: coi như nghe máy trừ khi ghi không nghe, thuê bao, sai số
+    talk = Q(kind__in=('talk', 'issue')) | Q(kind='') & ~Q(result__in=('khong_nghe', 'thue_bao', 'sai_so'))
+    n = qs.aggregate(total=Count('pk'), talk=Count('pk', filter=talk), book=Count('pk', filter=Q(next_kind='book') | Q(kind='', consult_result='dat_lich')), wait=Avg('wait_minutes'))
+    if p.get('kq'):
+        qs = qs.filter(result=p['kq'])
+    page = CustomerPagination()
+    rows = [{'id': c.pk, 'at': c.called_at, 'customer': c.customer_id, 'name': c.customer.full_name, 'phone': c.customer.phone, 'number': c.call_number, 'kind': c.kind,
+             'result': calling.name_of('call_result', c.result), 'next': calling.ISSUES.get(c.consult_result) or calling.name_of('call_next', c.consult_result),
+             'reason': catalog_name('lost_reason', c.reason) if c.reason else '', 'notes': c.notes, 'who': c.tele.display_name if c.tele else '', 'wait': c.wait_minutes}
+            for c in page.paginate_queryset(qs, request)]
+    return Response({'count': page.page.paginator.count, 'results': rows, 'numbers': {**n, 'wait': None if n['wait'] is None else round(n['wait'])}})
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def log_call(request):
-    """
-    POST /api/calls/
-    Tele ghi KQ gọi. Tự tăng call_count, cập nhật customer.status.
-    Nếu result='dat_lich' → trả về flag để FE tạo lịch hẹn.
-    """
-    user = request.user
-    if not can(user, 'leads.call'):
-        return Response({'detail': 'Chỉ Tele mới ghi cuộc gọi.'}, status=403)
+def assign_view(request):
+    """POST /api/calls/giao/ {dept, ids, users}: giao hoặc thu hồi rồi chia đều."""
+    return Response(calling.assign_many(request.user, request.data))
 
-    customer_id = request.data.get('customer_id')
-    if not customer_id:
-        return Response({'detail': 'Thiếu customer_id.'}, status=400)
 
-    customer = Customer.objects.filter(pk=customer_id, is_deleted=False).first()
-    if not customer:
-        return Response({'detail': 'Không tìm thấy KH.'}, status=404)
-
-    # Tele chỉ ghi KQ cho KH được assign
-    if not customer_in_scope(user, customer, scope(user, 'leads.call')):
-        return Response({'detail': 'KH này không thuộc hàng chờ của bạn.'}, status=403)
-
-    try:
-        result = check_catalog_code('lead_status', request.data.get('result'))
-    except ValidationError:
-        return Response({'detail': 'Chọn kết quả gọi có trong danh mục.'}, status=400)
-    with transaction.atomic():
-        customer.call_count += 1
-        customer.status = result
-        customer.save(update_fields=['call_count', 'status', 'updated_at'])
-
-        call = CallHistory.objects.create(
-            customer=customer,
-            tele=user,
-            call_number=customer.call_count,
-            result=result,
-            consult_result=request.data.get('consult_result', ''),
-            notes=request.data.get('notes', ''),
-        )
-
-    response_data = CallHistorySerializer(call).data
-    if result == 'dat_lich':
-        response_data['suggest_appointment'] = True
-    return Response(response_data, status=201)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def tick_view(request):
+    """GET /api/calls/nhac/: phần mềm đang mở thì gọi mỗi phút. Tới giờ hẹn nào thì báo chuông hẹn đó."""
+    calling.run_due()
+    return Response({'due': calling.attention(request.user)})
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_return_request(request):
-    """
-    POST /api/calls/return-request/
-    Tele tạo yêu cầu hoàn số kèm file ghi âm.
-    """
+    """POST /api/calls/return-request/ : Tele xin hoàn số, kèm ghi âm nếu Cài đặt bắt."""
     user = request.user
     if not can(user, 'leads.call'):
         return Response({'detail': 'Không có quyền.'}, status=403)
-
-    customer_id = request.data.get('customer_id')
-    customer = Customer.objects.filter(pk=customer_id, is_deleted=False).first()
-    if not customer:
-        return Response({'detail': 'Không tìm thấy KH.'}, status=404)
-
+    customer = calling._get(user, 'tele', request.data.get('customer_id'))
+    if customer.is_customer:
+        calling.fail('Khách đã mua, không hoàn số được.')
+    if get_setting('lead.return_audio') and not request.FILES.get('recording_file'):
+        calling.fail('Đính kèm file ghi âm cuộc gọi.')
     s = ReturnRequestSerializer(data=request.data)
-    if s.is_valid():
+    if not s.is_valid():
+        return Response({'detail': 'Chọn lý do hoàn số.' if 'reason_type' in s.errors else str(next(iter(s.errors.values()))[0])}, status=400)
+    with transaction.atomic():
+        Customer.objects.filter(pk=customer.pk).update(updated_at=timezone.now())
+        if customer.return_requests.filter(status='pending').exists():
+            calling.fail('Số này đang chờ duyệt hoàn rồi.')
         rr = s.save(customer=customer, requested_by=user)
+        CallHistory.objects.create(customer=customer, tele=user, dept='tele', call_number=customer.calls.filter(dept='tele').count() + 1, result='hoan_so', kind='wrong', notes=rr.reason)
+        customer.call_count += 1
         customer.status = 'hoan_so'
-        customer.save(update_fields=['status', 'updated_at'])
-        return Response(ReturnRequestSerializer(rr).data, status=201)
-    return Response(s.errors, status=400)
+        customer.save(update_fields=['status', 'call_count', 'updated_at'])
+        calling.close_callbacks(customer, 'tele')
+        transaction.on_commit(lambda: notify_event('return_new', f'{user.display_name} xin hoàn số {customer.full_name}', body=rr.get_reason_type_display(), data={'customer_id': customer.pk}))
+    return Response(ReturnRequestSerializer(rr).data, status=201)
 
 
 class ReturnRequestListView(generics.ListAPIView):
-    """GET /api/calls/return-requests/ — Lead Tele xem danh sách chờ duyệt."""
+    """GET /api/calls/return-requests/?status=pending|approved|rejected|all"""
     serializer_class = ReturnRequestSerializer
     permission_classes = [IsAuthenticated, needs('leads.return')]
+    pagination_class = CustomerPagination
 
     def get_queryset(self):
         qs = ReturnRequest.objects.select_related('customer', 'requested_by', 'reviewed_by')
-        status_filter = self.request.query_params.get('status', 'pending')
-        return qs.filter(status=status_filter)
+        want = self.request.query_params.get('status', 'pending')
+        return qs if want == 'all' else qs.filter(status=want)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def review_return_request(request, pk):
-    """
-    POST /api/calls/return-request/{id}/approve/
-    Lead Tele duyệt hoặc từ chối hoàn số.
-    Nếu approved → customer.status = 'sai_so', trả về pool Trực page.
-    """
+    """POST /api/calls/return-request/{id}/approve/ {action, note}. Đồng ý: số ra khỏi data của Tele. Từ chối: trả lại Tele để gọi tiếp."""
     if not can(request.user, 'leads.return'):
         return Response({'detail': 'Chỉ Lead Tele mới duyệt.'}, status=403)
-
-    rr = ReturnRequest.objects.filter(pk=pk, status='pending').first()
-    if not rr:
-        return Response({'detail': 'Không tìm thấy hoặc đã xử lý.'}, status=404)
-
-    action = request.data.get('action')  # 'approve' | 'reject'
+    action, note = request.data.get('action'), str(request.data.get('note') or '').strip()[:300]
     if action not in ('approve', 'reject'):
         return Response({'detail': 'action phải là approve hoặc reject.'}, status=400)
-
+    if action == 'reject' and not note:
+        calling.fail('Ghi lý do để Tele biết phải làm gì tiếp.')
     with transaction.atomic():
-        rr.status = 'approved' if action == 'approve' else 'rejected'
-        rr.reviewed_by = request.user
-        rr.reviewed_at = timezone.now()
-        rr.save()
-
+        if not ReturnRequest.objects.filter(pk=pk, status='pending').update(reviewed_at=timezone.now()):
+            return Response({'detail': 'Không tìm thấy hoặc đã xử lý.'}, status=404)
+        rr = ReturnRequest.objects.select_related('customer', 'requested_by').get(pk=pk)
+        c = rr.customer
+        rr.status, rr.reviewed_by, rr.review_note = 'approved' if action == 'approve' else 'rejected', request.user, note
+        rr.save(update_fields=['status', 'reviewed_by', 'review_note'])
         if action == 'approve':
-            # Trả data về pool Trực page
-            rr.customer.status = 'sai_so'
-            rr.customer.tele = None
-            rr.customer.save(update_fields=['status', 'tele', 'updated_at'])
-
+            c.status, c.tele = 'sai_so', None
+            calling.close_callbacks(c)
+        else:
+            c.status = 'da_goi'
+            calling.set_callback(c, 'tele', timezone.now(), request.user, note=f'Lead không duyệt hoàn số: {note}')
+        c.save(update_fields=['status', 'tele', 'updated_at'])
+        log(request.user, f'return.{action}', c, summary='Duyệt hoàn số' if action == 'approve' else 'Từ chối hoàn số', reason=note)
+        transaction.on_commit(lambda: notify_event('return_done', f'Hoàn số {c.full_name}: {"được duyệt" if action == "approve" else "không duyệt"}', body=note, data={'customer_id': c.pk, 'dept': 'tele'}, people=[rr.requested_by]))
     return Response(ReturnRequestSerializer(rr).data)

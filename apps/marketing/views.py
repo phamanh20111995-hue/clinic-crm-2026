@@ -22,6 +22,8 @@ from . import flow
 from .flow import Team, fail
 from .planning import plans_waiting
 from .quality import PERCENT, RESULT, decision_row, my_decisions
+from apps.customers.models import PhotoRequest
+
 from .assets import replies_waiting
 from .models import ContentTask, FixNote, Hire, MktRequest, Program, SeedAsk, TaskComment, TaskStep, TaskVersion
 from .sources import check_file, save_sources
@@ -89,7 +91,7 @@ def team_view(request):
         'counts': {'my': sum(r['mine'] == 'now' for r in rows) + my_decisions(user).count(), 'late': sum(r['late'] > 0 for r in rows), 'review': len(review),
                    'plan': plans_waiting(user),
                    'ask': SeedAsk.objects.filter(doctor=user, answered_at__isnull=True).count(),
-                   'reply': replies_waiting(user, team),
+                   'reply': replies_waiting(user, team), 'photo': PhotoRequest.objects.filter(status='cho').count() if can(user, 'photos.approve') else 0,
                    'hire': Hire.objects.filter(status=Hire.SENT).count() if can(user, 'mkt.hire') else 0,
                    'requests': MktRequest.objects.filter(dept=MktRequest.MKT, status=MktRequest.NEW).count() if can(user, 'mkt.manage') else 0},
     })

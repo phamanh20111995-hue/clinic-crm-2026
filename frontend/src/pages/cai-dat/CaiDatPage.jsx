@@ -20,11 +20,13 @@ import BacPhut from './BacPhut'
 import BoPhanPage from './BoPhanPage'
 import NhomBoPhan from './NhomBoPhan'
 import ThongBaoPage from './ThongBaoPage'
+import NhomThue, { MucThue } from './NhomThue'
 import TaiKhoanNhan from './TaiKhoanNhan'
 import DichVuLich from './DichVuLich'
 import CaiSoDo from './CaiSoDo'
-import { BUOI_KHAM, DI_MUON, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
+import { BUOI_KHAM, DI_MUON, GOI_KHACH, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, KE_TOAN, THUE_GTGT, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
+import AnhKhachPage from './AnhKhachPage'
 import QuyTrinhPage from './QuyTrinhPage'
 import BoMauPage from './BoMauPage'
 import KetNoiPage from './KetNoiPage'
@@ -65,10 +67,15 @@ const VIEWS = {
       onReset={f.info['pay.bank'].overridden && !f.dirty && !f.busy ? () => f.reset('pay.bank') : undefined} />}
   </QuyDinhPage>,
   'huy-hoan': (p) => <QuyDinhPage key="huy" title="Huỷ đơn, hoàn tiền" blocks={HUY_HOAN} {...p} />,
+  'ke-toan': (p) => <QuyDinhPage key="kt" title="Công nợ, két tiền mặt" blocks={KE_TOAN} {...p}>{() => <><div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Khoá phiếu khi chốt két và tách người duyệt, người trả lương nằm ở Luồng duyệt, tab Xác nhận thu, cọc, vì chỉ Chủ doanh nghiệp đổi được.</div><section className="cd-card"><div className="cd-ct"><span className="cd-ci"><IconListCheck size={17} /></span>Loại thu khác, tiền mặt vào két ngoài đơn</div><DanhMucPage kind="cash_in" embedded /></section></>}</QuyDinhPage>,
+  'thue-gtgt': (p) => <QuyDinhPage key="gtgt" title="Thuế GTGT, nhóm thuế" blocks={THUE_GTGT} extraKeys={['tax.rates', 'tax.default']} {...p}>{(f, clinic) => <><MucThue f={f} clinic={clinic} /><section className="cd-card"><div className="cd-ct"><span className="cd-ci"><IconListCheck size={17} /></span>Danh sách nhóm thuế</div><DanhMucPage kind="tax_group" embedded /></section><NhomThue /></>}</QuyDinhPage>,
   'tra-gop': () => <DanhMucPage kind="instal_partner" />,
   nguon: () => <DanhMucPage kind="source" />,
   nhom: () => <DanhMucPage kind="group" />,
+  'anh-khach': (p) => <AnhKhachPage {...p} />,
+  'goc-chup': () => <NhieuDanhMuc key="goc" title="Bộ góc chụp, góc chụp" tabs={[['photo_set', 'Bộ góc'], ['photo_angle', 'Góc chụp']]} />,
   'cham-soc': (p) => <ChamSocPage {...p} />,
+  'goi-khach': (p) => <QuyDinhPage key="goi" title="Gọi khách, hẹn gọi lại" blocks={GOI_KHACH} {...p}>{() => [['call_result', 'Kết quả gọi'], ['call_next', 'Bước tiếp theo sau khi gọi'], ['lost_reason', 'Lý do không mua']].map(([k, l]) => <section key={k} className="cd-card"><div className="cd-ct"><span className="cd-ci"><IconListCheck size={17} /></span>{l}</div><DanhMucPage kind={k} embedded /></section>)}</QuyDinhPage>,
   'khach-chuong-trinh': (p) => <KhachChuongTrinh {...p} />,
   'mkt-quang-cao': (p) => <QuangCaoPage {...p} />,
   'mkt-quy-trinh': (p) => <QuyTrinhPage {...p} />,

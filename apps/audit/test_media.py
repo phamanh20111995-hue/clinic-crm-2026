@@ -46,9 +46,9 @@ class MediaTests(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         url = r.data['image'].replace('http://testserver', '')
         got = self.client.get(url)
-        self.assertEqual((got.status_code, got['Content-Type'], got['X-Content-Type-Options']), (200, 'image/png', 'nosniff'))
+        self.assertEqual((got.status_code, got['Content-Type'], got['X-Content-Type-Options']), (200, 'image/jpeg', 'nosniff'))
         bare = url.split('?')[0]
-        for bad in (bare, bare + '?e=9999999999&k=x', url[:-1] + ('A' if url[-1] != 'A' else 'B'), url.replace('mat', 'mac'), bare + '?e=abc&k=x'):
+        for bad in (bare, bare + '?e=9999999999&k=x', url[:-1] + ('A' if url[-1] != 'A' else 'B'), url.replace('.jpg', 'x.jpg'), bare + '?e=abc&k=x'):
             self.assertEqual(self.client.get(bad).status_code, 403, bad)
         with patch.object(media.time, 'time', return_value=time.time() + 13 * 3600):
             self.assertIn('hết hạn', self.client.get(url).content.decode())

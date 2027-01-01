@@ -8,8 +8,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from apps.attendance.holidays import tell_soon
+        from apps.customers.calling import run_due as run_calls
         from apps.inbox.core import warn_late
         from apps.marketing.flow import remind
+        run_calls(force=True)
         warn_late()
         remind()
         tell_soon()

@@ -7,6 +7,9 @@ import { DongHo, TT, TTTag, chonNguoi, chonPhong, dongHo, gio, ketThuc, lyDo, ma
 export const THU_TU = {
   ltan: ['kh g tt loai dv hn ptv btv sale pdt bdt ktv may goi no nguon nhom tinh data qt tele cskh ads hd', 'ma yte nguoidat den bd ve lydo ghichu'],
   bs: ['kh g tt loai yte dv hn goi ptv pdt btv bdt ktv may ghichu', 'nhom ma sale den bd ve lydo'],
+  tele: ['kh g tt loai qt nguon data tele sale nguoidat lydo tinh', 'dv ads nhom cskh ma ptv btv den ve ghichu hd'],
+  sale: ['kh g tt loai dv qt sale btv ptv lydo no hd nguon nhom', 'goi hn tele cskh nguoidat tinh data ma den ve ghichu'],
+  cskh: ['kh g tt loai dv hn goi bdt ktv cskh no lydo nguoidat', 'nhom sale tele nguon tinh ma den ve ghichu pdt'],
   mkt: ['kh g tt loai nguon ads qt nhom tinh data hd nguoidat lydo', 'dv sale tele cskh ma ghichu ptv btv'],
 }
 const TUA = { cho_xac_nhan: ['Tua chờ', 'wa xs'], da_xac_nhan: ['Tua xác nhận', 'ok xs'], tu_choi: ['Tua từ chối', 'rd xs'] }

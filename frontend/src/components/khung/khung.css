@@ -59,7 +59,7 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px }
 .kh .kh-kpi > * { border: 0; text-align: left; background: #fff; border-radius: 10px; box-shadow: var(--sh); padding: 10px 14px; display: grid; gap: 1px }
 .kh-kpi span { color: #4a566e } .kh-kpi b { font-size: 19px; line-height: 1.35; font-variant-numeric: tabular-nums } .kh-kpi small { color: #5f6b83; font-size: 12.5px }
-.kh .kh-kpi .wa { background: var(--wab) } .kh .kh-kpi .ok { background: var(--okb) } .kh .kh-kpi .bl { background: var(--blb) } .kh .kh-kpi .rd { background: var(--rdb) }
+.kh .kh-kpi .wa { background: var(--wab) } .kh .kh-kpi .ok { background: var(--okb) } .kh .kh-kpi .bl { background: var(--blb) } .kh .kh-kpi .rd { background: var(--rdb) } .kh .kh-kpi .vi { background: var(--c1s) }
 .kh-note { background: #f4f6fa; border-radius: 8px; padding: 9px 13px; color: #3d4a63 } .kh-note.wa { background: var(--wab); color: #78350f }
 .kh-emp { margin: auto; text-align: center; color: var(--mu); display: grid; gap: 8px; justify-items: center; padding: 40px 16px } .kh-emp b { color: var(--tx); font-size: 15px }
 .kh-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; align-items: start }
@@ -79,6 +79,8 @@ textarea.kh-in { height: auto; padding: 8px 11px; resize: vertical } select.kh-i
 .kh-lst .kh-pin td:first-child, .kh-lst .kh-pin th:first-child { position: sticky; left: 0; background: inherit; box-shadow: 7px 0 7px -7px #0f204422; z-index: 1 } .kh-lst .kh-pin th:first-child { background: #f6f8fb; z-index: 3; box-shadow: inset 0 -1px 0 var(--ln) }
 .kh-lst .kh-gr > td, .kh-lst tbody .kh-gr:hover > td { height: auto; padding: 5px 8px; background: #f6f8fb } .kh .kh-gr button { border: 0; background: none; padding: 3px 4px; position: sticky; left: 8px }
 .kh-pag { padding: 8px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; box-shadow: inset 0 1px 0 var(--ln); flex: none }
+
+.kh-pk { accent-color: var(--c1); width: 15px; height: 15px; vertical-align: middle; margin: 0 9px 0 0; flex: none } .kh-pkr { display: flex; align-items: flex-start } .kh-pkr > .kh-pk { margin-top: 3px }
 
 /* kanban */
 .kh-kb { display: flex; gap: 9px; overflow-x: scroll; overflow-y: hidden; padding-bottom: 2px }

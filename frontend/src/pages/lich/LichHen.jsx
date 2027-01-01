@@ -29,15 +29,17 @@ const SO = {
   tt: (a, b) => Object.keys(TT).indexOf(maTT(a)) - Object.keys(TT).indexOf(maTT(b)), moi: (a, b) => (b.status_changed_at || b.created_at).localeCompare(a.status_changed_at || a.created_at),
 }
 const LOC = { ttl: 'Trạng thái', nguon: 'Nguồn', nhom: 'Nhóm khách', data: 'Loại data', nv: 'BS / KTV', sale: 'Sale', dv: 'Dịch vụ', mc: 'Khách mới, cũ' }
+const BP = { tele: 'leads.call', sale: 'sale.call', cskh: 'care.call' }          // màn của bộ phận gọi khách: mở sẵn khách của mình
 const BASE = { xem: '', kieu: 'ngay', q: '', lt: '', toi: '', o: '', ttl: '', nguon: '', nhom: '', data: '', nv: '', sale: '', dv: '', mc: '', sx: 'gio', nguoc: '', xep: '' }
 const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const nho = bp => { try { const v = localStorage.getItem(bp === 'ltan' ? 'letan_homnay_view' : `lich_${bp}`); return { danhsach: 'ds', kanban: 'bang', lich: 'lich', ds: 'ds', bang: 'bang' }[v] } catch { return null } }
 
 export default function LichHen({ bp = 'ltan', man = 'lich' }) {
+  const rieng = useScope(BP[bp] ?? 'leads.call') === 'mine' && !!BP[bp]
   const kho = useNguonLuc(), can = useCan(), v = useVisitTypes(), rules = useCatalog('wait_rule'), me = useAuthStore(s => s.user?.id), nav = useNavigate(), mine = useScope('appointments.read') === 'mine'
-  const [f0, set, datLai] = useUrlState(BASE), f = { ...f0, xem: f0.xem || nho(bp) || (bp === 'mkt' ? 'ds' : 'bang') }
+  const [f0, set, datLai] = useUrlState(BASE), f = { ...f0, xem: f0.xem || nho(bp) || (bp === 'mkt' || BP[bp] ? 'ds' : 'bang') }
   const [cu] = useState(() => new URLSearchParams(window.location.search).get('date'))           // địa chỉ cũ ?date=
-  const t = useTimeRange(bp === 'mkt' ? 'lichmkt' : 'lichhen', { def: bp === 'mkt' ? 'mo' : 'today', initial: isDay(cu) ? `${cu}_${cu}` : undefined }), many = t.all || t.a !== t.b
+  const t = useTimeRange(bp === 'mkt' ? 'lichmkt' : BP[bp] ? `lich${bp}` : 'lichhen', { def: bp === 'mkt' ? 'mo' : BP[bp] ? 'wk' : 'today', initial: isDay(cu) ? `${cu}_${cu}` : undefined }), many = t.all || t.a !== t.b
   const [data, setData] = useState(null), [failed, setFailed] = useState(false), [now, setNow] = useState(Date.now()), [stamp, setStamp] = useState(0)
   const [hop, setHop] = useState(null), [loc, setLoc] = useState(false), [open, setOpen] = useState([])
   const treat = v.isTreat, rows = data?.results ?? []
@@ -70,7 +72,8 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
   const gt = { ttl: a => [maTT(a)], nguon: a => [a.customer_detail?.source_display], nhom: a => [a.customer_detail?.customer_group], data: a => [a.customer_detail?.data_type_display], nv: a => [a.doctor, a.bs_dieu_tri, a.ktv].map(String), sale: a => [String(a.sale ?? ''), String(a.customer_detail?.sale ?? '')], dv: a => a.service_names, mc: a => [a.is_new ? 'moi' : 'cu'] }
   const uniq = k => [...new Set(rows.flatMap(gt[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')).map(x => [x, x])
   const luaChon = { ttl: () => Object.entries(TT).map(([k, x]) => [k, x[0]]), nv: () => [...kho.bs, ...kho.ktv].map(u => [String(u.id), tenNguoi(u)]), sale: () => kho.sale.map(u => [String(u.id), tenNguoi(u)]), mc: () => [['moi', 'Khách mới'], ['cu', 'Khách cũ']] }
-  const cuaToi = f.toi && !mine ? rows.filter(a => ganNguoi(a, me)) : rows
+  const cuaKhach = a => a.customer_detail?.[bp] === me || ganNguoi(a, me)
+  const cuaToi = BP[bp] ? (rieng && f.toi !== 'het' ? rows.filter(cuaKhach) : rows) : f.toi && !mine ? rows.filter(a => ganNguoi(a, me)) : rows
   const tre = a => a.status !== 'consulting' && a.status !== 'in_progress' && !!dongHo(a, now, rules)?.tre
   const O = bp === 'bs' ? { '': ['Lịch hẹn', a => a.status !== 'cancelled'], cho: ['Đang chờ vào', a => ['confirmed', 'waiting_consult', 'waiting_treat'].includes(a.status), 'wa'], lam: ['Đang làm', a => ['consulting', 'in_progress'].includes(a.status), 'bl'], xong: ['Hoàn thành', a => a.status === 'done', 'ok'], tua: ['Tua chờ xác nhận', a => Object.values(a.tua_status || {}).includes('cho_xac_nhan'), 'wa'] }
     : { '': ['Lịch hẹn', a => a.status !== 'cancelled'], den: ['Đã đến', a => !['pending', 'cancelled'].includes(a.status)], dt: ['Đang điều trị', a => a.status === 'in_progress', 'bl'], xong: ['Hoàn thành', a => a.status === 'done', 'ok'], tre: ['Đang trễ', tre, 'rd'], huy: ['Huỷ, không đến', a => a.status === 'cancelled'] }
@@ -89,7 +92,7 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
   const menu = a => {
     const sua = a.can_edit && can('appointments.update'), het = ketThuc(a), b = buocToi(a, treat), ket = sua && !het && (bp !== 'bs' || can('appointments.reception')), chay = ['consulting', 'in_progress'].includes(a.status)
     const copy = () => navigator.clipboard?.writeText(a.customer_phone).then(() => toast.success('Đã chép số điện thoại'), () => toast.error('Trình duyệt không cho chép'))
-    return [['Mở buổi khám', () => kham(a)], ['Hồ sơ khách', () => nav(`/customers/${a.customer}?from=${bp === 'bs' ? 'bskt' : bp === 'mkt' ? 'marketing' : 'letan'}`)], a.customer_phone && bp !== 'bs' && ['Chép số điện thoại', copy],
+    return [['Mở buổi khám', () => kham(a)], ['Hồ sơ khách', () => nav(`/customers/${a.customer}?from=${{ bs: 'bskt', mkt: 'marketing', ltan: 'letan' }[bp] ?? bp}`)], a.customer_phone && bp !== 'bs' && ['Chép số điện thoại', copy],
       sua && a.status !== 'chua_chot' && a.status !== 'cancelled' && a.status !== 'done' && ['Sửa lịch', () => moHop('form', a)], sua && !het && ['Xếp phòng, người', () => moHop('xep', a)],
       sua && b && can(b[2]) && [b[0], () => buoc(a, b[1])], sua && !chay && !het && b?.[1] !== 'dt' && a.status !== 'pending' && ['Vào điều trị luôn', () => buoc(a, 'dt')], sua && a.status === 'consulting' && b?.[1] !== 've' && can('appointments.checkout') && ['Hoàn thành', () => buoc(a, 've')],
       sua && (a.status === 'done' ? can('appointments.reopen') : LUI(a)) && [het ? 'Mở lại' : 'Lùi lại', () => moHop('lui', a)],
@@ -132,8 +135,8 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
   if (phong) return <Kho.Provider value={kho}><Body>{!data || !kho.ready ? (failed ? <Failed onRetry={load} /> : <Loading />) : <PhongNhanSu rows={rows} now={now} moKham={kham} toi={a => nut(a)} />}</Body>{hop?.type === 'xep' && <XepPhong a={hop.a} sang={hop.sang} rows={rows} onClose={dong} onDone={xong} />}{hop?.type === 've' && <HoanThanh a={hop.a} onClose={dong} onDone={thay} />}</Kho.Provider>
   return <Kho.Provider value={kho}><Body>
     <HeadActions>
-      {can('settings.update') && bp !== 'mkt' && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => nav('/cai-dat?trang=quy-dinh-lich')}><IconSettings size={16} />Cài đặt</Btn>}
-      {bp !== 'mkt' && <Btn onClick={() => moHop('note')}><IconNote size={16} />Ghi chú ngày{ghi && <i className="lh-cham" title="Đã có ghi chú" />}</Btn>}
+      {can('settings.update') && bp !== 'mkt' && !BP[bp] && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => nav('/cai-dat?trang=quy-dinh-lich')}><IconSettings size={16} />Cài đặt</Btn>}
+      {bp !== 'mkt' && !BP[bp] && <Btn onClick={() => moHop('note')}><IconNote size={16} />Ghi chú ngày{ghi && <i className="lh-cham" title="Đã có ghi chú" />}</Btn>}
       {can('appointments.create') && bp !== 'mkt' && <Btn p onClick={() => setHop({ type: 'form' })}><IconPlus size={16} />{can('appointments.reception') ? 'Khách đến, đặt lịch' : 'Đặt lịch'}</Btn>}
     </HeadActions>
     <div className="kh-kpi lh-kpi">{Object.entries(O).map(([k, [l, fn, tone]]) => { const n = cuaToi.filter(fn).length; return <button type="button" key={k} aria-pressed={f.o === k} className={`${n ? tone || '' : ''}${f.o === k && k ? ' dc' : ''}`} onClick={() => { set({ o: f.o === k ? '' : k }); if (k === 'huy' && f.o !== k && !pre.cols.huy) nhoPre({ cols: { ...pre.cols, huy: true, khongDen: true } }) }}><span>{l}</span><b>{n}</b></button> })}{bp !== 'bs' && data?.collected != null && <div title="Tiền thu của mọi đơn trong khoảng này, trừ phiếu lệch"><span>Đã thu</span><b>{vnd(data.collected)}</b></div>}</div>
@@ -143,7 +146,8 @@ export default function LichHen({ bp = 'ltan', man = 'lich' }) {
       <Search value={f.q} onChange={x => set({ q: x })} placeholder="Tìm tên, SĐT, mã lịch" />
       <select className="kh-in w0" aria-label="Loại lượt" value={f.lt} onChange={e => set({ lt: e.target.value })}><option value="">Mọi loại lượt</option>{v.options(f.lt).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
       <TimeFilter t={t} future todayButton />
-      {!mine && bp !== 'mkt' && <Check checked={f.toi} onChange={x => set({ toi: x ? '1' : '' })}>Chỉ của tôi</Check>}
+      {rieng && !mine && <Seg label="Lịch của ai" value={f.toi === 'het' ? 'het' : ''} onChange={toi => set({ toi })} options={[['', 'Khách của tôi'], ['het', 'Mọi khách']]} />}
+      {!mine && bp !== 'mkt' && !BP[bp] && <Check checked={f.toi} onChange={x => set({ toi: x ? '1' : '' })}>Chỉ của tôi</Check>}
       <span className="kh-fx" style={{ flex: '1 1 auto' }}>{Object.entries(NHAN).map(([k, [l, fn, tone]]) => { const n = cuaToi.filter(fn).length; return (n > 0 || f.o === k) && <button type="button" key={k} className={`kh-tag ${tone}${f.o === k ? ' on' : ''}`} aria-pressed={f.o === k} onClick={() => set({ o: f.o === k ? '' : k })}>{l} {n}</button> })}
         <span className="kh-r kh-fx"><Btn aria-pressed={loc} onClick={() => setLoc(!loc)}><IconFilter size={15} />Bộ lọc{dangLoc > 0 && ` ${dangLoc}`}</Btn>
           {f.xem !== 'lich' && <Popup width={250} button={mo2 => <Btn onClick={mo2}><IconAdjustmentsHorizontal size={15} />Hiển thị</Btn>}>{() => <>

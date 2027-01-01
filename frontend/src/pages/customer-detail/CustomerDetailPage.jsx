@@ -48,7 +48,7 @@ export default function CustomerDetailPage() {
     {tab === 'tongquan' && <TongQuanTab khach={c} sdt={sdt} ghi={ghi} sang={sang} stamp={stamp} />}
     {tab === 'tiensu' && <TienSuTab khach={id} onChanged={taiTS} />}
     {(daMo || tab === 'sodo') && can('charts.read') && <div className="kh-stk" style={tab === 'sodo' ? undefined : { display: 'none' }}><SoDo khach={gon} onDon={truc ? undefined : lenDon} onDem={setMoc} /></div>}
-    {tab === 'anh' && <AnhTab customer={c} images={c.images ?? []} canUpload={can('customers.photos')} onChanged={tai} />}
+    {tab === 'anh' && <AnhTab customer={c} canUpload={can('customers.photos')} onChanged={tai} />}
     {tab === 'goi' && <GoiTheTab key={stamp} customer={c} contracts={don} canBook={can('appointments.create')} canMoney={!truc && can('contracts.read')} onDon={truc ? undefined : lenDon} onChanged={tai} />}
     {tab === 'thanhtoan' && <TaiChinhTab contracts={don} customer={c} onChanged={lai} />}
     {tab === 'bieumau' && <BieuMauTT51Tab customer={c} />}

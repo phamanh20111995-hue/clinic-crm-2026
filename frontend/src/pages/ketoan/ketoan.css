@@ -1,0 +1,14 @@
+/* Riêng cho Kế toán: danh sách việc hai cột, bảng nhỏ trong thẻ, ô đếm tiền. Còn lại dùng khung chung. */
+.kt-hai { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 9px; align-items: start }
+.kt-ds { max-height: calc(100vh - 210px); overflow: auto }
+.kh .kt-d { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--ln2); background: none; padding: 10px 14px }
+.kh .kt-d:hover { background: #faf9fe } .kh .kt-d.on { background: var(--c1s); box-shadow: inset 3px 0 0 var(--c1) }
+.kt-d1 { display: flex; gap: 8px; align-items: center } .kt-d1 > b:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .kt-d1 .kh-r { white-space: nowrap }
+.kt-nhom { padding: 8px 14px; display: flex; justify-content: space-between; background: #f6f8fb } .kt-nhom.rd { background: var(--rdb); color: var(--rd) }
+.kt-tien { font-size: 21px; font-variant-numeric: tabular-nums; white-space: nowrap }
+.kt-b { width: 100%; border-collapse: collapse } .kt-b th, .kt-b td { padding: 7px 8px; border-bottom: 1px solid var(--ln2); text-align: right; font-variant-numeric: tabular-nums } .kt-b th { font-weight: 500; color: #4a566e }
+.kt-b th:first-child, .kt-b td:first-child { text-align: left }
+.kt-o { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px } .kt-o > span { color: var(--mu); display: grid; gap: 1px; align-content: start } .kt-o b { color: var(--tx); overflow-wrap: anywhere }
+.kt-mg { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px } .kt-mg label { display: grid; grid-template-columns: 70px 74px 1fr; gap: 8px; align-items: center } .kt-mg label > :first-child { text-align: right } .kt-mg small { color: var(--mu); text-align: right }
+.kh-lst .od-link { white-space: nowrap }
+@media (max-width: 900px) { .kt-b { display: block; overflow-x: auto } .kt-hai { grid-template-columns: 1fr } .kt-ds { max-height: 44vh } }

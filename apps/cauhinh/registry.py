@@ -49,6 +49,59 @@ def _methods(v):
     return [m for m in METHODS if m in v]
 
 
+def _tax_code(v):
+    if not isinstance(v, str) or not v:
+        raise ValueError('Chọn một nhóm thuế.')
+    return v
+
+
+# Mức ban đầu, kế toán sửa được trong Cài đặt. company: GTGT khấu trừ, đã gồm trong giá. vat, pit: hộ kinh doanh, % trên doanh thu. null = không chịu thuế
+_HKD = {'vat': {'chua_benh': None, 'tham_my': 5, 'ban_hang': 1}, 'pit': {'chua_benh': 2, 'tham_my': 2, 'ban_hang': 0.5}}
+TAX_RATES = [{'from': '2025-07-01', 'company': {'chua_benh': None, 'tham_my': 8, 'ban_hang': 8}, **_HKD},
+             {'from': '2027-01-01', 'company': {'chua_benh': None, 'tham_my': 10, 'ban_hang': 10}, **_HKD}]
+
+
+def _photo_set(v):
+    from .services import catalog_items
+    if v != '' and not any(i.code == v for i in catalog_items('photo_set')):
+        raise ValueError('Chọn một bộ góc trong danh mục.')
+    return v
+
+
+def _phases(v):
+    if not isinstance(v, list) or not v or any(x not in ('truoc', 'sau') for x in v):
+        raise ValueError('Chọn trước khi làm, sau khi làm hoặc cả hai.')
+    return [x for x in ('truoc', 'sau') if x in v]
+
+
+def _visit_codes(v):
+    from .services import catalog_items
+    have = [i.code for i in catalog_items('visit_type')]
+    if not isinstance(v, list) or any(x not in have for x in v):
+        raise ValueError('Loại lượt không hợp lệ.')
+    return [x for x in have if x in v]
+
+
+def _tax_rates(v):
+    from datetime import date
+    if not isinstance(v, list) or not v or len(v) > 40:
+        raise ValueError('Cần ít nhất một mức thuế.')
+    out = {}
+    for row in v:
+        try:
+            day = date.fromisoformat(row['from']).isoformat()
+            parts = {k: dict(row[k]) for k in ('company', 'vat', 'pit')}
+        except (KeyError, TypeError, ValueError):
+            raise ValueError('Ngày áp dụng hoặc mức thuế không hợp lệ.')
+        for x in (n for p in parts.values() for n in p.values()):
+            if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= 100):
+                raise ValueError('Thuế suất từ 0 đến 100, hoặc để trống khi không chịu thuế.')
+        if day in out:
+            raise ValueError('Hai mức cùng một ngày áp dụng.')
+        out[day] = {'from': day, **parts}
+    return [out[k] for k in sorted(out)]
+
+
 def _bank(v):
     if not isinstance(v, dict):
         raise ValueError('Dữ liệu không hợp lệ.')
@@ -180,6 +233,29 @@ SETTINGS = {
     'pay.methods': Def(list(METHODS), _methods, 'Hình thức thanh toán đang nhận'),
     'pay.bank': Def({'bank': '', 'number': '', 'owner': ''}, _bank, 'Tài khoản nhận chuyển khoản'),
     'pay.separate_verify': Def(True, _bool, 'Người ghi thu không được tự xác nhận phiếu của mình', per_clinic=False, owner_only=True),
+    'pay.due_days': Def(30, _int(0, 365), 'Hẹn trả phần còn nợ, điền sẵn sau'),
+    'pay.discount_flag': Def(30, _int(0, 100), 'Đơn giảm từ mức này thì đánh dấu lúc duyệt', per_clinic=False),
+    'pay.need_seen': Def(True, _bool, 'Phải tích đã nhận tiền mới xác nhận được', per_clinic=False),
+    # Két (luật: apps/contracts/cashday.py)
+    'cash.lock_day': Def(True, _bool, 'Chốt két xong thì khoá phiếu tiền mặt của ngày đó', per_clinic=False, owner_only=True),
+    'cash.limit': Def(20_000_000, _int(0, 10_000_000_000), 'Két giữ tối đa'),
+    # Thuế (cách tính: apps/contracts/taxes.py)
+    'tax.regime': Def('company', _choice('company', 'household'), 'Loại hình nộp thuế', owner_only=True),
+    'tax.default': Def('tham_my', _tax_code, 'Dịch vụ chưa xếp nhóm thì tính là', per_clinic=False, owner_only=True),
+    'tax.rates': Def(TAX_RATES, _tax_rates, 'Thuế suất theo nhóm', per_clinic=False, owner_only=True),
+    # Ảnh khách (cách dùng: apps/customers/photos.py)
+    'photo.default_set': Def('mat', _photo_set, 'Dịch vụ chưa chọn bộ góc thì dùng bộ', per_clinic=False),
+    'photo.phases': Def(['truoc', 'sau'], _phases, 'Buổi điều trị cần ảnh', per_clinic=False),
+    'photo.visits': Def(['dieu_tri', 'tu_van'], _visit_codes, 'Loại lượt cần chụp ảnh', per_clinic=False),
+    'photo.remind': Def(True, _bool, 'Thiếu ảnh thì nhắc lúc hoàn thành buổi', per_clinic=False),
+    'photo.remind_consent': Def(True, _bool, 'Nhắc khách ký đồng ý trước ảnh đầu tiên', per_clinic=False),
+    'photo.stamp': Def(True, _bool, 'Đóng dấu tên người tải xuống lên ảnh', per_clinic=False),
+    'photo.trash_days': Def(30, _int(1, 365), 'Ảnh xoá nằm thùng rác', per_clinic=False),
+    'photo.need_approve': Def(True, _bool, 'Marketing dùng ảnh khách phải có người duyệt', per_clinic=False),
+    'photo.consent_months': Def(0, _int(0, 120), 'Đồng ý quảng cáo, điền sẵn hạn', per_clinic=False),
+    'photo.link_minutes': Def(15, _int(5, 120), 'Mã chụp bằng điện thoại dùng được trong', per_clinic=False),
+    'photo.max_image': Def(20, _int(1, 50), 'Ảnh tối đa', per_clinic=False),
+    'photo.max_video': Def(200, _int(1, 1000), 'Video tối đa', per_clinic=False),
     # Huỷ, hoàn
     'sell.cancel_unused': Def(True, _bool, 'Chỉ huỷ được đơn khi khách chưa làm buổi nào'),
     'sell.refund_price': Def('order', _choice('order', 'list'), 'Buổi đã làm tính theo giá nào khi hoàn tiền'),
@@ -193,6 +269,16 @@ SETTINGS = {
     'end.require_chua_chot': Def(True, _bool, 'Bắt buộc có lý do khi chưa chốt', per_clinic=False),
     # Chăm sóc
     'care.low_sessions': Def(2, _int(0, 20), 'Báo sắp hết gói khi còn từ', per_clinic=False),
+    'care.again_days': Def(3, _int(0, 60), 'CSKH gọi xong thì nhắc lại sau', per_clinic=False),
+    # Gọi khách (luật: apps/customers/calling.py)
+    'call.hours': Def([8, 20], _hours, 'Giờ gọi khách', per_clinic=False),
+    'call.retry_minutes': Def(30, _int(5, 1440), 'Không nghe thì tự hẹn gọi lại sau', per_clinic=False),
+    'call.max_miss': Def(5, _int(0, 20), 'Gọi hụt liên tiếp tối đa', per_clinic=False),
+    'lead.first_minutes': Def(10, _int(1, 1440), 'Data mới phải gọi trong', per_clinic=False),
+    'lead.late_hours': Def(2, _int(0, 72), 'Data chưa gọi quá bao lâu thì báo Lead', per_clinic=False),
+    'lead.auto_take': Def(False, _bool, 'Phần mềm tự thu hồi và chia lại', per_clinic=False),
+    'lead.return_audio': Def(True, _bool, 'Xin hoàn số phải kèm ghi âm', per_clinic=False),
+    'sale.unsold_days': Def(3, _int(0, 60), 'Khách chưa chốt, Sale gọi xong thì nhắc lại sau', per_clinic=False),
     # Ngày nghỉ, nghỉ phép (luật: apps/attendance/off.py)
     'work.groups': Def([{'name': 'Khối văn phòng', 'depts': ['mkt', 'seeding', 'truc', 'tele', 'cskh', 'ke_toan', 'hcns']},
                         {'name': 'Khối cơ sở', 'depts': ['sale', 'le_tan', 'bs', 'ktv', 'quan_ly']}], _dept_groups, 'Nhóm bộ phận khi thêm ngày nghỉ', per_clinic=False),
@@ -294,12 +380,14 @@ SETTINGS = {
     'salary.late_tiers': Def([[5, 5000], [None, 50000]], check_late_tiers, 'Mức trừ đi muộn chung'),
     'salary.hours_per_day': Def(8, _int(1, 24), 'Một ngày công bằng bao nhiêu giờ'),
     'salary.days_off': Def([6], _weekdays, 'Ngày nghỉ trong tuần khi chưa xếp ca'),
+    'salary.separate_pay': Def(True, _bool, 'Người duyệt lương không được tự ghi đã trả', per_clinic=False, owner_only=True),
     'comm.tele_first_only': Def(True, _bool, 'Tele chỉ hưởng hoa hồng hợp đồng đầu tiên của khách', per_clinic=False),
     'comm.sale_tua': Def(False, _bool, 'Sale cũng được hưởng tiền tua'),
     # Quy tắc đánh mã
     'code.contract': Def(_c('HĐ', 'YYYY', 'year', 4), _code, 'Mã hợp đồng'),
     'code.deposit': Def(_c('DC', '', 'none', 4), _code, 'Mã phiếu cọc'),
     'code.refund': Def(_c('HT', '', 'none', 4), _code, 'Mã phiếu hoàn tiền'),
+    'code.cash_in': Def(_c('PT', '', 'none', 4), _code, 'Mã phiếu thu khác'),
     'code.expense': Def(_c('DXC', '', 'none', 4), _code, 'Mã đề xuất chi'),
     'code.mkt_task': Def(_c('ND', '', 'none', 4), _code, 'Mã việc Marketing', per_clinic=False),
     'code.mkt_request': Def(_c('YC', '', 'none', 4), _code, 'Mã nhờ bộ phận khác', per_clinic=False),

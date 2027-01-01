@@ -1,123 +1,77 @@
-import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { IconChecks, IconTrendingUp, IconClockDollar, IconPackage, IconFileCertificate, IconCoin, IconFingerprint, IconCalendarTime, IconFileInvoice, IconPlus, IconReportAnalytics, IconBuildingBank, IconReceipt2, IconReceiptRefund } from '@tabler/icons-react'
-import { useCan } from '../../store/configStore'
-import AppLayout from '../../components/layout/AppLayout'
+/* Màn Kế toán: 7 nhóm, mỗi nhóm vài mục. Mục nào không có quyền thì không hiện. */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { IconPlus, IconSettings } from '@tabler/icons-react'
+import { getAdjustments, getRefunds } from '../../api/contracts'
+import { getDeposits } from '../../api/deposits'
+import { getExpenses } from '../../api/expenses'
 import { getContracts } from '../../api/ketoan'
 import { getPendingPayments } from '../../api/payments'
-import HoaDonTab from '../sale/tabs/HoaDonTab'
+import { Btn, Empty, Page } from '../../components/khung'
+import { useCan } from '../../store/configStore'
 import ChotHDModal from '../sale/modals/ChotHDModal'
-import DuyetHDTab from './tabs/DuyetHDTab'
-import DoanhThuTab from './tabs/DoanhThuTab'
-import DoanhThuChiTietTab from './tabs/DoanhThuChiTietTab'
-import CongNoTab from './tabs/CongNoTab'
-import DoiSoatTab from './tabs/DoiSoatTab'
-import HoanTienTab from './tabs/HoanTienTab'
-import ChiTab from './tabs/ChiTab'
-import KhoTab from './tabs/KhoTab'
-import HoSoThueTab from './tabs/HoSoThueTab'
-import Luong3PTab from './tabs/Luong3PTab'
-import ChamCongTab from './tabs/ChamCongTab'
 import Lich from '../schedule/don/Lich'
+import { useClinics } from '../schedule/don/Forms'
+import CanXuLy from './duyet/CanXuLy'
+import DonHang from './doanhthu/DonHang'
+import SoThu from './doanhthu/SoThu'
+import DoanhThu from './doanhthu/DoanhThu'
+import TheoNguoi from './doanhthu/TheoNguoi'
+import KhachNo from './congno/KhachNo'
+import TraGop from './congno/TraGop'
+import NoNCC from './congno/NoNCC'
+import SoQuy from './quy/SoQuy'
+import ChotKet from './quy/ChotKet'
+import NganHang from './quy/NganHang'
+import Chi from './quy/Chi'
+import Coc from './quy/Coc'
+import Hoan from './quy/Hoan'
+import BangLuong from './nhansu/BangLuong'
+import BangTua from './nhansu/BangTua'
+import MucLuong from './nhansu/MucLuong'
+import ChamCongTab from './tabs/ChamCongTab'
+import TonKho from './kho/TonKho'
+import PhieuNhap from './kho/PhieuNhap'
+import SoKho from './kho/SoKho'
+import SoDoanhThu from './thue/SoDoanhThu'
+import HoaDon from './thue/HoaDon'
+import HoSoBenhLy from './thue/HoSoBenhLy'
+import { homNay, mang } from './chung'
+import './ketoan.css'
 
-const ACCENT = '#b45309'
-
-const TABS = [
-  { k: 'duyet', perm: ['contracts.approve', 'payments.verify'], l: 'Duyệt & xác nhận thu', icon: IconChecks },
-  { k: 'dt', perm: ['contracts.read'], l: 'Doanh thu', icon: IconTrendingUp },
-  { k: 'dtct', perm: ['reports.revenue'], l: 'Doanh thu chi tiết', icon: IconReportAnalytics },
-  { k: 'no', perm: ['customers.view_debt'], l: 'Công nợ', icon: IconClockDollar },
-  { k: 'hoantien', perm: ['refunds.pay', 'contracts.approve'], l: 'Hoàn tiền', icon: IconReceiptRefund },
-  { k: 'doisoat', perm: ['cashbook.manage'], l: 'Đối soát', icon: IconBuildingBank },
-  { k: 'chi', perm: ['cashbook.manage', 'expense.read_all', 'expense.pay'], l: 'Chi & Sổ quỹ', icon: IconReceipt2 },
-  { k: 'luong', perm: ['salary.manage', 'tua.view_money'], l: 'Lương 3P', icon: IconCoin },
-  { k: 'kho', perm: ['inventory.manage'], l: 'Kho', icon: IconPackage },
-  { k: 'thue', perm: ['screen.ketoan'], l: 'Hồ sơ thuế', icon: IconFileCertificate },
-  null,
-  { k: 'chamcong', perm: ['attendance.manage'], l: 'Chấm công', icon: IconFingerprint },
-  { k: 'ca', perm: ['attendance.manage'], l: 'Lịch & ca', icon: IconCalendarTime },
-  null,
-  { k: 'tao_hd', perm: ['contracts.create'], l: 'Tạo HĐ', icon: IconFileInvoice },
+/* [mã, tên, quyền (có một là thấy), màn, trang Cài đặt] */
+const NHOM = [
+  ['duyet', 'Duyệt', [['can', 'Cần xử lý', ['contracts.approve', 'payments.verify', 'deposits.confirm'], CanXuLy, 'luong-duyet']]],
+  ['dt', 'Doanh thu', [['don', 'Đơn hàng', ['contracts.read'], DonHang, 'ke-toan'], ['thu', 'Sổ thu tiền', ['reports.revenue'], SoThu, 'hinh-thuc'], ['tong', 'Doanh thu', ['reports.revenue'], DoanhThu, 'ke-toan'], ['quy', 'Theo người, cơ sở', ['reports.revenue'], TheoNguoi, 'hoa-hong']]],
+  ['cn', 'Công nợ', [['khach', 'Khách nợ', ['customers.view_debt'], KhachNo, 'ke-toan'], ['tg', 'Trả góp chờ về', ['cashbook.manage', 'reports.revenue'], TraGop, 'tra-gop'], ['ncc', 'Nợ nhà cung cấp', ['inventory.manage'], NoNCC, 'loai-chi']]],
+  ['q', 'Quỹ', [['so', 'Sổ quỹ tiền mặt', ['cashbook.manage'], SoQuy, 'ke-toan'], ['chot', 'Chốt két', ['cashbook.manage'], ChotKet, 'ke-toan'], ['bank', 'Tiền về ngân hàng', ['cashbook.manage'], NganHang, 'hinh-thuc'], ['chi', 'Đề xuất chi', ['cashbook.manage', 'expense.read_all', 'expense.pay'], Chi, 'loai-chi'], ['coc', 'Tiền khách trả trước', ['deposits.confirm', 'cashbook.manage'], Coc, 'huy-hoan'], ['hoan', 'Hoàn tiền', ['refunds.pay', 'contracts.approve'], Hoan, 'huy-hoan']]],
+  ['ns', 'Nhân sự', [['luong', 'Bảng lương', ['salary.manage'], BangLuong, 'thue-bao-hiem'], ['tua', 'Bảng tua', ['tua.view_money'], BangTua, 'hoa-hong'], ['muc', 'Mức lương, hoa hồng', ['salary.manage'], MucLuong, 'hoa-hong'], ['cong', 'Chấm công', ['attendance.manage'], () => <div className="kh-body"><ChamCongTab /></div>, 'ca-cong'], ['ca', 'Lịch và ca', ['attendance.manage'], () => <Lich all />, 'ca-cong']]],
+  ['k', 'Kho', [['ton', 'Tồn kho', ['inventory.manage'], TonKho], ['nhap', 'Phiếu nhập', ['inventory.manage'], PhieuNhap], ['sokho', 'Sổ kho', ['inventory.manage'], SoKho]]],
+  ['t', 'Thuế', [['sothue', 'Sổ doanh thu', ['tax.manage'], SoDoanhThu, 'thue-gtgt'], ['hd', 'Hoá đơn', ['tax.manage'], HoaDon, 'thue-gtgt'], ['hs', 'Hồ sơ bệnh lý', ['tax.manage'], HoSoBenhLy, 'thue-gtgt']]],
 ]
+/** Địa chỉ cũ còn nằm trong thông báo đã gửi. */
+const CU = { duyet: 'can', dt: 'tong', dtct: 'quy', no: 'khach', hoantien: 'hoan', doisoat: 'bank', kho: 'ton', thue: 'sothue', chamcong: 'cong', tao_hd: 'don' }
+/** Màn đã có nút chính riêng thì Tạo hoá đơn thành nút phụ. */
+const RIENG = ['chi', 'coc', 'ton', 'nhap']
 
 export default function KetoanPage() {
-  const can = useCan()
-  const canApprove = can('contracts.approve'), canVerify = can('payments.verify')
-  const tabs = TABS.filter(t => !t || can(...t.perm))
-  const [pendingCount, setPendingCount] = useState(0)
-  const [showChot, setShowChot] = useState(false)
-  const VALID_TABS = tabs.filter(Boolean).map(t => t.k)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tab = VALID_TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : VALID_TABS[0]
-  const setTab = (k) => setSearchParams({ tab: k }, { replace: true })
-  const scrollWrap = { flex: 1, minHeight: 0, minWidth: 0, overflowX: 'hidden', overflowY: 'auto' }
-
-  useEffect(() => {
-    Promise.all([
-      canApprove ? getContracts({ approval_status: 'pending_kt' }) : { data: [] },
-      canVerify ? getPendingPayments() : { data: [] },
-    ]).then(([rc, rp]) => {
-      const cs = rc.data?.results ?? rc.data ?? []
-      const ps = rp.data ?? []
-      const nc = Array.isArray(cs) ? cs.length : (cs.count ?? 0)
-      const np = Array.isArray(ps) ? ps.filter(p => p.verify_status === 'cho_xac_nhan').length : 0
-      setPendingCount(nc + np)
-    }).catch(() => {})
-  }, [canApprove, canVerify])
-
-  return (
-    <AppLayout title="Kế toán" bare>
-    <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Subnav */}
-      <div style={{ height: 40, background: '#fff', borderBottom: '1px solid #dde3ef', display: 'flex', alignItems: 'center', paddingLeft: 8, paddingRight: 8, gap: 2, flexShrink: 0, overflowX: 'auto', overflowY: 'hidden' }}>
-        {tabs.map((t, i) => {
-          if (t === null) return <div key={`sep-${i}`} style={{ width: 1, height: 20, background: '#dde3ef', flexShrink: 0, margin: '0 4px' }} />
-          const Icon = t.icon
-          const active = tab === t.k
-          const badge = t.k === 'duyet' && pendingCount > 0 ? pendingCount : null
-          return (
-            <button key={t.k} onClick={() => setTab(t.k)}
-              style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', border: 'none', borderBottom: `2px solid ${active ? ACCENT : 'transparent'}`, background: 'transparent', color: active ? ACCENT : '#64748b', fontWeight: active ? 700 : 400, fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all .12s', flexShrink: 0, fontFamily: 'inherit', height: 40 }}>
-              <Icon size={13} />
-              {t.l}
-              {badge && (
-                <span style={{ background: '#dc2626', color: '#fff', borderRadius: 20, padding: '0 5px', fontSize: 9, fontWeight: 700, marginLeft: 2 }}>
-                  {badge}
-                </span>
-              )}
-            </button>
-          )
-        })}
-        <div style={{ marginLeft: 'auto', padding: '0 4px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-          {tab === 'tao_hd' && (
-            <button onClick={() => setShowChot(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 7, border: 'none', background: ACCENT, color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-              <IconPlus size={13} /> Tạo HĐ
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Tab content */}
-      <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {/* Tab dùng shell (tự cuộn trong + footer bám đáy) */}
-        {tab === 'dt'     && <DoanhThuTab />}
-        {tab === 'dtct'   && <DoanhThuChiTietTab />}
-        {tab === 'luong'  && <Luong3PTab />}
-        {tab === 'kho'    && <KhoTab />}
-        {tab === 'no'     && <CongNoTab />}
-        {tab === 'hoantien' && <HoanTienTab />}
-        {tab === 'doisoat' && <DoiSoatTab />}
-        {tab === 'chi'     && <ChiTab />}
-        {/* Tab chưa shell: bọc vùng cuổn full-height riêng */}
-        {tab === 'duyet'  && <div style={scrollWrap}><DuyetHDTab /></div>}
-        {tab === 'thue'   && <div style={scrollWrap}><HoSoThueTab /></div>}
-        {tab === 'chamcong' && <div style={scrollWrap}><ChamCongTab /></div>}
-        {tab === 'ca'     && <div className="kh kh-page"><Lich all /></div>}
-        {tab === 'tao_hd' && <div style={scrollWrap}><HoaDonTab /></div>}
-      </div>
-    </div>
-    {showChot && <ChotHDModal onClose={() => setShowChot(false)} onDone={() => setShowChot(false)} />}
-    </AppLayout>
-  )
+  const can = useCan(), nav = useNavigate(), clinics = useClinics(), [params, setParams] = useSearchParams(), [dem, setDem] = useState(0), [tao, setTao] = useState(false), [lai, setLai] = useState(0), [mo, setMo] = useState(() => (params.get('ngay') ? { ngay: params.get('ngay') } : {})), luot = useRef(0)
+  const groups = NHOM.map(([key, label, tabs]) => ({ key, label, tabs: tabs.filter(t => can(...t[2])).map(t => ({ key: t[0], label: t[1], node: t[3], cai: t[4], ...(t[0] === 'can' && { badge: dem }) })) })).filter(g => g.tabs.length), all = groups.flatMap(g => g.tabs)
+  const xin = params.get('tab'), cur = all.find(t => t.key === (CU[xin] ?? xin)) ?? all[0]
+  const hd = can('contracts.approve'), tt = can('payments.verify'), kc = can('deposits.confirm')
+  const taiDem = useCallback(async () => {
+    const n = ++luot.current, hn = homNay(), o = (ok, f) => (ok ? f().then(mang).catch(() => []) : [])
+    const [a, b, c, d, e, f] = await Promise.all([o(hd, () => getContracts({ approval_status: 'pending_kt' })), o(tt, getPendingPayments), o(kc, () => getDeposits({ verify_status: 'cho_xac_nhan' })), o(true, () => getExpenses({ from: hn, to: hn })), o(true, () => getRefunds({ to_approve: 1 })), o(true, () => getAdjustments({ to_approve: 1 }))])
+    if (n === luot.current) setDem(a.length + b.filter(p => p.verify_status === 'cho_xac_nhan').length + c.length + d.filter(x => x.can_i_approve).length + e.length + f.length)
+  }, [hd, tt, kc])
+  useEffect(() => { taiDem() }, [taiDem])
+  const di = (k, a, b) => { setMo(k === 'chot' ? { ngay: a, coSo: b } : k === 'sokho' ? { hang: a } : {}); setParams({ tab: k }) }
+  if (!cur) return <Page title="Kế toán" groups={[]}><Empty title="Bạn chưa có quyền xem mục nào của Kế toán" /></Page>
+  const Man = cur.node
+  return <Page title="Kế toán" groups={groups} tab={cur.key} onTab={k => di(k)} actions={<>
+    {can('settings.update') && cur.cai && <Btn title="Mở đúng trang trong Cài đặt" onClick={() => nav(`/cai-dat?trang=${cur.cai}`)}><IconSettings size={16} />Cài đặt</Btn>}
+    {can('contracts.create') && <Btn p={!RIENG.includes(cur.key)} onClick={() => setTao(true)}><IconPlus size={16} />Tạo hoá đơn</Btn>}</>}>
+    <Man key={`${cur.key}${lai}`} clinics={clinics} onDoi={taiDem} onTab={di} {...mo} />
+    {tao && <ChotHDModal onClose={() => setTao(false)} onDone={() => { setTao(false); setLai(n => n + 1); taiDem() }} />}
+  </Page>
 }

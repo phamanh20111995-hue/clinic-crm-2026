@@ -32,12 +32,14 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     customer_name = serializers.CharField(source='customer.full_name', read_only=True)
     customer_phone = serializers.CharField(source='customer.phone', read_only=True)
+    source_name = serializers.CharField(source='customer.get_source_display', read_only=True)
+    data_type = serializers.CharField(source='customer.data_type', read_only=True)
     class Meta:
         model = ReturnRequest
         fields = ['id','customer','customer_name','customer_phone','reason','reason_type',
                   'reason_type_display','recording_file','status','status_display',
-                  'requested_by_name','reviewed_by_name','reviewed_at','created_at']
-        read_only_fields = ['id','status','requested_by_name','reviewed_by_name','reviewed_at','created_at']
+                  'requested_by_name','reviewed_by_name','reviewed_at','created_at','review_note','source_name','data_type']
+        read_only_fields = ['id','customer','review_note','status','requested_by_name','reviewed_by_name','reviewed_at','created_at']
 
 
 # Quyen nao mo truong tien nao (may chu xoa so truoc khi tra ve, khong chi an tren man hinh).
@@ -103,11 +105,14 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
     last_care_date = serializers.SerializerMethodField()
     services_bought_names = serializers.SerializerMethodField()
     can_lien_he = serializers.SerializerMethodField()
+    hen_goi = serializers.SerializerMethodField()          # {bo phan: {at, note, auto}} cac hen goi lai dang mo
+    step = serializers.CharField(read_only=True, default='')
+    unsold_reason = serializers.SerializerMethodField()
     created_by_name = serializers.CharField(source='created_by.display_name', read_only=True)
 
     class Meta:
         model = Customer
-        fields = ['id','full_name','phone','gender','source','source_display',
+        fields = ['id','hen_goi','step','unsold_reason','is_customer','full_name','phone','gender','source','source_display',
                   'data_type','data_type_display','status','status_display',
                   'call_count','customer_group','appointment_date','province',
                   'tele','tele_name','sale','sale_name','cskh','cskh_name','ads','ads_name','program','program_name',
@@ -134,6 +139,13 @@ class CustomerListSerializer(HideMoneyMixin, serializers.ModelSerializer):
             return None
         local = timezone.localtime(appt.scheduled_at)
         return {'id': appt.id, 'date': local.strftime('%Y-%m-%d'), 'time': local.strftime('%H:%M'), 'is_past': appt.scheduled_at.date() < today, 'visit_type': appt.visit_type, 'treatment_course_ids': appt.treatment_course_ids or [], 'treatment_course_names': _course_names(appt.treatment_course_ids or [])}
+
+    def get_hen_goi(self, obj):
+        return {b.dept: {'at': b.due_at, 'note': b.note, 'auto': b.auto} for b in getattr(obj, 'open_calls', ())}
+
+    def get_unsold_reason(self, obj):
+        from .calling import unsold_reason
+        return unsold_reason(obj) if getattr(obj, 'step', '') in ('cc', 'cho', 'don') else ''
 
     def get_last_bs_name(self, obj):
         appt = _last_done_appt(obj)

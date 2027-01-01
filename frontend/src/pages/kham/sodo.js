@@ -41,3 +41,6 @@ export const RANG_TE=[[55,54,53,52,51,61,62,63,64,65],[85,84,83,82,81,71,72,73,7
 export const VUNG=Object.fromEntries([...MAT.map(z=>['mat:'+z.id,z.ten]),...TRUOC.map(z=>['cothe:'+z.id,z.ten]),...SAU.map(z=>['cothe:'+z.id,z.ten]),...[...RANG,...RANG_TE].flat().map(n=>['rang:R'+n,(n>50?'Răng sữa ':'Răng ')+n])])
 export const NHOM={mat:[['Hai má',['ma_r','ma_l']],['Hai gò má',['go_ma_r','go_ma_l']],['Vùng chữ T',['tran_giua','gian_may','song_mui','dau_mui','cam']],['Bên phải',MAT.filter(z=>/_r$/.test(z.id)).map(z=>z.id)],['Bên trái',MAT.filter(z=>/_l$/.test(z.id)).map(z=>z.id)],['Cả mặt',MAT.filter(z=>!z.ngoai).map(z=>z.id)]],cothe:[['Hai đùi trước',['dui_r_f','dui_l_f']],['Bụng',['bung_tren_f','bung_duoi_f']],['Hai mông',['mong_r_b','mong_l_b']],['Lưng',['lung_tren_r_b','lung_tren_l_b','that_lung_b']],['Hai tay',[...TRUOC,...SAU].filter(z=>/tay/.test(z.id)).map(z=>z.id)]],rang:[['Hàm trên',RANG[0].map(n=>'R'+n)],['Hàm dưới',RANG[1].map(n=>'R'+n)],['Tất cả',RANG.flat().map(n=>'R'+n)]]}
 export const NHOM_TE=[['Hàm trên',RANG_TE[0].map(n=>'R'+n)],['Hàm dưới',RANG_TE[1].map(n=>'R'+n)],['Tất cả',RANG_TE.flat().map(n=>'R'+n)]]
+
+/** Tên vùng để gợi ý khi gắn ảnh, không trùng. */
+export const tenVung=[...new Set([...MAT,...TRUOC,...SAU].map(z=>z.ten))]

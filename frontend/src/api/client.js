@@ -9,7 +9,7 @@ const api = axios.create({
 })
 
 // Trang chưa đăng nhập: không gắn phiên, 401 là lỗi của chính yêu cầu đó chứ không phải hết phiên
-const OPEN = /\/api\/auth\/(login|link|forgot)\//
+const OPEN = /\/api\/(auth\/(login|link|forgot)|photos\/link\/[^/]+)\//
 
 // Attach access token to every request
 api.interceptors.request.use((config) => {

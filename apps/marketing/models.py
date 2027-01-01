@@ -495,6 +495,7 @@ class Asset(models.Model):
     service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Trống: dùng chung')
     has_customer = models.BooleanField(default=False, help_text='Có hình khách: phải theo hạn khách đồng ý')
     consent_until = models.DateField(null=True, blank=True, help_text='Khách cho dùng đến ngày này')
+    consent_open = models.BooleanField(default=False, help_text='Khách cho dùng không thời hạn')
     tasks = models.ManyToManyField(ContentTask, blank=True, related_name='assets')
     source = models.OneToOneField(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='stored', help_text='Tự vào kho khi việc này đăng xong')
     is_active = models.BooleanField(default=True)

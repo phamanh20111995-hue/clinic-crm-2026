@@ -30,6 +30,8 @@ const KINDS = {
     { key: 'queue', label: 'Còn phải gọi', help: 'Khách ở trạng thái này nằm trong hàng chờ gọi của Tele.', init: false, lock: ['chua_goi'] },
   ] },
   expense: { title: 'Loại chi', add: 'Thêm loại chi', ph: 'Ví dụ: Điện nước', used: 'Số phiếu' },
+  cash_in: { title: 'Loại thu khác', add: 'Thêm loại thu', ph: 'Ví dụ: Bán thanh lý', used: 'Số phiếu' },
+  tax_group: { title: 'Nhóm thuế', add: 'Thêm nhóm', ph: 'Ví dụ: Dịch vụ thuê ngoài', used: 'Dịch vụ, hàng' },
   instal_partner: { title: 'Bên trả góp', add: 'Thêm bên trả góp', ph: 'Ví dụ: Home Credit', used: 'Số khoản', fields: [
     { key: 'type', label: 'Tiền về', kind: [['vay_tieu_dung', 'Chờ giải ngân'], ['the_tin_dung', 'Về ngay']], init: 'vay_tieu_dung' },
     { key: 'days', label: 'Số ngày chờ', kind: { min: 0, max: 60 }, init: 1, when: d => d.type === 'vay_tieu_dung', help: 'Đếm từ hôm sau, bỏ qua các ngày không chuyển tiền.' },
@@ -37,6 +39,22 @@ const KINDS = {
   ] },
 }
 Object.assign(KINDS, {
+  photo_set: { title: 'Bộ góc chụp', add: 'Thêm bộ góc', ph: 'Ví dụ: Vùng bụng', used: 'Số dịch vụ', fields: [
+    { key: 'angles', label: 'Các góc phải chụp', kind: 'angles', init: [], help: 'Máy chụp trên điện thoại đi lần lượt qua các góc này. Dịch vụ nào dùng bộ nào thì chọn ở trang Ảnh khách.' },
+  ] },
+  photo_angle: { title: 'Góc chụp', add: 'Thêm góc', ph: 'Ví dụ: Từ trên xuống', used: 'Đang dùng', fields: [
+    { key: 'guide', label: 'Khung ngắm trên điện thoại', kind: [['mat', 'Mặt, nhìn thẳng'], ['trai45', 'Mặt, nghiêng trái 45 độ'], ['phai45', 'Mặt, nghiêng phải 45 độ'], ['trai90', 'Mặt, nghiêng trái 90 độ'], ['phai90', 'Mặt, nghiêng phải 90 độ'], ['than', 'Thân người'], ['khong', 'Không có khung']], init: 'khong', help: 'Góc có khung mặt thì ảnh đưa sang Marketing phải che mắt nếu khách yêu cầu.' },
+  ] },
+})
+const BO_PHAN = { many: [['tele', 'Tele'], ['sale', 'Sale'], ['cskh', 'CSKH']] }, DOI_TT = { key: 'status', label: 'Tele ghi thì đổi trạng thái data sang', kind: 'lead', init: '', help: 'Sale, CSKH ghi thì trạng thái data giữ nguyên.' }
+Object.assign(KINDS, {
+  call_result: { title: 'Kết quả gọi', add: 'Thêm kết quả', ph: 'Ví dụ: Máy bận', used: 'Số cuộc gọi', fields: [
+    { key: 'kind', label: 'Phần mềm làm gì', kind: [['talk', 'Nói chuyện được, hỏi bước tiếp theo'], ['miss', 'Gọi hụt, tự hẹn gọi lại'], ['wrong', 'Kết thúc, không gọi nữa'], ['issue', 'Khách có vấn đề, chọn cách xử lý'], ['return', 'Mở form xin hoàn số']], init: 'miss', sys: true },
+    { key: 'depts', label: 'Bộ phận dùng', kind: BO_PHAN, init: ['tele', 'sale', 'cskh'] }, DOI_TT ] },
+  call_next: { title: 'Bước tiếp theo sau khi gọi', add: 'Thêm bước', ph: 'Ví dụ: Gửi báo giá', used: 'Số cuộc gọi', fields: [
+    { key: 'kind', label: 'Phần mềm làm gì', kind: [['again', 'Hỏi giờ gọi lại'], ['book', 'Mở form đặt lịch'], ['order', 'Mở form tạo hoá đơn'], ['lost', 'Hỏi lý do, dừng gọi'], ['none', 'Lưu, không làm gì thêm']], init: 'again', sys: true },
+    { key: 'depts', label: 'Bộ phận dùng', kind: BO_PHAN, init: ['tele', 'sale', 'cskh'] }, DOI_TT ] },
+  lost_reason: { title: 'Lý do không mua', add: 'Thêm lý do', ph: 'Ví dụ: Sợ đau', used: 'Số cuộc gọi' },
   health_q: { title: 'Câu hỏi tiền sử', add: 'Thêm câu hỏi', ph: 'Ví dụ: Đang điều trị ung thư', fields: [
     { key: 'alert', label: 'Trả lời Có thì cảnh báo đỏ', help: 'Hiện ở đầu Buổi khám, Hồ sơ khách và trên thẻ lịch hẹn. Câu mới hiện là Chưa hỏi ở khách cũ và có luôn trong phiếu QR.', init: true },
   ] },
@@ -99,11 +117,11 @@ const cell = (f, d, users) => {
 }
 
 export default function DanhMucPage({ kind, embedded }) {
-  const sources = useCatalog('source'), sizes = useCatalog('mkt_size')
+  const sources = useCatalog('source'), sizes = useCatalog('mkt_size'), leads = useCatalog('lead_status'), angles = useCatalog('photo_angle')
   const k = useMemo(() => {
-    const x = KINDS[kind], l = sources.map(s => [s.code, s.name]), made = { sources: { many: l }, source: l, size: [['', 'Không gợi ý'], ...sizes.map(s => [s.code, s.name])] }
+    const x = KINDS[kind], l = sources.map(s => [s.code, s.name]), made = { lead: [['', 'Không đổi'], ...leads.map(s => [s.code, s.name])], sources: { many: l }, source: l, size: [['', 'Không gợi ý'], ...sizes.map(s => [s.code, s.name])], angles: { many: angles.map(s => [s.code, s.name]) } }
     return x.fields?.some(f => f.kind in made) ? { ...x, fields: x.fields.map(f => (f.kind in made ? { ...f, kind: made[f.kind] } : f)) } : x
-  }, [kind, sources, sizes])
+  }, [kind, sources, sizes, leads, angles])
   const [rows, setRows] = useState(null)
   const [failed, setFailed] = useState(false)
   const [clinics, setClinics] = useState([])
@@ -140,7 +158,7 @@ export default function DanhMucPage({ kind, embedded }) {
   const openForm = (r) => {
     setErr('')
     const init = k.rule ? NEW_RULE : Object.fromEntries((k.fields ?? []).map(f => [f.key, f.init]))
-    setForm(r ? { id: r.id, code: r.code, name: r.name, color: r.color || COLORS[0], order: r.order, data: { ...init, ...r.data } }
+    setForm(r ? { id: r.id, sys: r.is_system, code: r.code, name: r.name, color: r.color || COLORS[0], order: r.order, data: { ...init, ...r.data } }
       : { name: '', color: COLORS[0], order: rows.length ? Math.max(...rows.map(x => x.order)) + 1 : 0, data: init })
   }
   const submit = () => {
@@ -229,7 +247,7 @@ export default function DanhMucPage({ kind, embedded }) {
           </>}
           {k.fields?.filter(f => !f.when || f.when(form.data)).map(f => (
             <div key={f.key} className="cd-f"><span>{f.label}</span>
-              <div>{f.kind === 'users' || f.kind === 'user' ? <ChonNguoi f={f} users={users} data={form.data} setData={v => { setErr(''); setData(v) }} /> : <Control kind={f.kind} label={f.label} value={form.data[f.key]} disabled={f.lock?.includes(form.code)} onChange={v => { setErr(''); setData({ [f.key]: v }) }} />}</div>
+              <div>{f.kind === 'users' || f.kind === 'user' ? <ChonNguoi f={f} users={users} data={form.data} setData={v => { setErr(''); setData(v) }} /> : <Control kind={f.kind} label={f.label} value={form.data[f.key]} disabled={f.lock?.includes(form.code) || (f.sys && form.sys)} onChange={v => { setErr(''); setData({ [f.key]: v }) }} />}</div>
               {f.help && <small>{f.help}{f.lock?.includes(form.code) && ' Mục này hệ thống cần nên không đổi được.'}</small>}</div>
           ))}
           <Field label="Thứ tự" help="Số nhỏ hiện trước."><input type="number" min={0} className="cd-in num" value={form.order} onChange={e => setForm({ ...form, order: e.target.value })} /></Field>

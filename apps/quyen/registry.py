@@ -73,6 +73,9 @@ GROUPS = [
         P('customers.update', 'Sửa', _on(*_FRONT)),
         P('customers.health', 'Hỏi và sửa tiền sử', _on(QL, LT, BS, KTV), help='Chỉ với khách mình được xem.'),
         P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LS, S, LC, C, TP, BS, KTV), help='Chỉ với khách mình được xem.'),
+        P('photos.delete', 'Xoá, khôi phục ảnh khách', _on(QL), help='Phải ghi lý do. Ảnh nằm thùng rác một thời gian rồi mới mất hẳn.'),
+        P('photos.library', 'Xem ảnh khách đã cho dùng quảng cáo, xin dùng', _on(QL, LM, M), help='Không thấy tên, số điện thoại, ảnh khác của khách.'),
+        P('photos.approve', 'Duyệt cho Marketing dùng ảnh khách', _on(QL, LM)),
         P('customers.merge', 'Gộp khách trùng', _on(QL)),
         P('customers.view_money', 'Xem tiền của khách', _MONEY, True, 'Tổng giá trị, đã thu, upsale. Còn nợ là quyền riêng ở dưới.'),
         P('customers.view_debt', 'Xem còn nợ', {**_MONEY, LT: 'all'}, True),
@@ -96,6 +99,10 @@ GROUPS = [
         P('col.last_treat_date', 'Điều trị gần nhất', _on(*_CARE)),
         P('col.last_care_date', 'Chăm sóc gần nhất', _on(*_CARE)),
         P('col.next_course', 'Dịch vụ buổi tới', _on(*_CARE)),
+        P('col.hen_goi', 'Hẹn gọi lại', _on(*_DESK)),
+        P('col.call_count', 'Số lần Tele đã gọi', _on(QL, LTE, T, TP, LS, S)),
+        P('col.step', 'Bước bán hàng', _on(QL, KT, LS, S)),
+        P('col.unsold_reason', 'Lý do chưa chốt', _on(QL, KT, LS, S, LTE, T)),
         P('col.created_at', 'Ngày tạo', _on(*_STAFF)),
         P('col.appointment_date', 'Ngày hẹn', _on(*_DESK)),
         P('col.appointment_time', 'Giờ hẹn', _on(*_DESK)),
@@ -115,8 +122,10 @@ GROUPS = [
         P('assign.ads', 'Gán Ads', _on(QL, LM, TP)),
     ]),
     ('Data, cuộc gọi', 'leads', [
-        P('leads.call', 'Gọi và ghi kết quả', _sc(all=(QL, LTE), mine=(T,)), True),
+        P('leads.call', 'Tele gọi và ghi kết quả', _sc(all=(QL, LTE), mine=(T,)), True),
         P('leads.return', 'Duyệt hoàn số', _on(QL, LTE)),
+        P('sale.call', 'Sale gọi và ghi kết quả', _sc(all=(QL,), team=(LS,), mine=(S,)), True, 'Bộ phận mình gồm cả khách chưa giao Sale.'),
+        P('care.call', 'CSKH gọi và ghi kết quả', _sc(all=(QL,), team=(LC,), mine=(C,)), True, 'Bộ phận mình gồm cả khách chưa giao CSKH.'),
     ]),
     ('Marketing', 'marketing', [
         P('mkt.read', 'Xem việc nội dung', _sc(all=(QL, LM, M), mine=(BS,)), True, 'Của mình: việc mình có một bước phải làm hoặc do mình tạo.'),
@@ -169,6 +178,7 @@ GROUPS = [
     ]),
     ('Sổ quỹ, đề xuất chi', 'cashbook', [
         P('cashbook.manage', 'Sổ quỹ, đối soát két, tiền về ngân hàng', _on(QL, KT)),
+        P('cashbook.reopen', 'Mở lại ngày đã chốt két', _on(QL)),
         P('expense.read_all', 'Xem đề xuất chi của mọi người', _on(QL, KT), help='Ai cũng xem được đề xuất của mình và đề xuất chờ mình duyệt.'),
         P('expense.pay', 'Ghi chi', _on(QL, KT)),
         P('expense.manage', 'Sửa, xoá đề xuất của người khác', _on(QL)),
@@ -197,6 +207,7 @@ GROUPS = [
         P('reports.page', 'Xem KPI Trực page', _on(QL, KT, LS)),
         P('reports.targets', 'Đặt chỉ tiêu', _on(QL, KT, LS, LTE, LC)),
         P('reports.revenue', 'Xem doanh thu chi tiết', _on(QL, KT)),
+        P('tax.manage', 'Sổ doanh thu, hoá đơn, nhóm thuế', _on(QL, KT)),
     ]),
     ('Quản trị', 'admin', [
         P('users.manage', 'Tạo, sửa tài khoản', _on(QL)),

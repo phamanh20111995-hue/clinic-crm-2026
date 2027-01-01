@@ -332,7 +332,7 @@ def _file(messages, k, user):
     """Ảnh khách gửi trong chat vào hồ sơ, mỗi ảnh một lần."""
     for m in messages:
         if not m.in_file:
-            CustomerImage.objects.create(customer=k, image=m.image.name, image_type='tinh_trang', uploaded_by=user, notes='Khách gửi qua tin nhắn')
+            CustomerImage.objects.create(customer=k, image=m.image.name, image_type='tinh_trang', source='tin', uploaded_by=user, notes='Khách gửi qua tin nhắn')
             m.in_file = True
             m.save(update_fields=['in_file'])
 
@@ -444,7 +444,7 @@ def lead_view(request):
         note = str(d.get('note') or '').strip()[:1000]
         CustomerNote.objects.create(customer=k, author=user, channel='khai_thac', content=f'Nhắn vào {catalog_name("inbox_page", c.page)}{f", {origin_of(c)["name"].lower()}" if origin_of(c)["key"] else ""}.{f" {note}" if note else ""}')
         for f in images:
-            CustomerImage.objects.create(customer=k, image=f, image_type='tinh_trang', uploaded_by=user, notes='Khách gửi qua tin nhắn')
+            CustomerImage.objects.create(customer=k, image=f, image_type='tinh_trang', source='tin', uploaded_by=user, notes='Khách gửi qua tin nhắn')
         _file(shots, k, user)
         c.customer, c.phone, c.reason, c.remind_at, c.photo_at = k, phone, '', None, c.photo_at or (now if images else None)
         if d.get('conversation') is None or get_setting('inbox.auto_done'):

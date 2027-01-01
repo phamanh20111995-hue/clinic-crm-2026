@@ -13,6 +13,7 @@ urlpatterns = [
     path('api/auth/',         include('apps.accounts.urls')),
     path('api/customers/',    include('apps.customers.urls')),
     path('api/',              include('apps.customers.intake_urls')),
+    path('api/photos/',       include('apps.customers.photo_urls')),
     path('api/calls/',        include('apps.customers.call_urls')),
     path('api/appointments/', include('apps.appointments.urls')),
     path('api/rooms/',        include('apps.clinics.urls')),

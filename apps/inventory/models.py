@@ -32,6 +32,7 @@ class Product(models.Model):
     stock = models.IntegerField(default=0, help_text='Tồn kho hiện tại')
     min_stock = models.IntegerField(default=0, help_text='Định mức cảnh báo')
     is_prescription = models.BooleanField(default=False, help_text='Thuốc kê đơn')
+    tax_group = models.CharField(max_length=40, blank=True, default='', help_text="Mã danh mục 'tax_group'. Trống = Bán hàng")
     is_active = models.BooleanField(default=True)
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -121,6 +122,7 @@ class SupplierPayment(models.Model):
     method = models.CharField(max_length=10, choices=METHOD_CHOICES, default='transfer')
     date = models.DateField(null=True, blank=True)
     note = models.TextField(blank=True)
+    expense = models.ForeignKey('contracts.ExpenseRequest', null=True, blank=True, on_delete=models.SET_NULL, related_name='supplier_payments')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='supplier_payments')
     created_at = models.DateTimeField(auto_now_add=True)
 

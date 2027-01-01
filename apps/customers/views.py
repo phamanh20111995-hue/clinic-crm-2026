@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Prefetch, Q
 import secrets
 from datetime import timedelta
 from django_filters.rest_framework import DjangoFilterBackend
@@ -18,10 +18,12 @@ from .serializers import (
     CustomerImageSerializer, CallHistorySerializer,
     ReturnRequestSerializer, CustomerCskhAssignSerializer,
 )
+from . import calling
 from .access import get_viewable_customer
 from .pagination import CustomerPagination
 from apps.appointments.models import Appointment
 from apps.cauhinh.period import bounds, in_period
+from apps.cauhinh.services import codes_with
 from apps.contracts import money
 from apps.quyen.services import appointment_q, can, customer_q, department, scope
 from apps.chat.notifications import notify_event
@@ -44,10 +46,46 @@ class CustomerFilter(django_filters.FilterSet):
     assigned_to = django_filters.NumberFilter(method='filter_assigned_to')
     unassigned_role = django_filters.CharFilter(method='filter_unassigned_role')
     basis = django_filters.CharFilter(method='filter_period')      # tao | hen | den, kem ?from= &to=
+    man = django_filters.CharFilter(method='filter_man')            # sale: khach da mua, da giao Sale hoac da toi tu van
+    step = django_filters.CharFilter(method='filter_step')          # mua, don, cc, cho
+    don = django_filters.BooleanFilter(method='filter_don')         # co don nhap, cho duyet, bi tra lai (ca khach da mua)
+    hen = django_filters.CharFilter(method='filter_hen')            # tele | sale | cskh: dang co hen goi lai
+    can = django_filters.CharFilter(method='filter_can')            # viec CSKH can lam, vd care,book; 'all' la moi viec
+    no = django_filters.BooleanFilter(method='filter_no')
+    moi = django_filters.BooleanFilter(method='filter_moi')
+    ids = django_filters.CharFilter(method='filter_ids')
 
     class Meta:
         model = Customer
         fields = ['source', 'status', 'care_status', 'data_type', 'gender', 'province', 'sale', 'tele', 'cskh', 'is_customer', 'customer_group', 'ads', 'program']
+
+    def filter_man(self, queryset, name, value):
+        return calling.with_step(queryset).filter(calling.SALE_SEES) if value == 'sale' else queryset
+
+    def filter_step(self, queryset, name, value):
+        return calling.with_step(queryset).filter(step__in=value.split(','))
+
+    def filter_don(self, queryset, name, value):
+        return calling.with_step(queryset).filter(_order=True) if value else queryset
+
+    def filter_hen(self, queryset, name, value):
+        return queryset.filter(pk__in=calling.open_callbacks(value).values('customer'))
+
+    def filter_can(self, queryset, name, value):
+        want = value.split(',')
+        rows = queryset.filter(is_customer=True)
+        return queryset.filter(pk__in=[c.pk for c in rows if (calling.care_kind(c) not in ('ok', 'muted', 'wait') if value == 'all' else calling.care_kind(c) in want)])
+
+    def filter_no(self, queryset, name, value):
+        rows = queryset.filter(contracts__approval_status='approved', contracts__is_deleted=False).distinct()
+        return queryset.filter(pk__in=[c.pk for c in rows if money.totals(money.customer_orders(c))['debt'] > 0]) if value and can(self.request.user, 'customers.view_debt') else queryset
+
+    def filter_moi(self, queryset, name, value):
+        d = timezone.localdate()
+        return queryset.filter(created_at__year=d.year, created_at__month=d.month) if value else queryset
+
+    def filter_ids(self, queryset, name, value):
+        return queryset.filter(pk__in=[int(x) for x in value.split(',') if x.isdigit()])
 
     def filter_unassigned(self, queryset, name, value):
         if value:
@@ -87,7 +125,7 @@ class CustomerListCreateView(generics.ListCreateAPIView):
     filterset_class = CustomerFilter
     search_fields = ['full_name', 'phone']
     ordering = ['-created_at']
-    ordering_fields = ['full_name', 'phone', 'created_at', 'status', 'source']
+    ordering_fields = ['full_name', 'phone', 'created_at', 'status', 'source', 'customer_group', 'province', 'call_count', 'data_type', 'care_status', 'step']
 
     def get_serializer_class(self):
         return CustomerCreateSerializer if self.request.method == 'POST' else CustomerListSerializer
@@ -103,7 +141,8 @@ class CustomerListCreateView(generics.ListCreateAPIView):
             notify_event('lead_new', f'KH mới từ Trực page: {customer.full_name}', data={'customer_id': customer.id})
 
     def get_queryset(self):
-        return _customer_queryset(self.request.user)
+        return calling.with_step(_customer_queryset(self.request.user)).select_related('created_by').prefetch_related(
+            'services_interest', Prefetch('callbacks', queryset=calling.open_callbacks(), to_attr='open_calls'))
 
 
 class CustomerDetailView(generics.RetrieveUpdateAPIView):
@@ -195,11 +234,9 @@ def upload_image(request, pk):
     customer = _customer_queryset(request.user).filter(pk=pk).first()
     if not customer:
         return Response({'detail': 'Không tìm thấy KH.'}, status=404)
-    s = CustomerImageSerializer(data=request.data)
-    if s.is_valid():
-        s.save(customer=customer, uploaded_by=request.user)
-        return Response(s.data, status=201)
-    return Response(s.errors, status=400)
+    from .photos import add_photo
+    img = add_photo(request.FILES.get('image') or request.FILES.get('file'), request.user, customer=customer, image_type=request.data.get('image_type') or 'tinh_trang', notes=request.data.get('notes') or '')
+    return Response(CustomerImageSerializer(img, context={'request': request}).data, status=201)
 
 
 @api_view(['GET'])
@@ -218,6 +255,7 @@ def page_stats(request):
     total = qs.count()
     dat_lich = qs.filter(appointment_date__isnull=False).count()
     nong_today = qs.filter(data_type='nong', created_at__date=today).count()
+    lead = qs.filter(is_customer=False)
 
     sc = scope(request.user, 'customers.view_round1')
     r1 = money.sums(money.sold(sale_round='sale', customer__in=qs.filter(customer_q(request.user, sc)).order_by().values('pk')))
@@ -227,6 +265,11 @@ def page_stats(request):
         'total': total,
         'dat_lich': dat_lich,
         'nong_today': nong_today,
+        'nong': lead.filter(data_type='nong').count(),
+        'chua_goi': lead.filter(status='chua_goi').count(),
+        'da_dat': qs.filter(status='dat_lich').count(),
+        'chua_giao': lead.filter(status__in=codes_with('lead_status', 'queue'), tele__isnull=True, sale__isnull=True).count(),
+        'dang_hen': qs.filter(pk__in=calling.open_callbacks('tele').values('customer')).count(),
         'round1_value': r1_value if sc else None,
         'round1_paid': r1_paid if sc else None,
         'round1_debt': r1_debt if sc else None,
@@ -253,10 +296,6 @@ def cskh_stats(request):
     nhac_lich_today = appts.filter(scheduled_at__date__gt=today).count()
     tai_kham_due = appts.filter(visit_type='tai_kham', scheduled_at__date__lte=today).count()
 
-    # TODO: sap_het_lieu_trinh can field dem buoi tren Contract; cho_danh_gia can model danh gia
-    sap_het_lt = 0
-    cho_danh_gia = 0
-
     from . import care
     flags = [care.compute_care_flag(c, today) for c in qs]
     goi_cham_soc = sum(1 for f in flags if f['kind'] == 'care')
@@ -269,12 +308,13 @@ def cskh_stats(request):
         'cham_soc_today': cham_soc_today,
         'nhac_lich_today': nhac_lich_today,
         'tai_kham_due': tai_kham_due,
-        'sap_het_lt': sap_het_lt,
-        'cho_danh_gia': cho_danh_gia,
         'goi_cham_soc': goi_cham_soc,
         'nhac_dat_lich': nhac_dat_lich,
         'sap_het': sap_het,
         'co_lich': co_lich,
+        'khieu_nai': qs.filter(care_status='khieu_nai').count(),
+        'dang_theo': qs.filter(care_status='dang_theo').count(),
+        'can': sum(1 for f in flags if f['kind'] not in ('ok', 'muted', 'wait')),
     })
 
 
@@ -301,6 +341,7 @@ def customers_stats(request):
         'total':     total,
         'new_month': new_month,
         'cham_soc':  cham_soc,
+        'can':       sum(1 for c in qs if calling.care_kind(c) not in ('ok', 'muted', 'wait')),
         'revenue':   m['value'] if see else None,
         'paid':      m['paid'] if see else None,
         'debt':      m['debt'] if see else None,
@@ -310,47 +351,25 @@ def customers_stats(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def sale_stats(request):
-    from django.utils import timezone
-    from django.db.models import Sum
-    from django.db.models.functions import Coalesce
-    from django.db.models import DecimalField, Value
+    """Số trên đầu màn Sale. Nhân viên: khách và đơn của mình. Lead: bộ phận. Quản lý: tất cả. Đơn tính cho người bán, không có thì người lập."""
     from apps.contracts.models import Contract
+    user, today, sc = request.user, timezone.localdate(), scope(request.user, 'sale.call')
+    if sc is None:
+        return Response({'detail': 'Bạn không có quyền xem số của Sale.'}, status=403)
+    qs = calling.with_step(calling.visible(user, 'sale')).filter(calling.SALE_SEES)
+    orders = Contract.objects.filter(is_deleted=False)
+    if sc != 'all':
+        who = Q(nguoi_ban=user) | Q(nguoi_ban__isnull=True, created_by=user) if sc == 'mine' else Q(nguoi_ban__role__in=calling.ROLES['sale']) | Q(nguoi_ban__isnull=True, created_by__role__in=calling.ROLES['sale'])
+        orders = orders.filter(who)
+    approved = orders.filter(approval_status='approved')
+    month = approved.filter(approved_at__year=today.year, approved_at__month=today.month)
+    see = scope(user, 'customers.view_money') is not None
+    m = money.sums(month) if see else {}
+    steps = [x for x in qs.values_list('step', flat=True)]
+    return Response({'total': len(steps), **{k: steps.count(k) for k in ('cho', 'cc', 'mua')}, 'don': qs.filter(_order=True).count(), 'chot_today': approved.filter(approved_at__date=today).count(),
+                     'hd_pending': orders.filter(approval_status__in=['draft', 'pending_kt']).count(), 'hen': qs.filter(pk__in=calling.open_callbacks('sale').values('customer')).count(),
+                     'revenue_month': m.get('value'), 'paid': m.get('paid'), 'debt': m.get('debt')})
 
-    user = request.user
-    today = timezone.localdate()
-
-    qs = _customer_queryset(user).filter(is_customer=True)
-    total = qs.count()
-
-    approved_qs = Contract.objects.filter(
-        created_by=user,
-        approval_status='approved',
-        is_deleted=False,
-    )
-
-    chot_today = approved_qs.filter(approved_at__date=today).count()
-
-    hd_pending = Contract.objects.filter(
-        created_by=user,
-        approval_status__in=['draft', 'pending_kt'],
-        is_deleted=False,
-    ).count()
-
-    month_qs = approved_qs.filter(
-        approved_at__year=today.year,
-        approved_at__month=today.month,
-    )
-
-    m = money.sums(month_qs)
-
-    return Response({
-        'total':         total,
-        'chot_today':    chot_today,
-        'hd_pending':    hd_pending,
-        'revenue_month': m['value'],
-        'paid':          m['paid'],
-        'debt':          m['debt'],
-    })
 
 def _hidden_channels(user):
     """Kenh Khai thac (tu van, gia) can quyen 'notes.consult'."""
@@ -514,11 +533,14 @@ def merge_customer(request, pk):
             'hop_dong':   source.contracts.update(customer=target),
             'goi':        source.treatment_courses.update(customer=target),
             'coc':        source.deposits.update(customer=target),
-            'anh':        source.images.update(customer=target),
+            'anh':        CustomerImage.all_objects.filter(customer=source).update(customer=target),
             'lich_su_goi': source.calls.update(customer=target),
+            'hen_goi':    source.callbacks.update(customer=target),
             'hoan_so':    source.return_requests.update(customer=target),
             'ghi_chu':    source.note_entries.update(customer=target),
             'nhan_lai':   source.touches.update(customer=target),
+            'dong_y_anh': source.photo_consents.update(customer=target),
+            'xin_anh':    source.photo_requests.update(customer=target),
         }
         # Dich vu quan tam (M2M)
         target.services_interest.add(*source.services_interest.all())

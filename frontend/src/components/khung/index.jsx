@@ -104,42 +104,46 @@ function ChonCot({ columns, hidden, onHidden, onOrder, ghim }) {
  * columns: [{key, label, render(row), sort?(row), num, hide (ẩn sẵn), lock (không tắt được), edit?: {can(row), value(row), type: 'date' | 'text' | options(row) => [[v, l]], save(row, v)}}]
  * hidden, onHidden: cột đang ẩn. actions(row): cột cuối đứng yên. pin: cột đầu đứng yên.
  * order, onOrder: thứ tự cột đang xếp (mảng key), kéo trong hộp Cột để đổi.
+ * server: {page, size, count, onPage, onSize} khi máy chủ chia trang và sắp xếp; rows chỉ là trang đang xem.
+ * picked, onPick: mảng id đang chọn; có onPick thì mỗi dòng có ô tích.
  * group: {keys: [...], of(row), label(key)} gom dòng theo nhóm gập được. foot: nút thêm ở chân bảng.
  */
-export function DataTable({ columns: cot0, order, onOrder, rows, actions, empty = 'Không có dòng nào khớp.', hidden, onHidden, sort, onSort, group, pin, perPage = 20, foot }) {
-  const [page, setPage] = useState(1), [size, setSize] = useState(perPage), [shut, setShut] = useState([]), [edit, setEdit] = useState(null)
+export function DataTable({ columns: cot0, order, onOrder, rows, actions, empty = 'Không có dòng nào khớp.', hidden, onHidden, sort, onSort, group, pin, perPage = 20, foot, server, picked, onPick }) {
+  const [page0, setPage0] = useState(1), [size0, setSize0] = useState(perPage), page = server?.page ?? page0, size = server?.size ?? size0, setPage = server?.onPage ?? setPage0, setSize = server?.onSize ?? setSize0, [shut, setShut] = useState([]), [edit, setEdit] = useState(null)
   const columns = useMemo(() => xepCot(cot0, order), [cot0, order]), shown = columns.filter(c => !hidden?.includes(c.key))
   const [sk, sd] = sort ? sort.split(':') : []
   const list = useMemo(() => {
     const c = columns.find(x => x.key === sk)
     const head = l => (group ? [...l].sort((a, b) => group.keys.indexOf(group.of(a)) - group.keys.indexOf(group.of(b))) : l)
-    if (!c?.sort) return head(rows)
+    if (!c?.sort || server) return head(rows)
     const cmp = (a, b) => { const x = c.sort(a), y = c.sort(b); return x == null ? 1 : y == null ? -1 : typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi') }
     return head([...rows].sort((a, b) => cmp(a, b) * (sd === 'desc' ? -1 : 1)))
-  }, [rows, columns, sk, sd, group])
-  const pages = Math.max(1, Math.ceil(list.length / size)), at = Math.min(page, pages)
+  }, [rows, columns, sk, sd, group, !!server])
+  const total = server?.count ?? list.length, pages = Math.max(1, Math.ceil(total / size)), at = Math.min(page, pages)
+  const here = server ? list : list.slice((at - 1) * size, at * size), all = here.length > 0 && here.every(r => picked?.includes(r.id))
+  const pickAll = () => onPick(all ? picked.filter(i => !here.some(r => r.id === i)) : [...new Set([...picked, ...here.map(r => r.id)])])
   const click = c => onSort?.(sk !== c.key ? c.key : sd === 'desc' ? '' : `${c.key}:desc`)
   return (
     <div className="kh-lst kh-fill">
       <div className="kh-tw"><table className={pin ? 'kh-pin' : undefined}>
-        <thead><tr>{shown.map(c => <th key={c.key} className={c.num ? 'n' : ''} aria-sort={sk === c.key ? (sd === 'desc' ? 'descending' : 'ascending') : undefined}>{c.sort && onSort ? <button type="button" onClick={() => click(c)}>{c.label}{sk === c.key && (sd === 'desc' ? <IconArrowDown size={13} /> : <IconArrowUp size={13} />)}</button> : c.label}</th>)}{actions && <th className="act" aria-label="Thao tác" />}</tr></thead>
-        <tbody>{list.slice((at - 1) * size, at * size).map((r, i, page) => { const g = group?.of(r); return [
+        <thead><tr>{shown.map((c, n) => <th key={c.key} className={c.num ? 'n' : ''} aria-sort={sk === c.key ? (sd === 'desc' ? 'descending' : 'ascending') : undefined}>{onPick && !n && <input type="checkbox" className="kh-pk" aria-label="Chọn tất cả dòng đang hiện" checked={all} onChange={pickAll} />}{c.sort && onSort ? <button type="button" onClick={() => click(c)}>{c.label}{sk === c.key && (sd === 'desc' ? <IconArrowDown size={13} /> : <IconArrowUp size={13} />)}</button> : c.label}</th>)}{actions && <th className="act" aria-label="Thao tác" />}</tr></thead>
+        <tbody>{here.map((r, i, page) => { const g = group?.of(r); return [
           group && (!i || group.of(page[i - 1]) !== g) && <tr key={`g${g}`} className="kh-gr"><td colSpan={shown.length + (actions ? 1 : 0)}><button type="button" aria-expanded={!shut.includes(g)} onClick={() => setShut(o => (o.includes(g) ? o.filter(x => x !== g) : [...o, g]))}>{shut.includes(g) ? '▸' : '▾'} <b>{group.label(g)}</b> {list.filter(x => group.of(x) === g).length}</button></td></tr>,
           !shut.includes(g) && <tr key={r.id}>
-            {shown.map(c => {
+            {shown.map((c, n) => {
               const can = c.edit?.can(r), on = edit === `${r.id}:${c.key}`
               return <td key={c.key} className={`${c.num ? 'n' : ''}${can ? ' ed' : ''}`} style={c.min ? { minWidth: c.min } : undefined} title={can && !on ? 'Bấm đúp để sửa' : undefined} onDoubleClick={can ? () => setEdit(`${r.id}:${c.key}`) : undefined}>
-                {on ? <Cell edit={c.edit} row={r} label={c.label} done={() => setEdit(null)} /> : c.render(r)}</td>
+                {on ? <Cell edit={c.edit} row={r} label={c.label} done={() => setEdit(null)} /> : onPick && !n ? <span className="kh-pkr"><input type="checkbox" className="kh-pk" aria-label={`Chọn dòng ${r.full_name ?? r.name ?? r.id}`} checked={picked.includes(r.id)} onChange={() => onPick(picked.includes(r.id) ? picked.filter(x => x !== r.id) : [...picked, r.id])} /><span>{c.render(r)}</span></span> : c.render(r)}</td>
             })}
             {actions && <td className="act">{actions(r)}</td>}
           </tr>] })}</tbody>
       </table>{!list.length && <Empty title={empty} />}</div>
       <div className="kh-pag">
-        <span className="kh-mu">Trang {at} / {pages} ({list.length} kết quả)</span>
+        <span className="kh-mu">Trang {at} / {pages} ({total.toLocaleString('vi-VN')} kết quả)</span>
         <span className="kh-r kh-fx">
           {foot}{onHidden && <Popup width={onOrder ? 290 : 230} button={open => <Btn s onClick={open}><IconColumns3 size={15} />Cột {shown.length}/{columns.length}</Btn>}>
             {() => <ChonCot columns={columns} hidden={hidden} onHidden={onHidden} onOrder={onOrder} ghim={pin} />}</Popup>}
-          <select className="kh-in w0" style={{ height: 28 }} value={size} aria-label="Số dòng mỗi trang" onChange={e => { setSize(+e.target.value); setPage(1) }}>{[20, 50, 100, 200].map(n => <option key={n} value={n}>{n} dòng</option>)}</select>
+          <select className="kh-in w0" style={{ height: 28 }} value={size} aria-label="Số dòng mỗi trang" onChange={e => { setSize(+e.target.value); setPage(1) }}>{(server ? [20, 50, 100, 200, 500, 1000] : [20, 50, 100, 200]).map(n => <option key={n} value={n}>{n} dòng</option>)}</select>
           <Btn s disabled={at <= 1} onClick={() => setPage(at - 1)}>Trước</Btn><Btn s disabled={at >= pages} onClick={() => setPage(at + 1)}>Sau</Btn>
         </span>
       </div>
@@ -173,7 +177,7 @@ export function Kanban({ columns, items, colOf, card, canDrag, onDrop }) {
 /* ---- khung phải, hộp thoại ---- */
 const useEsc = fn => { const f = useRef(fn); useEffect(() => { f.current = fn }); useEffect(() => { const h = e => { if (e.key === 'Escape') f.current() }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h) }, []) }
 export function Drawer({ label, head, onClose, children }) {
-  useEsc(() => { if (!document.querySelector('.kh-ov.m')) onClose() })
+  useEsc(() => { if (!document.querySelector('.kh-ov.m, [data-hop]')) onClose() })
   return <div className="kh-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="kh-dr" role="dialog" aria-modal="true" aria-label={label}><header>{head}<button type="button" className="kh-ic" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header><div>{children}</div></section></div>
 }
 /** Hộp thoại có nút chính. onSubmit trả promise: hỏng thì hiện lỗi ngay trong hộp, đạt thì tự đóng. alt: [chữ, hàm, bấm được] nút phụ bên trái, chạy y như nút chính. Hàm trả O_LAI thì hộp không đóng (hộp nhiều bước). */

@@ -39,6 +39,8 @@ export function useNotifications() {
             title:      data.title ?? 'Thông báo mới',
             message:    data.message ?? data.body ?? '',
             is_read:    false,
+            notif_type: data.notif_type,
+            data:       data.data,
             created_at: data.created_at ?? new Date().toISOString(),
           }
           setNotifs(prev => [notif, ...prev])

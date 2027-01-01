@@ -36,6 +36,8 @@ class MonthlySalarySerializer(serializers.ModelSerializer):
     p1_position = serializers.DecimalField(source='base', max_digits=12, decimal_places=0, read_only=True)
     p2_person = serializers.SerializerMethodField()
     p3_performance = serializers.SerializerMethodField()
+    paid_by_name = serializers.CharField(source='paid_by.display_name', read_only=True, default='')
+    pay_block = serializers.SerializerMethodField()   # vì sao người đang xem chưa ghi đã trả được
     thuc_lanh = serializers.SerializerMethodField()   # Thực lãnh = Thực nhận (total) − tạm ứng
 
     class Meta:
@@ -48,13 +50,19 @@ class MonthlySalarySerializer(serializers.ModelSerializer):
             'commission', 'tua_income', 'deductions', 'bh_deduct', 'tncn_deduct', 'advance_deduct', 'bonus', 'total', 'thuc_lanh',
             'p1_position', 'p2_person', 'p3_performance',
             'status', 'status_display',
-            'approved_by', 'approved_by_name', 'approved_at',
+            'approved_by', 'approved_by_name', 'approved_at', 'paid_by_name', 'paid_at', 'pay_block',
             'calc', 'notes', 'created_at',
         )
         read_only_fields = fields
 
     def get_user_name(self, obj):
         return obj.user.get_full_name() or obj.user.email
+
+    def get_pay_block(self, obj):
+        from apps.cauhinh.services import get_setting
+        from .views import PAY_BLOCK
+        me = self.context.get('user')
+        return PAY_BLOCK if me and obj.status == 'approved' and obj.approved_by_id == me.id and get_setting('salary.separate_pay') else ''
 
     def get_p2_person(self, obj):
         return int(obj.competency or 0) + int(obj.allowance or 0)

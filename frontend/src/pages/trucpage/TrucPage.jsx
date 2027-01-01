@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { IconPlus, IconSettings } from '@tabler/icons-react'
 import { getInboxBase } from '../../api/trucpage'
-import CustomerTable from '../../components/customers/CustomerTable'
+import BangKhach from '../goi/BangKhach'
 import { Body, Btn, Failed, Loading, Page } from '../../components/khung'
 import { useCan } from '../../store/configStore'
 import BaoCao from './BaoCao'
@@ -29,7 +29,7 @@ export default function TrucPage() {
     <Page title="Trực page" groups={[{ key: 'tp', label: 'Trực page', tabs }]} tab={tab} onTab={k => go({ tab: k })} actions={actions}>
       {!base ? <Body>{failed ? <Failed onRetry={load} /> : <Loading />}</Body> : <TrucCtx.Provider value={ctx}>
         {tab === 'hd' && <HoiThoai onCount={setCount} onNew={() => setForm('nhan')} />}
-        {tab === 'khach' && <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '10px 16px 0' }}><CustomerTable baseParams={{}} reloadKey={stamp} hideMoneyColumns fromContext="truc" /></div>}
+        {tab === 'khach' && <Body><BangKhach bp="truc" lai={stamp} giauTien /></Body>}
         {tab === 'bc' && <BaoCao />}
         {form === 'nhan' && <ChatForm onClose={() => setForm(null)} onSaved={c => go({ hd: String(c.id) })} />}
         {form === 'khach' && <LeadForm onClose={() => setForm(null)} />}

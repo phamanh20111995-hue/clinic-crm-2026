@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { IconInfoCircle } from '@tabler/icons-react'
+import useAuthStore from '../../store/authStore'
 import { getClinics } from '../../api/clinics'
 import useSettingsForm from './useSettingsForm'
 import SaveBar from './SaveBar'
@@ -13,7 +14,7 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
   const keys = [...blocks.flatMap(b => b.rows.map(r => r[0])), ...(extraKeys ?? [])]
   const [clinics, setClinics] = useState([])
   const [clinic, setClinic] = useState(null)
-  const f = useSettingsForm(keys, clinic, onDirty)
+  const f = useSettingsForm(keys, clinic, onDirty), isOwner = useAuthStore(s => s.user?.role) === 'CHU_DN'
   useEffect(() => { getClinics().then(r => setClinics(r.data.results ?? r.data)) }, [])
 
   return (
@@ -30,12 +31,12 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
         <section key={b.title} className="cd-card">
           <div className="cd-ct"><span className="cd-ci"><b.Icon size={17} /></span>{b.title}</div>
           {b.rows.map(([key, label, help, kind]) => {
-            const locked = clinic != null && !f.info[key].per_clinic
+            const chu = f.info[key].owner_only && !isOwner, locked = chu || (clinic != null && !f.info[key].per_clinic)
             return (
               <div key={key} className={`cd-row${kind?.many?.length > 7 ? ' col' : ''}`}>
                 <div><b>{label}</b> {f.info[key].overridden && <>
-                  <span className="cd-tag vi">Cài riêng</span> <button className="cd-btn s" disabled={f.busy || f.dirty} onClick={() => f.reset(key)}>Dùng lại cài đặt chung</button></>}
-                  <div className="cd-mut cd-sm">{help}{locked && ' Chỉ cài chung toàn hệ.'}</div></div>
+                  <span className="cd-tag vi">Cài riêng</span> <button className="cd-btn s" disabled={f.busy || f.dirty || chu} onClick={() => f.reset(key)}>Dùng lại cài đặt chung</button></>}
+                  <div className="cd-mut cd-sm">{help}{chu ? ' Chỉ Chủ doanh nghiệp đổi được.' : locked && ' Chỉ cài chung toàn hệ.'}</div></div>
                 <Control kind={kind} label={label} value={f.value(key)} disabled={locked || f.busy} onChange={v => f.set(key, v)} />
               </div>
             )

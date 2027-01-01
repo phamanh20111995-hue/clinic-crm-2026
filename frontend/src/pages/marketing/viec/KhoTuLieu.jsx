@@ -13,6 +13,7 @@ export function Consent({ a }) {
   if (!a.consent) return null
   if (a.consent === 'missing') return <span className="kh-bad">Chưa ghi hạn khách cho dùng</span>
   if (a.consent === 'dead') return <span className="kh-bad">Hết hạn đồng ý dùng ảnh {full(a.consent_until)}</span>
+  if (a.consent_open) return <span className="kh-good">Khách cho dùng không thời hạn</span>
   return <span className={a.consent === 'soon' ? 'kh-warn' : 'kh-good'}>Khách cho dùng đến {full(a.consent_until)}{a.consent === 'soon' && ', sắp hết'}</span>
 }
 const used = a => (a.tasks.length ? `Dùng trong ${a.tasks.length} bài` : 'Chưa dùng')
@@ -79,10 +80,10 @@ function AssetDrawer({ id, kind, stamp, onClose, onEdit, act }) {
 
 function AssetForm({ a, kind0, services, onClose, onDone }) {
   const kinds = useCatalog('mkt_asset').filter(k => k.is_active || k.code === a?.kind), first = kinds.find(k => k.code === (a?.kind ?? kind0)) ?? kinds[0]
-  const [f, setF] = useState({ kind: first?.code ?? '', name: a?.name ?? '', service: a?.service ?? '', has_customer: a?.has_customer ?? !!first?.data.customer, consent_until: a?.consent_until ?? '', link: '', text: a ? a.new_text || a.text : '' }), [file, setFile] = useState(null)
+  const [f, setF] = useState({ kind: first?.code ?? '', name: a?.name ?? '', service: a?.service ?? '', has_customer: a?.has_customer ?? !!first?.data.customer, consent_until: a?.consent_until ?? '', consent_open: a?.consent_open ?? false, link: '', text: a ? a.new_text || a.text : '' }), [file, setFile] = useState(null)
   const set = v => setF(o => ({ ...o, ...v })), text = !!kinds.find(k => k.code === f.kind)?.data.text, content = text ? !!f.text.trim() : !!(file || f.link.trim())
   const save = async () => {
-    const info = { name: f.name.trim(), service: f.service || '', ...(!text && { has_customer: f.has_customer, consent_until: f.has_customer ? f.consent_until || '' : '' }) }, body = new FormData()
+    const info = { name: f.name.trim(), service: f.service || '', ...(!text && { has_customer: f.has_customer, consent_until: f.has_customer && !f.consent_open ? f.consent_until || '' : '', consent_open: f.has_customer && f.consent_open }) }, body = new FormData()
     if (text) body.append('text', f.text.trim()); else { if (file) body.append('file', file); if (f.link.trim()) body.append('link', f.link.trim()) }
     if (!a) { Object.entries({ kind: f.kind, ...info }).forEach(([k, v]) => body.append(k, v)); await createAsset(body); return onDone('Đã thêm vào kho') }
     await updateAsset(a.id, { ...info, consent_until: info.consent_until || null })
@@ -98,6 +99,7 @@ function AssetForm({ a, kind0, services, onClose, onDone }) {
       <Field label={a ? 'Thay bằng file mới' : 'File'} help={`Tối đa 50 MB. Lớn hơn thì dán link.${a ? ' Để trống thì giữ bản đang có.' : ''}`}><input type="file" accept={ACCEPT} onChange={e => setFile(e.target.files[0] ?? null)} /></Field>
       <Field label="Hoặc link"><input className="kh-in" type="url" placeholder="https://drive.google.com/..." value={f.link} onChange={e => set({ link: e.target.value })} /></Field>
       <Check checked={f.has_customer} onChange={v => set({ has_customer: v })}>Có hình của khách</Check>
-      {f.has_customer && <Field label="Khách cho dùng đến ngày" help="Ghi theo giấy đồng ý khách đã ký. Hết hạn thì không đăng được bài gắn tư liệu này."><input type="date" className="kh-in" style={{ width: 180 }} min={a ? undefined : today()} value={f.consent_until} onChange={e => set({ consent_until: e.target.value })} /></Field>}</>}
+      {f.has_customer && <Check checked={f.consent_open} onChange={v => set({ consent_open: v })}>Khách cho dùng không thời hạn</Check>}
+      {f.has_customer && !f.consent_open && <Field label="Khách cho dùng đến ngày" help="Ghi theo giấy đồng ý khách đã ký. Hết hạn thì không đăng được bài gắn tư liệu này."><input type="date" className="kh-in" style={{ width: 180 }} min={a ? undefined : today()} value={f.consent_until} onChange={e => set({ consent_until: e.target.value })} /></Field>}</>}
   </Modal>
 }

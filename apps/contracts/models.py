@@ -36,6 +36,8 @@ class Contract(models.Model):
     cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='cancelled_contracts')
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=255, blank=True)
+    due_date = models.DateField(null=True, blank=True, help_text='Khach hen tra phan con no (contracts/debt.py)')
+    invoice_info = models.JSONField(default=dict, blank=True, help_text='Khach yeu cau hoa don: want, buyer, tax_code, address, email')
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     notes = models.TextField(blank=True)
@@ -492,6 +494,9 @@ class CashReconciliation(models.Model):
     lech = models.DecimalField(max_digits=15, decimal_places=0, default=0, help_text='tien_dem - so_sach (am = thieu ket)')
     counted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='cash_recons')
     note = models.TextField(blank=True)
+    counts = models.JSONField(default=dict, blank=True, help_text='{menh gia: so to}')
+    is_closed = models.BooleanField(default=False, help_text='Da chot: phieu tien mat ngay do bi khoa (contracts/cashday.py)')
+    closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -501,6 +506,83 @@ class CashReconciliation(models.Model):
 
     def __str__(self):
         return f'Ket {self.date} - lech {self.lech}'
+
+
+class CashHandover(models.Model):
+    """Ban giao ca: dem ket, in phieu. Chi ghi them, khong khoa ngay."""
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='cash_handovers')
+    date = models.DateField()
+    shift = models.CharField(max_length=60, blank=True)
+    giver = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='cash_given')
+    receiver = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='cash_taken')
+    expected = models.DecimalField(max_digits=15, decimal_places=0, default=0)
+    counted = models.DecimalField(max_digits=15, decimal_places=0, default=0)
+    counts = models.JSONField(default=dict, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Ban giao ca thu ngan'
+        ordering = ['-id']
+
+
+class CashEntry(models.Model):
+    """Phieu thu tien mat ngoai don hang."""
+    code = models.CharField(max_length=20, unique=True)
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='cash_entries')
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=15, decimal_places=0)
+    kind = models.CharField(max_length=40, help_text="Ma trong danh muc 'cash_in'")
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='cash_entries')
+    void_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Phieu thu khac'
+        ordering = ['-id']
+
+
+class BankTxn(models.Model):
+    """Khoan chuyen khoan thay trong sao ke ma khong khop phieu thu nao (contracts/bank.py)."""
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='bank_txns')
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=15, decimal_places=0)
+    content = models.CharField(max_length=255, blank=True)
+    ref = models.CharField(max_length=60, blank=True)
+    payment = models.ForeignKey('Payment', null=True, blank=True, on_delete=models.SET_NULL, related_name='bank_txns')
+    result = models.CharField(max_length=20, blank=True, help_text='Rong = chua xu ly. khop, coc, tra_lai, khac')
+    result_note = models.CharField(max_length=255, blank=True)
+    done_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Khoan ngan hang can xu ly'
+        ordering = ['-date', '-id']
+
+
+class Invoice(models.Model):
+    """So hoa don da xuat o phan mem hoa don (MISA...). Chi ghi lai, khong phat hanh."""
+    contract = models.ForeignKey('Contract', on_delete=models.PROTECT, related_name='invoices')
+    number = models.CharField(max_length=40)
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=15, decimal_places=0, help_text='Tong tien tren hoa don, gom thue')
+    vat = models.DecimalField(max_digits=15, decimal_places=0, default=0)
+    buyer = models.CharField(max_length=200, blank=True)
+    tax_code = models.CharField(max_length=20, blank=True)
+    file = models.FileField(upload_to='invoices/%Y/%m/', blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    void_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Hoa don da xuat'
+        ordering = ['-date', '-id']
 
 
 # ===== DE XUAT CHI (cac buoc duyet: apps/duyet) + DUYET NHIEU TANG + SO QUY (cum "tien ra") =====
@@ -532,6 +614,7 @@ class ExpenseRequest(models.Model):
     payee_qr = models.CharField(max_length=500, blank=True, help_text='URL anh ma QR nhan tien (tuy chon)')
     due_date = models.DateField(null=True, blank=True, help_text='Han can chi (tuy chon)')
     is_urgent = models.BooleanField(default=False, help_text='Chi gap / uu tien')
+    supplier = models.ForeignKey('inventory.Supplier', null=True, blank=True, on_delete=models.SET_NULL, related_name='expenses', help_text='Tra tien nha cung cap: ghi chi xong thi tru cong no')
     # Mua tra gop (PK tra dan hang thang): so ky + ngay ky dau -> sinh lich ExpensePayout khi duyet xong
     so_ky = models.PositiveIntegerField(default=0, help_text='So ky tra gop (chi khi payment_method=installment)')
     ky_dau = models.DateField(null=True, blank=True, help_text='Ngay ky tra dau tien')

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../../hooks/useNotifications'
+import { nhacGoi } from '../../api/calls'
 import useAuthStore from '../../store/authStore'
 import { useCan } from '../../store/configStore'
 
@@ -21,6 +22,15 @@ export default function NotifBell() {
   const [open, setOpen] = useState(false)
   const dropRef = useRef(null)
 
+  // Mỗi phút hỏi máy chủ có hẹn gọi nào tới giờ; số đổi thì tải lại chuông
+  const den = useRef(null), goi = can('leads.call', 'sale.call', 'care.call')
+  useEffect(() => {
+    if (!goi) return
+    const hoi = () => !document.hidden && nhacGoi().then(r => { if (den.current != null && r.data.due > den.current) load(); den.current = r.data.due }).catch(() => {})
+    hoi(); const h = setInterval(hoi, 60000)
+    return () => clearInterval(h)
+  }, [goi])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Close dropdown on outside click
   useEffect(() => {
     if (!open) return
@@ -40,15 +50,21 @@ export default function NotifBell() {
     const nType = n.notif_type
     let path = null
     if (nType === 'new_lead_from_page') {
-      path = '/tele?tab=queue'
+      path = '/tele?tab=viec'
     } else if (nType === 'customer_assigned') {
-      path = (user?.role || '').includes('SALE') ? '/sale?tab=viec' : '/tele?tab=my_work'
+      path = `/${n.data?.dept ?? ((user?.role || '').includes('SALE') ? 'sale' : 'tele')}?tab=viec`
     } else if (nType === 'cskh_assigned') {
-      path = '/cskh?tab=hangcho'
+      path = '/cskh?tab=viec'
+    } else if (nType === 'call') {
+      path = `/${n.data?.dept || 'tele'}?tab=viec${n.data?.customer_id ? `&kh=${n.data.customer_id}` : ''}`
+    } else if (nType === 'return') {
+      path = '/tele?tab=hoan'
+    } else if (nType === 'care_doctor') {
+      path = `/customers/${n.data?.customer_id}?from=bskt`
     } else if (nType === 'hd_approved') {
       path = '/contracts'
     } else if (nType === 'hd_approved_cskh') {
-      path = '/cskh?tab=hd'
+      path = '/cskh?tab=khach'
     } else if (nType === 'room_assigned') {
       path = '/appointments'
     } else if (nType === 'shift_pending' || nType === 'leave_pending' || (nType || '').includes('shift')) {
@@ -61,10 +77,12 @@ export default function NotifBell() {
       path = '/lich-lam-viec?tab=xuly&dv=nho'
     } else if (nType === 'ask_mine') {
       path = '/lich-lam-viec?tab=don&loai=ask'
+    } else if (n.data?.cash_day) {
+      path = `/ketoan?tab=chot&ngay=${n.data.cash_day}`
     } else if (nType === 'hd_pending_kt') {
-      path = '/ketoan?tab=duyet'
+      path = '/ketoan?tab=can'
     } else if (nType === 'refund' && n.data?.work && can('refunds.pay', 'contracts.approve')) {
-      path = '/ketoan?tab=hoantien'
+      path = '/ketoan?tab=hoan'
     } else if (['refund', 'session_adjust', 'order_changed', 'hd_rejected'].includes(nType) && n.data?.customer_id) {
       path = `/customers/${n.data.customer_id}?tab=${n.data.tab || 'thanhtoan'}`
     } else if (nType === 'mkt_task') {
@@ -85,6 +103,8 @@ export default function NotifBell() {
       path = '/marketing?tab=duyet'
     } else if (nType === 'mkt_asset') {
       path = '/marketing?tab=duyet'
+    } else if (nType === 'photo') {
+      path = `/marketing?tab=${n.data?.tab || 'kho'}`
     } else if (nType === 'mkt_plan') {
       path = `/marketing?tab=kehoach&thang=${n.data?.month}`
     } else if (nType === 'mkt_request') {

@@ -23,6 +23,7 @@ from apps.duyet import services as duyet
 from apps.quyen.services import can, contract_q, customer_q, scope
 
 from .ledger import open_ledger, post_entry
+from .cashday import check_open
 from .models import Contract, Deposit, Refund
 
 FLOW = 'refund'
@@ -158,7 +159,7 @@ def refund_row(r, user):
     return {
         'id': r.id, 'code': r.code, 'kind': 'deposit' if r.deposit_id else 'order', 'contract_id': r.contract_id,
         'contract_no': r.contract.contract_no if r.contract_id else (r.deposit.code if r.deposit_id else ''),
-        'customer_id': r.customer_id, 'customer_name': r.customer.full_name, 'items': r.items, 'value': int(r.value), 'calc': r.calc,
+        'customer_id': r.customer_id, 'clinic_id': r.clinic_id, 'customer_name': r.customer.full_name, 'items': r.items, 'value': int(r.value), 'calc': r.calc,
         'fee': int(r.fee), 'amount': int(r.amount), 'method': r.method, 'method_display': r.get_method_display(), 'payee': r.payee,
         'reason': r.reason, 'status': r.status, 'status_display': r.get_status_display(), 'steps': duyet.steps_of(r, FLOW),
         'waiting': step['label'] if step else '', 'close_note': r.close_note, 'user_name': r.user.display_name if r.user_id else '',
@@ -316,6 +317,8 @@ def _pay(r, user, data):
         _loi('Ngày chi không hợp lệ.')
     if day > timezone.localdate():
         _loi('Ngày chi không được sau hôm nay.')
+    if method == 'cash' and int(r.amount):
+        check_open(r.clinic_id, day)
     if r.deposit_id:
         dep = Deposit.objects.select_for_update().get(pk=r.deposit_id)
         if dep.status != 'giu':

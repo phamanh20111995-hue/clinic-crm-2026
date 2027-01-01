@@ -365,7 +365,7 @@ def _make(request):
             c.services_interest.add(service)
         CustomerNote.objects.create(customer=c, author=user, channel='khai_thac', content=f'Nhắn vào nick {nick(a)}{f", từ bài: {post.title}" if post else ""}.{f" {note}" if note else ""}')
         for f in images:
-            CustomerImage.objects.create(customer=c, image=f, image_type='tinh_trang', uploaded_by=user, notes='Khách gửi qua tin nhắn')
+            CustomerImage.objects.create(customer=c, image=f, image_type='tinh_trang', source='tin', uploaded_by=user, notes='Khách gửi qua tin nhắn')
         if chat:
             chat.step, chat.step_at, chat.customer, chat.remind_at, chat.account, chat.post = C.GOT, now, c, None, a, post
             chat.save()

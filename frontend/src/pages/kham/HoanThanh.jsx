@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { getBuoi, suaDong } from '../../api/kham'
+import { getThieu } from '../../api/anh'
 import { datLich, khachVe } from '../../api/lich'
 import { Btn, Check, Field, Loading, Modal, O_LAI, Seg, errText, showErr } from '../../components/khung'
 import { useCan, useSetting, useVisitTypes } from '../../store/configStore'
 import { addDays, dmy, today } from '../../utils/timeRange'
 import { Chon, Nut, Trung, baoTrung, chonNguoi, gio, ngay, useKho, useXet, vnd } from '../lich/chung'
+import { cauThieu } from '../anh/chung'
 import './kham.css'
 
 /** a: dòng lịch hẹn. onDone(dòng mới). onForm(điền sẵn): mở form đặt lịch đầy đủ. */
@@ -16,6 +18,8 @@ export default function HoanThanh({ a, onClose, onDone, onForm }) {
   const [v, setV] = useState(null), [hong, setHong] = useState(false), [b, setB] = useState(1), [lam, setLam] = useState([]), [ly, setLy] = useState(''), [pu, setPu] = useState(false), [chu, setChu] = useState('')
   const [h, setH] = useState({ k: 'khong', d: null, t: gio(a.scheduled_at) })
   useEffect(() => { getBuoi(a.id).then(({ data }) => { const x = data.lines.filter(l => l.done); setV(data); setLam((x.length ? x : data.lines).map(l => l.service)) }).catch(() => setHong(true)) }, [a.id])
+  const nhacAnh = useSetting('photo.remind', true) && can('customers.photos'), [anh, setAnh] = useState('')      // chỉ nhắc, không chặn
+  useEffect(() => { if (nhacAnh) getThieu(a.id).then(r => setAnh(r.data.need.map(n => ({ ...n, due: true })))).catch(() => {}) }, [a.id, nhacAnh])
   const doi = async x => { try { const r = await suaDong(a.id, x); setV(o => ({ ...o, lines: r.data.lines.map(l => ({ ...o.lines.find(y => y.service === l.service), ...l })) })); if (x.add) setLam(o => [...new Set([...o, x.service])]) } catch (e) { showErr(e) } }
 
   const L = v?.lines ?? [], did = L.filter(l => lam.includes(l.service)), khong = did.filter(l => !l.courses.length), goi = i => v.courses.find(c => c.id === i)
@@ -48,6 +52,7 @@ export default function HoanThanh({ a, onClose, onDone, onForm }) {
       {dt && (khong.length > 0 || !did.length) && <Field label={did.length ? `Vì sao ${khong.map(l => l.name).join(', ')} không trừ gói` : 'Vì sao hôm nay không làm gì'} need={canLyDo}><input className="kh-in" maxLength={300} value={ly} onChange={e => setLy(e.target.value)} placeholder="Ví dụ: tặng khách, làm bù buổi trước" /></Field>}
       {dt && <Check checked={pu} onChange={setPu}>Khách có phản ứng sau khi làm</Check>}
       {pu && <Field label="Phản ứng thế nào" need help="CSKH nhận việc gọi hỏi, dịch vụ nào cũng vậy."><textarea className="kh-in" rows={2} maxLength={500} value={chu} onChange={e => setChu(e.target.value)} /></Field>}
+      {anh && cauThieu(anh) && <div className="kh-note wa">Còn thiếu ảnh. {cauThieu(anh)}. <a className="kh-lnk" href={`/kham/${a.id}?tab=anh&chup=1`} target="_blank" rel="noreferrer">Chụp ngay</a><div className="kh-mu">Vẫn cho khách về được.</div></div>}
       {+a.customer_detail?.total_debt > 0 && <div className="kh-note wa">Khách còn nợ <b>{vnd(a.customer_detail.total_debt)}</b>. Nhắc khách ghé quầy trước khi về.</div>}</>}
   </Modal>
   const goiY = [nhip, nhip + 7, nhip + 14].map(n => addDays(today(), n))

@@ -314,12 +314,12 @@ class DanhMucDot5Tests(APITestCase):
         s = self.add('lead_status', 'Hẹn cuối tháng', queue=True)
         Customer.objects.filter(pk=self.customer.pk).update(tele=self.u['TELE'])
         tele = self.api5('TELE')
-        r = tele.post('/api/calls/', {'customer_id': self.customer.id, 'result': s['code']}, format='json')
-        self.assertEqual((r.status_code, r.data.get('result_display')), (201, 'Hẹn cuối tháng'))
-        self.assertEqual(tele.get('/api/calls/queue/').data['results'][0]['status_display'], 'Hẹn cuối tháng')
-        self.patch5('lead_status', s['code'], data={'queue': False})
-        self.assertEqual(tele.get('/api/calls/queue/').data['count'], 0)
-        self.assertEqual(tele.post('/api/calls/', {'customer_id': self.customer.id, 'result': 'gõ bừa'}, format='json').status_code, 400)
+        nxt = self.api5().post('/api/cauhinh/catalog/call_next/', {'name': 'Hẹn cuối tháng', 'data': {'kind': 'again', 'depts': ['tele'], 'status': s['code']}}, format='json').data
+        at = (timezone.now() + timedelta(days=2)).isoformat()
+        body = {'customer_id': self.customer.id, 'dept': 'tele', 'result': 'nghe', 'next': nxt['code'], 'again_at': at}
+        r = tele.post('/api/calls/', body, format='json')
+        self.assertEqual((r.status_code, r.data.get('status')), (201, 'Hẹn cuối tháng'))
+        self.assertEqual(tele.post('/api/calls/', {**body, 'next': 'gõ bừa'}, format='json').status_code, 400)
         url = f'/api/customers/{self.customer.id}/'
         self.assertEqual(self.api5().patch(url, {'status': 'gõ bừa'}, format='json').status_code, 400)
         self.assertEqual(self.api5().patch(url, {'status': 'khong_qt'}, format='json').status_code, 200)

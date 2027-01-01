@@ -11,7 +11,7 @@ import toast from 'react-hot-toast'
 const SELLER_ROLES = ['SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'BS', 'KTV']
 
 const ACCENT = '#15803d'
-const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }
+const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 330, padding: 16 }
 
 const HTTT_CFG = {
   ck: { color: '#16a34a', bg: '#f0fdf4', label: 'Chuyển khoản' },
@@ -296,7 +296,7 @@ export default function ChotHDModal({ onClose, onDone, defaultCustomer, defaultL
   const cfg = HTTT_CFG[httt]
 
   return (
-    <div style={overlay} onClick={e => e.target === e.currentTarget && onClose()}>
+    <div data-hop style={overlay} onClick={e => e.target === e.currentTarget && onClose()}>
       <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.22)' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>

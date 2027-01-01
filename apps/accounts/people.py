@@ -563,7 +563,7 @@ def _move(actor, h, old, new):
             if new:
                 s.crew.add(new)
     else:
-        h['qs'].update(**{h['field']: new})
+        h['qs'].update(**{h['field']: new}, **({'tele_at': new and timezone.now(), 'late_told_at': None} if h['key'] == 'kh_tele' else {}))
 
 
 @api_view(['POST'])

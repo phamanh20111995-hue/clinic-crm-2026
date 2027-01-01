@@ -166,6 +166,8 @@ const TACH = [
   ['pay.separate_verify', 'Người ghi thu không được tự xác nhận phiếu của mình', 'Áp cho lần thu và phiếu cọc. Ai sửa số trên phiếu cũng tính là người ghi.'],
   ['sell.refund_separate', 'Người gửi hoặc duyệt phiếu hoàn không được tự ghi đã chi', 'Hoàn tiền khách luôn có ít nhất hai người.'],
   ['pay.expense_separate', 'Người duyệt đề xuất chi không được tự ghi đã chi', 'Bật khi có người khác giữ quyền ghi chi, nếu không phiếu sẽ kẹt.'],
+  ['salary.separate_pay', 'Người duyệt lương không được tự ghi đã trả', 'Mỗi bảng lương luôn có hai người xem qua.'],
+  ['cash.lock_day', 'Chốt két xong thì khoá phiếu tiền mặt của ngày đó', 'Muốn sửa phải có người giữ quyền Mở lại ngày đã chốt, kèm lý do. Tắt thì ngày đã chốt vẫn sửa được.'],
 ]
 const THU_TIEN = { title: 'Tách người ghi, người duyệt, người chi', rows: TACH, note: 'Ai được xác nhận thì bật ở Phân quyền: "Xác nhận thu, tiền trả góp về" và "Xác nhận, trừ vào đơn, ghi mất cọc".' }
 const NGAN_SACH = { title: 'Đề xuất chi của Marketing so với kế hoạch tháng', note: 'Áp cho loại chi nạp quảng cáo và chi phí khác của Marketing. Khoản đã xin tính cả phiếu đang chờ. Các bước còn lại theo tab Đề xuất chi.', rows: [

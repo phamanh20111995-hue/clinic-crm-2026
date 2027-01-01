@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   IconLayoutDashboard, IconUsers, IconFingerprint, IconCalendarTime,
@@ -8,7 +9,11 @@ import { useCan } from '../../store/configStore'
 import AppLayout from '../../components/layout/AppLayout'
 // Tái dùng component có sẵn (không duplicate) — HCNS = admin view của cùng dữ liệu
 import ChamCongTab from '../ketoan/tabs/ChamCongTab'
-import Luong3PTab from '../ketoan/tabs/Luong3PTab'
+import { Seg } from '../../components/khung'
+import BangLuong from '../ketoan/nhansu/BangLuong'
+import BangTua from '../ketoan/nhansu/BangTua'
+import MucLuong from '../ketoan/nhansu/MucLuong'
+import '../ketoan/ketoan.css'
 import Lich from '../schedule/don/Lich'
 
 const ACCENT = '#0891b2'
@@ -29,6 +34,13 @@ const TABS = [
 ]
 const REUSE = ['chamcong', 'lich', 'luong'], OLD = { lichca: 'lich', phepvang: 'lich' }          // địa chỉ cũ
 const scrollWrap = { flex: 1, minHeight: 0, minWidth: 0, overflowX: 'hidden', overflowY: 'auto' }
+
+const LUONG = [['luong', 'Bảng lương', BangLuong], ['tua', 'Bảng tua', BangTua], ['muc', 'Mức lương, hoa hồng', MucLuong]]
+/** Dùng chung màn với Kế toán. */
+function Luong() {
+  const [k, setK] = useState('luong'), Man = LUONG.find(x => x[0] === k)[2]
+  return <div className="kh kh-page"><div style={{ padding: '10px 16px 0' }}><Seg label="Mục lương" value={k} onChange={setK} options={LUONG.map(([a, b]) => [a, b])} /></div><Man /></div>
+}
 
 export default function HcnsPage() {
   const can = useCan()
@@ -63,7 +75,7 @@ export default function HcnsPage() {
       {isReuse ? (
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {tab === 'chamcong' && <div style={scrollWrap}><ChamCongTab /></div>}
-          {tab === 'luong' && <Luong3PTab />}
+          {tab === 'luong' && <Luong />}
           {tab === 'lich' && <div className="kh kh-page"><Lich all /></div>}
         </div>
       ) : (

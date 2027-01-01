@@ -12,11 +12,10 @@ from apps.cauhinh.period import in_period
 from apps.cauhinh.services import catalog_items, check_methods
 from apps.quyen.services import can, contract_q, scope
 from .verify import SELF_VERIFY, can_verify, initial_status
-from .models import Contract, Payment, Installment, ContractCredit, CashReconciliation
-from .cashbook import balance, opening
+from .models import Contract, Payment, Installment, ContractCredit
+from .cashday import check_open
 from .money import order_debt, order_paid
 
-RECON_LOG_FIELDS = ('so_sach', 'tien_dem', 'lech', 'note')
 PAYMENT_LOG_FIELDS = ('total', 'cash_amount', 'transfer_amount', 'received_at', 'note', 'verify_status', 'verify_note')
 
 
@@ -207,6 +206,8 @@ def contract_payments(request, pk):
     if inst_amount > 0 and not inst_payload:
         return Response({'detail': 'Thieu thong tin tra gop.'}, status=400)
 
+    if cash:
+        check_open(contract.clinic_id, r_date)
     with transaction.atomic():
         payment = Payment.objects.create(
             contract=contract,
@@ -240,7 +241,7 @@ def cong_no_list(request):
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
     qs = (Contract.objects
           .filter(contract_q(request.user, sc), is_deleted=False, approval_status='approved')
-          .select_related('customer')
+          .select_related('customer', 'nguoi_ban', 'created_by', 'clinic')
           .prefetch_related('payments', 'applied_deposits', 'refunds'))
     data = []
     for c in qs:
@@ -249,14 +250,16 @@ def cong_no_list(request):
         if remaining <= 0:
             continue
         data.append({
-            'contract_id': c.id,
+            'contract_id': c.id, 'customer_id': c.customer_id,
             'contract_no': c.contract_no,
             'customer_name': c.customer.full_name,
             'customer_phone': c.customer.phone,
             'final_amount': c.net_amount,
             'paid': int(paid),
             'remaining': remaining,
-            'created_at': c.created_at,
+            'created_at': c.created_at, 'due_date': c.due_date, 'clinic_id': c.clinic_id, 'clinic_name': c.clinic.name if c.clinic_id else '',
+            'seller_name': (c.nguoi_ban or c.created_by).display_name if (c.nguoi_ban_id or c.created_by_id) else '',
+            'last_paid': max(([p.received_at, int(p.total)] for p in c.payments.all() if p.received_at), default=None),
         })
     return Response(data)
 
@@ -346,6 +349,7 @@ def payments_pending(request):
         row = PaymentOutSerializer(p).data
         row['customer_name'] = p.contract.customer.full_name
         row['final_amount'] = int(p.contract.final_amount)
+        row['customer_id'], row['clinic_id'] = p.contract.customer_id, p.contract.clinic_id
         row['can_i_verify'] = can_verify(request.user, p, 'payments.verify')
         data.append(row)
     return Response(data)
@@ -429,6 +433,7 @@ def edit_payment(request, pk):
         return Response({'detail': 'Tong tien thu phai lon hon 0.'}, status=400)
 
     before = snapshot(payment, PAYMENT_LOG_FIELDS)
+    old_cash, old_day = int(payment.cash_amount), payment.received_at
     received_at = data.get('received_at')
     if received_at:
         try:
@@ -436,6 +441,8 @@ def edit_payment(request, pk):
         except (ValueError, TypeError):
             pass
 
+    if (old_cash, old_day if old_cash else None) != (cash, payment.received_at if cash else None):
+        check_open(payment.contract.clinic_id, old_day if old_cash else None, payment.received_at if cash else None)
     payment.cash_amount = cash
     payment.transfer_amount = transfer
     payment.installment_amount = 0
@@ -578,6 +585,18 @@ def bank_settlement_list(request):
                 'settled': i.status == 'da_ve', 'settled_at': i.actual_date, 'date': i.expected_date,
             })
 
+    if kind_f == 'ck' or request.query_params.get('ck'):          # chuyen khoan: tien ve = ke toan da xac nhan lan thu
+        for p in (Payment.objects.filter(transfer_amount__gt=0, contract__is_deleted=False).select_related('contract__customer', 'received_by')):
+            seen, c = p.verify_status == 'da_xac_nhan', p.contract
+            if status_f and seen != (status_f == 'da'):
+                continue
+            rows.append({
+                'kind': 'ck', 'payment_id': p.id, 'installment_id': None, 'contract_id': c.id, 'contract_no': c.contract_no, 'customer_name': c.customer.full_name,
+                'provider': 'Chuyển khoản', 'ref': '', 'gross': int(p.transfer_amount), 'phi': 0, 'net': int(p.transfer_amount), 'settled': seen,
+                'settled_at': timezone.localtime(p.verified_at).date() if seen and p.verified_at else None, 'date': p.received_at,
+                'can_i_verify': can_verify(request.user, p, 'payments.verify'), 'flagged': p.verify_status == 'lech',
+            })
+
     cho = [r for r in rows if not r['settled']]
     da = [r for r in rows if r['settled']]
     summary = {
@@ -607,60 +626,3 @@ def confirm_card_settled(request, pk):
     p.save(update_fields=['card_settled', 'card_settled_at'])
     log(request.user, 'payment.card_settle', p, summary=f'Tiền thẻ đã về, đơn {p.contract.contract_no}', clinic_id=p.contract.clinic_id)
     return Response({'ok': True, 'id': p.id, 'settled_at': p.card_settled_at})
-
-
-@api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
-def cash_recon(request):
-    """Doi soat ket TM cuoi ngay.
-    GET ?date=&clinic_id= -> tra so_sach (TM ghi) + ban doi soat da luu (neu co).
-    GET (khong date) -> danh sach cac lan doi soat gan day.
-    POST {date, clinic_id, tien_dem, note} -> luu, tinh lech = tien_dem - so_sach."""
-    if not can(request.user, 'cashbook.manage'):
-        return Response({'detail': 'Khong co quyen.'}, status=403)
-
-    if request.method == 'GET':
-        date = request.query_params.get('date')
-        clinic_id = request.query_params.get('clinic_id') or None
-        if date:
-            day = _day(date)
-            so_sach = balance(day, clinic_id)
-            dau_ngay = opening(day, clinic_id)[0]
-            ex = CashReconciliation.objects.filter(date=date, clinic_id=clinic_id).first()
-            return Response({
-                'date': date, 'clinic_id': clinic_id, 'so_sach': so_sach, 'dau_ngay': dau_ngay,
-                'existing': ({
-                    'id': ex.id, 'tien_dem': int(ex.tien_dem), 'lech': int(ex.lech),
-                    'counted_by_name': ex.counted_by.display_name if ex.counted_by else '', 'note': ex.note,
-                } if ex else None),
-            })
-        qs = CashReconciliation.objects.select_related('clinic', 'counted_by').all()[:60]
-        return Response([{
-            'id': r.id, 'date': r.date, 'clinic_id': r.clinic_id,
-            'clinic_name': r.clinic.name if r.clinic_id else '(Chung)',
-            'so_sach': int(r.so_sach), 'tien_dem': int(r.tien_dem), 'lech': int(r.lech),
-            'counted_by_name': r.counted_by.display_name if r.counted_by else '', 'note': r.note,
-        } for r in qs])
-
-    # POST
-    data = request.data or {}
-    date = data.get('date')
-    if not date:
-        return Response({'detail': 'Thieu ngay doi soat.'}, status=400)
-    clinic_id = data.get('clinic_id') or None
-    tien_dem = _num(data.get('tien_dem'))
-    day = _day(date)
-    so_sach = balance(day, clinic_id)
-    lech = tien_dem - so_sach
-    if lech and not str(data.get('note') or '').strip():
-        return Response({'detail': 'Két lệch thì phải ghi lý do.'}, status=400)
-    with transaction.atomic():
-        obj = CashReconciliation.objects.select_for_update().filter(clinic_id=clinic_id, date=day).first()
-        before = snapshot(obj, RECON_LOG_FIELDS) if obj else None
-        obj = obj or CashReconciliation(clinic_id=clinic_id, date=day)
-        obj.so_sach, obj.tien_dem, obj.lech, obj.counted_by, obj.note = so_sach, tien_dem, lech, request.user, data.get('note', '')
-        obj.save()
-        log(request.user, 'cash_recon.save', obj, summary=f'{"Sửa" if before else "Lưu"} đối soát két ngày {day:%d/%m/%Y}',
-            changes=diff(before, snapshot(obj, RECON_LOG_FIELDS)) if before else {'lech': [0, lech]}, reason=obj.note)
-    return Response({'id': obj.id, 'date': date, 'clinic_id': clinic_id,
-                     'so_sach': so_sach, 'tien_dem': tien_dem, 'lech': lech}, status=201)

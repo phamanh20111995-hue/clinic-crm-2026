@@ -19,6 +19,7 @@ from apps.inventory.models import Product, StockMovement
 from apps.quyen.services import can, customer_in_scope, scope
 
 from .ledger import close_contract, open_ledger, post_entry
+from .cashday import check_open
 from .models import CashReconciliation, Contract, Payment, SessionAdjustment, TreatmentCourse
 from .verify import is_recorder
 
@@ -164,6 +165,8 @@ def void_payment(request, pk):
     if block:
         _loi(block, 403 if 'quyền' in block else 400)
     reason = _reason(request)
+    if payment.cash_amount:
+        check_open(payment.contract.clinic_id, payment.received_at)
     payment.void_at, payment.void_by, payment.void_reason = timezone.now(), request.user, reason
     payment.save(update_fields=['void_at', 'void_by', 'void_reason'])
     contract = payment.contract
@@ -190,7 +193,7 @@ def adjustment_row(a, user):
     step = duyet.current_step(a, FLOW)
     return {
         'id': a.id, 'code': a.code, 'course': a.course_id, 'service_name': a.course.service.name, 'contract_id': a.course.contract_id,
-        'contract_no': a.course.contract.contract_no, 'customer_id': a.course.customer_id, 'customer_name': a.course.customer.full_name,
+        'contract_no': a.course.contract.contract_no, 'customer_id': a.course.customer_id, 'clinic_id': a.course.contract.clinic_id, 'customer_name': a.course.customer.full_name,
         'change': a.change, 'left': max(0, a.course.so_du), 'reason': a.reason, 'status': a.status, 'status_display': a.get_status_display(),
         'steps': duyet.steps_of(a, FLOW), 'waiting': step['label'] if step else '', 'close_note': a.close_note,
         'user_name': a.user.display_name if a.user_id else '', 'created_at': a.created_at.isoformat(),

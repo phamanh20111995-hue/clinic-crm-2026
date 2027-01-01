@@ -7,6 +7,8 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Sum
 
+from apps.audit.services import diff, log, snapshot
+from apps.cauhinh.period import in_period
 from apps.cauhinh.services import get_setting
 from apps.chat.notifications import notify_event
 from apps.quyen.services import can
@@ -31,6 +33,12 @@ ROLE_TO_CREDIT = {
 
 def _is_hr(user):
     return can(user, 'salary.manage')
+
+
+def _log_change(user, action, obj, before, fields, summary):
+    changes = diff(before, snapshot(obj, fields))
+    if changes:
+        log(user, action, obj, summary=summary, changes=changes)
 
 
 # ─── Helpers tinh P3 (Performance) ────────────────────────────────────────────
@@ -112,6 +120,7 @@ class SalaryConfigListView(generics.ListAPIView):
     """GET /api/salary/configs/ — HR xem tất cả cấu hình lương."""
     permission_classes = [IsAuthenticated]
     serializer_class = SalaryConfigSerializer
+    pagination_class = None      # trước đây chỉ trả 20 người đầu, người còn lại hiện mức 0
 
     def get_queryset(self):
         if not _is_hr(self.request.user):
@@ -135,9 +144,12 @@ def salary_config_detail(request, user_id):
         return Response(SalaryConfigSerializer(config).data)
     if not _is_hr(request.user):
         return Response({'detail': 'Không có quyền cập nhật.'}, status=403)
+    fields = ('base_salary', 'competency_salary', 'allowance', 'late_deduct_per_minute', 'absent_deduct_per_day', 'bh_salary', 'dependents')
+    before = snapshot(config, fields)
     s = SalaryConfigSerializer(config, data=request.data, partial=True)
     if s.is_valid():
         s.save()
+        _log_change(request.user, 'salary.config', config, before, fields, f'Đổi mức lương của {user.display_name}')
         return Response(s.data)
     return Response(s.errors, status=400)
 
@@ -168,9 +180,12 @@ def commission_rate_update(request, role):
     if role not in valid:
         return Response({'detail': 'Vai trò không hợp lệ.'}, status=400)
     obj, _ = CommissionRate.objects.get_or_create(role=role)
+    fields = ('percent', 'percent_upsale', 'note')
+    before = snapshot(obj, fields)
     s = CommissionRateSerializer(obj, data=request.data, partial=True)
     if s.is_valid():
         s.save()
+        _log_change(request.user, 'salary.rate', obj, before, fields, f'Đổi % hoa hồng {obj.get_role_display()}')
         return Response(s.data)
     return Response(s.errors, status=400)
 
@@ -204,11 +219,13 @@ def service_tua_update(request, service_id):
     svc = Service.objects.filter(pk=service_id).first()
     if not svc:
         return Response({'detail': 'Dịch vụ không tồn tại.'}, status=404)
+    before = snapshot(svc, ('tua_rate',))
     try:
         svc.tua_rate = int(request.data.get('tua_rate', 0) or 0)
     except (ValueError, TypeError):
         return Response({'detail': 'tua_rate không hợp lệ.'}, status=400)
     svc.save(update_fields=['tua_rate'])
+    _log_change(request.user, 'salary.tua', svc, before, ('tua_rate',), f'Đổi đơn giá tua {svc.name}')
     return Response({'id': svc.id, 'name': svc.name, 'tua_rate': int(svc.tua_rate)})
 
 
@@ -263,6 +280,8 @@ def tua_alloc_list(request):
     date_f = request.query_params.get('date')
     if date_f:
         qs = qs.filter(appointment__scheduled_at__date=date_f)
+    elif request.query_params.get('from') or request.query_params.get('to') or request.query_params.get('all'):
+        qs = in_period(qs, request.query_params, 'appointment__scheduled_at__date')
     else:
         try:
             year = int(request.query_params.get('year', timezone.now().year))
@@ -405,11 +424,11 @@ def monthly_salary(request):
     except ValueError:
         return Response({'detail': 'year/month không hợp lệ.'}, status=400)
 
-    qs = MonthlySalary.objects.filter(year=year, month=month).select_related('user', 'approved_by')
+    qs = MonthlySalary.objects.filter(year=year, month=month).select_related('user', 'approved_by', 'paid_by')
     if not _is_hr(request.user):
         qs = qs.filter(user=request.user)
 
-    data = MonthlySalarySerializer(qs, many=True).data
+    data = MonthlySalarySerializer(qs, many=True, context={'user': request.user}).data
     summary = {
         'year': year, 'month': month,
         'total_staff': qs.count(),
@@ -604,8 +623,12 @@ def calculate_salary(request):
     return Response(results)
 
 
+PAY_BLOCK = 'Bạn đã duyệt bảng lương này nên người khác phải ghi đã trả.'
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def approve_salary(request, pk):
     """
     POST /api/salary/{id}/approve/
@@ -614,7 +637,7 @@ def approve_salary(request, pk):
     if not _is_hr(request.user):
         return Response({'detail': 'Không có quyền duyệt lương.'}, status=403)
 
-    salary = MonthlySalary.objects.filter(pk=pk).select_related('user').first()
+    salary = MonthlySalary.objects.select_for_update().filter(pk=pk).select_related('user').first()
     if not salary:
         return Response({'detail': 'Không tìm thấy bản lương.'}, status=404)
 
@@ -626,19 +649,20 @@ def approve_salary(request, pk):
     if action == 'approve':
         if salary.status != 'draft':
             return Response({'detail': 'Chỉ duyệt được bản nháp.'}, status=400)
-        salary.status = 'approved'
+        salary.status, salary.approved_by, salary.approved_at = 'approved', request.user, timezone.now()
     else:
         if salary.status != 'approved':
             return Response({'detail': 'Phải duyệt trước khi thanh toán.'}, status=400)
-        salary.status = 'paid'
+        if get_setting('salary.separate_pay') and salary.approved_by_id == request.user.id:
+            return Response({'detail': PAY_BLOCK}, status=403)
+        salary.status, salary.paid_by, salary.paid_at = 'paid', request.user, timezone.localdate()
 
-    salary.approved_by = request.user
-    salary.approved_at = timezone.now()
     if s.validated_data.get('notes'):
         salary.notes = s.validated_data['notes']
     salary.save()
 
     label = 'đã được duyệt' if action == 'approve' else 'đã được thanh toán'
+    log(request.user, f'salary.{action}', salary, summary=f'Lương {salary.month}/{salary.year} của {salary.user.display_name}: {"duyệt" if action == "approve" else "ghi đã trả"}', reason=salary.notes if s.validated_data.get('notes') else '')
     notify_event('salary_done', f'Lương {salary.month}/{salary.year} {label}', people=[salary.user], data={'salary_id': salary.id},
                  role_title=f'Lương {salary.month}/{salary.year} của {salary.user.display_name} {label}', role_body='',
                  body='Mở Hồ sơ của tôi, tab Thu nhập & Bảng lương để xem.')   # không gửi số tiền qua thông báo

@@ -20,3 +20,4 @@ export const createSupplierPayment = (data)   => api.post('/api/inventory/suppli
 
 // ===== Biến động kho (lịch sử nhập/xuất) =====
 export const getStockMovements = (params) => api.get('/api/inventory/movements/', { params })
+export const getSupplierDebt = () => api.get('/api/inventory/suppliers/debt/')

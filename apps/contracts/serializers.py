@@ -52,6 +52,8 @@ class ContractListSerializer(serializers.ModelSerializer):
     returned_value = serializers.IntegerField(read_only=True)
     refunded = serializers.SerializerMethodField()           # tiền đã trả lại khách
     waiting_refund = serializers.SerializerMethodField()
+    tax_groups = serializers.SerializerMethodField()         # nhóm thuế có trong đơn
+    invoice_no = serializers.SerializerMethodField()
     created_by_role = serializers.CharField(source='created_by.role', read_only=True, default='')
 
     class Meta:
@@ -68,6 +70,7 @@ class ContractListSerializer(serializers.ModelSerializer):
             'approval_status', 'approval_status_display',
             'created_by_name', 'approved_by_name', 'approved_at',
             'created_at', 'cancel_reason', 'held_amount', 'returned_value', 'refunded', 'waiting_refund', 'sale_round', 'reject_reason', 'reject_count', 'created_by_role',
+            'due_date', 'tax_groups', 'invoice_no', 'invoice_info',
         ]
 
     # view tu choi ghi '[Từ chối: ly do]' vao cuoi notes
@@ -77,6 +80,13 @@ class ContractListSerializer(serializers.ModelSerializer):
 
     def get_reject_count(self, obj):
         return len(REJECTED.findall(obj.notes or ''))
+
+    def get_tax_groups(self, obj):
+        from .taxes import split
+        return sorted(split(obj))
+
+    def get_invoice_no(self, obj):
+        return ', '.join(i.number for i in obj.invoices.all() if not i.void_at)
 
     def get_refunded(self, obj):
         return int(sum(r.amount for r in obj.paid_refunds))

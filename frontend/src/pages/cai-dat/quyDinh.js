@@ -1,4 +1,4 @@
-import { IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconListCheck, IconReceiptRefund, IconSpeakerphone, IconWalk } from '@tabler/icons-react'
+import { IconBuildingBank, IconCashBanknote, IconFileInvoice, IconArrowBackUp, IconAlertTriangle, IconCalendarCog, IconCalendarStats, IconClock, IconCoins, IconCreditCard, IconListCheck, IconReceiptRefund, IconSpeakerphone, IconWalk } from '@tabler/icons-react'
 
 export const LICH_HEN = [
   { title: 'Giờ mở cửa', Icon: IconClock, rows: [
@@ -67,6 +67,23 @@ export const HUY_HOAN = [
       [['order', 'Giá trong đơn, đã giảm'], ['list', 'Giá trước giảm của đơn']]],
     ['sell.refund_fee', 'Phí hoàn tiền', 'Trừ vào số tiền trả khách. Không áp cho hoàn cọc.', { min: 0, max: 50, unit: '%' }],
     ['sell.refund_adjust', 'Người duyệt được giảm số tiền hoàn', 'Chỉ giảm, không tăng, và phải ghi lý do.'],
+  ] },
+]
+
+export const KE_TOAN = [
+  { title: 'Công nợ, duyệt đơn', Icon: IconFileInvoice, rows: [
+    ['pay.due_days', 'Hẹn trả phần còn nợ, điền sẵn sau', 'Tính từ ngày duyệt đơn, sửa được từng đơn ở Khách nợ. Để 0 thì không tự hẹn.', { min: 0, max: 365, unit: 'ngày' }],
+    ['pay.discount_flag', 'Đơn giảm quá mức này thì tô đỏ lúc duyệt', 'Chỉ nhắc để xem kỹ, không chặn.', { min: 0, max: 100, unit: '%' }],
+    ['pay.need_seen', 'Phải tích đã nhận tiền mới duyệt, xác nhận được', 'Áp cho đơn mới, lần thu và phiếu cọc ở mục Cần xử lý.'],
+  ] },
+  { title: 'Két tiền mặt', Icon: IconCashBanknote, rows: [
+    ['cash.limit', 'Két giữ tối đa', 'Vượt thì nhắc nộp ngân hàng. Mỗi cơ sở đặt riêng được. Để 0 thì không nhắc.', { min: 0, max: 10000000000, unit: 'đ' }],
+  ] },
+]
+
+export const THUE_GTGT = [
+  { title: 'Loại hình nộp thuế', Icon: IconBuildingBank, rows: [
+    ['tax.regime', 'Phòng khám nộp thuế theo', 'Chọn riêng từng cơ sở được: đổi ô Áp dụng ở đầu trang. Sổ doanh thu tính theo loại hình của cơ sở lập đơn.', [['company', 'Công ty, phương pháp khấu trừ'], ['household', 'Hộ kinh doanh, tỷ lệ trên doanh thu']]],
   ] },
 ]
 
@@ -194,6 +211,24 @@ export const SEEDING = [
   ] },
 ]
 
+export const GOI_KHACH = [
+  { title: 'Data mới', Icon: IconClock, rows: [
+    ['lead.first_minutes', 'Data mới phải gọi trong', 'Quá mức này thì Việc hôm nay gắn nhãn đỏ, và là mục tiêu trong Lịch sử gọi.', { min: 1, max: 1440, unit: 'phút' }],
+    ['lead.late_hours', 'Chưa gọi quá bao lâu thì báo Lead', 'Lead Tele nhận chuông kèm nút thu hồi, chia lại. Đổi sang Tele khác thì tính lại từ đầu. Để 0 thì không báo.', { min: 0, max: 72, unit: 'giờ' }],
+    ['lead.auto_take', 'Phần mềm tự thu hồi và chia lại', 'Bật thì tới hạn trên phần mềm tự chia đều cho Tele khác. Tắt thì chỉ báo, Lead tự bấm.'],
+    ['call.hours', 'Giờ gọi khách từ', 'Đồng hồ chỉ chạy trong giờ này. Số về đêm thì tính từ sáng hôm sau.', 'hours'],
+  ] },
+  { title: 'Hẹn gọi lại', Icon: IconListCheck, rows: [
+    ['call.retry_minutes', 'Không nghe thì tự hẹn gọi lại sau', 'Quá giờ gọi thì chuyển sang sáng hôm sau.', { min: 5, max: 1440, unit: 'phút' }],
+    ['call.max_miss', 'Gọi hụt liên tiếp tối đa', 'Đủ số lần thì khách chuyển Không liên lạc được. Nghe máy một lần thì đếm lại từ đầu. Để 0 thì hẹn lại mãi.', { min: 0, max: 20, unit: 'lần' }],
+    ['sale.unsold_days', 'Khách chưa chốt, Sale gọi xong thì nhắc lại sau', 'Không tính khách đã có hẹn gọi lại.', { min: 0, max: 60, unit: 'ngày' }],
+    ['care.again_days', 'CSKH gọi xong thì nhắc lại sau', 'Khiếu nại và phản ứng sau khi làm thì hôm sau nhắc lại ngay.', { min: 0, max: 60, unit: 'ngày' }],
+  ] },
+  { title: 'Hoàn số', Icon: IconArrowBackUp, rows: [
+    ['lead.return_audio', 'Xin hoàn số phải kèm ghi âm', 'Tắt thì chỉ cần chọn lý do.'],
+  ] },
+]
+
 export const TRUC_PAGE = [
   { title: 'Tốc độ trả lời', Icon: IconClock, rows: [
     ['inbox.sla', 'Trả lời khách trong', 'Quá mức này thì tô đỏ, và tính là trễ trong báo cáo.', { min: 1, max: 1440, unit: 'phút' }],
@@ -205,5 +240,26 @@ export const TRUC_PAGE = [
     ['inbox.auto_take', 'Ai trả lời trước thì nhận hội thoại', 'Chỉ với hội thoại chưa ai nhận. Tắt thì phải chọn người phụ trách bằng tay.'],
     ['inbox.auto_done', 'Tạo khách xong thì hội thoại chuyển Hoàn tất', 'Khách nhắn lại thì tự mở ra.'],
     ['inbox.follow', 'Hẹn nhắn lại sau', 'Điền sẵn khi tạm giữ, sửa được từng khách.', { min: 1, max: 30, unit: 'ngày' }],
+  ] },
+]
+
+export const ANH_KHACH = (sets, visits) => [
+  { title: 'Khi chụp', Icon: IconCalendarCog, rows: [
+    ['photo.visits', 'Loại lượt cần chụp ảnh', 'Lượt không điều trị thì chỉ cần ảnh trước.', { many: visits.map(v => [v.code, v.name]) }],
+    ['photo.phases', 'Buổi điều trị cần ảnh', 'Ảnh trước tính từ lúc khách đến, ảnh sau tính từ lúc bắt đầu làm.', { many: [['truoc', 'Trước khi làm'], ['sau', 'Sau khi làm']] }],
+    ['photo.default_set', 'Dịch vụ chưa chọn bộ góc thì dùng bộ', 'Bộ góc thêm, sửa ở trang Bộ góc chụp.', [['', 'Không cần chụp'], ...sets.filter(s => s.is_active).map(s => [s.code, s.name])]],
+    ['photo.remind', 'Thiếu ảnh thì nhắc lúc hoàn thành buổi', 'Chỉ nhắc, vẫn cho khách về.'],
+    ['photo.link_minutes', 'Mã chụp bằng điện thoại dùng được trong', 'Hết hạn thì lấy mã mới trên máy tính.', { min: 5, max: 120, unit: 'phút' }],
+    ['photo.max_image', 'Ảnh tối đa', 'Ảnh tự thu nhỏ khi lưu.', { min: 1, max: 50, unit: 'MB' }],
+    ['photo.max_video', 'Video tối đa', 'Video lưu nguyên, để cao quá sẽ mau đầy máy chủ.', { min: 1, max: 1000, unit: 'MB' }],
+  ] },
+  { title: 'Khách đồng ý, Marketing dùng ảnh', Icon: IconCalendarCog, rows: [
+    ['photo.remind_consent', 'Nhắc khách ký đồng ý trước ảnh đầu tiên', 'Chỉ nhắc, không chặn chụp.'],
+    ['photo.consent_months', 'Đồng ý quảng cáo, điền sẵn hạn', 'Để 0 là không thời hạn. Khách vẫn rút lại được bất cứ lúc nào.', { min: 0, max: 120, unit: 'tháng' }],
+    ['photo.need_approve', 'Marketing dùng ảnh khách phải có người duyệt', 'Ai duyệt thì đặt ở Phân quyền, mục Duyệt cho Marketing dùng ảnh khách. Mặc định Trưởng phòng Marketing và Quản lý.'],
+  ] },
+  { title: 'Xoá, tải xuống', Icon: IconCalendarCog, rows: [
+    ['photo.trash_days', 'Ảnh xoá nằm thùng rác', 'Quá hạn thì mất hẳn. Ai được xoá thì đặt ở Phân quyền.', { min: 1, max: 365, unit: 'ngày' }],
+    ['photo.stamp', 'Đóng dấu tên người tải xuống lên ảnh', 'Ảnh lộ ra ngoài thì biết từ ai. Mỗi lần tải đều ghi nhật ký.'],
   ] },
 ]

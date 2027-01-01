@@ -13,7 +13,6 @@ import TelePage         from './pages/tele/TelePage'
 import TrucPage from './pages/trucpage/TrucPage'
 import DashboardPage    from './pages/DashboardPage'
 import CustomersPage    from './pages/customers/CustomersPage'
-import TeleQueuePage    from './pages/tele/TeleQueuePage'
 import AppointmentsPage from './pages/appointments/AppointmentsPage'
 import RoomsPage        from './pages/rooms/RoomsPage'
 import ContractsPage    from './pages/contracts/ContractsPage'
@@ -35,6 +34,7 @@ import PlaceholderPage   from './components/common/PlaceholderPage'
 import CaiDatPage       from './pages/cai-dat/CaiDatPage'
 import LockProvider      from './components/layout/LockProvider'
 import IntakePage        from './pages/intake/IntakePage'
+import ChupPage          from './pages/anh/ChupPage'
 import KhamDetailPage   from './pages/kham/KhamDetailPage'
 
 function PrivateRoute({ children, perm }) {
@@ -85,6 +85,8 @@ export default function App() {
 
         {/* Trang khách tự khai — CÔNG KHAI, không cần đăng nhập */}
         <Route path="/intake" element={<IntakePage />} />
+        {/* Máy chụp ảnh trên điện thoại, mở bằng mã QR của một buổi */}
+        <Route path="/chup" element={<ChupPage />} />
 
         {/* Root → role-based redirect */}
         <Route path="/" element={<HomeRedirect />} />
@@ -125,7 +127,7 @@ export default function App() {
         <Route path="/cai-dat"     element={<PrivateRoute perm={SETTINGS_PERMS}><CaiDatPage /></PrivateRoute>} />
 
         {/* ── v1 screens kept alive (not linked from sidebar) ── */}
-        <Route path="/tele-queue"   element={<PrivateRoute perm="leads.call"><TeleQueuePage /></PrivateRoute>} />
+        <Route path="/tele-queue"   element={<Navigate to="/tele?tab=viec" replace />} />
         <Route path="/appointments" element={<PrivateRoute perm="screen.letan"><AppointmentsPage /></PrivateRoute>} />
         <Route path="/rooms"        element={<PrivateRoute perm="screen.letan"><RoomsPage /></PrivateRoute>} />
         <Route path="/contracts"    element={<PrivateRoute perm="contracts.read"><ContractsPage /></PrivateRoute>} />

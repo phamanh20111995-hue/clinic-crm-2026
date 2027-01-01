@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 class Customer(models.Model):
     full_name = models.CharField(max_length=200)
@@ -42,6 +43,8 @@ class Customer(models.Model):
     call_count = models.IntegerField(default=0)
     customer_group = models.CharField(max_length=200, blank=True)
     appointment_date = models.DateField(null=True, blank=True)
+    tele_at = models.DateTimeField(null=True, blank=True, help_text='Luc giao cho Tele dang giu, de tinh bao lau chua goi')
+    late_told_at = models.DateTimeField(null=True, blank=True, help_text='Da bao Lead data de qua lau')
     province = models.CharField(max_length=100, blank=True)
     is_customer = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
@@ -66,6 +69,25 @@ class Customer(models.Model):
     def __str__(self):
         return f'{self.full_name} – {self.phone}'
 
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        obj = super().from_db(db, field_names, values)
+        obj._tele0 = obj.__dict__.get('tele_id', False)          # False: chưa tải cột này
+        return obj
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self._tele0 = self.__dict__.get('tele_id', False)
+
+    def save(self, *args, **kwargs):
+        was = getattr(self, '_tele0', None)
+        if was is not False and self.tele_id != was:             # đổi Tele thì đồng hồ chưa gọi chạy lại từ đầu
+            self.tele_at, self.late_told_at = timezone.now() if self.tele_id else None, None
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = {*kwargs['update_fields'], 'tele_at', 'late_told_at'}
+        super().save(*args, **kwargs)
+        self._tele0 = self.tele_id
+
     def get_status_display(self):
         from apps.cauhinh.services import catalog_name
         return catalog_name('lead_status', self.status)
@@ -88,18 +110,103 @@ class CustomerTouch(models.Model):
         ordering = ['-created_at']
 
 
+class _LivePhotos(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class CustomerImage(models.Model):
-    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='images')
-    image = models.ImageField(upload_to='customer_images/%Y/%m/')
-    IMAGE_TYPE_CHOICES = [('truoc','Trước ĐT'),('trong','Trong ĐT'),('sau','Sau ĐT'),('tinh_trang','Tình trạng')]
+    """Ảnh, video của khách. Ảnh chưa biết của ai thì customer trống, nằm ở mục Ảnh chưa gắn khách. Xử lý: customers/photos.py."""
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, null=True, blank=True, related_name='images')
+    image = models.FileField(upload_to='customer_images/%Y/%m/', max_length=200)
+    thumb = models.FileField(upload_to='customer_images/%Y/%m/', max_length=200, blank=True, help_text='Ban nho de xem danh sach; trong thi dung ban goc')
+    media = models.CharField(max_length=5, default='anh', choices=[('anh', 'Ảnh'), ('video', 'Video')])
+    IMAGE_TYPE_CHOICES = [('truoc','Trước'),('trong','Trong lúc làm'),('sau','Sau'),('tinh_trang','Tình trạng'),('soi','Máy soi'),('khac','Khác')]
     image_type = models.CharField(max_length=20, choices=IMAGE_TYPE_CHOICES)
+    appointment = models.ForeignKey('appointments.Appointment', on_delete=models.SET_NULL, null=True, blank=True, related_name='photos')
+    clinic = models.ForeignKey('accounts.Clinic', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    angle = models.CharField(max_length=40, blank=True, help_text="Ma danh muc 'photo_angle'")
+    zone = models.CharField(max_length=80, blank=True)
+    marks = models.JSONField(default=list, blank=True, help_text='Khoanh vung, ghim, thuoc do, che. Anh goc giu nguyen')
+    source = models.CharField(max_length=10, default='tai', choices=[('tai', 'Tải lên'), ('chup', 'Chụp trong phần mềm'), ('may', 'Máy ảnh, máy soi'), ('tin', 'Khách gửi tin nhắn')])
+    file_name = models.CharField(max_length=200, blank=True, help_text='Ten file goc tren may nguoi tai')
+    file_hash = models.CharField(max_length=64, blank=True, db_index=True, help_text='De bao anh trung')
+    taken_at = models.DateTimeField(null=True, blank=True, help_text='Luc chup, doc tu file; khong co thi lay luc tai len')
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     notes = models.TextField(blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    delete_reason = models.CharField(max_length=255, blank=True)
+
+    objects = _LivePhotos()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = 'all_objects'
+        verbose_name = 'Ảnh khách'
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if not self.taken_at:
+            self.taken_at = self.uploaded_at or timezone.now()
+        super().save(*args, **kwargs)
+
+
+class PhotoConsent(models.Model):
+    """Khách đồng ý cho dùng ảnh tới mức nào. Lần ký mới nhất chưa rút là lần có hiệu lực."""
+    LEVELS = [('dieu_tri', 'Chỉ lưu hồ sơ điều trị'), ('noi_bo', 'Cho khách khác xem khi tư vấn tại phòng khám'), ('quang_cao', 'Cho dùng quảng cáo')]
+    FACES = [('che', 'Phải che mắt'), ('ro', 'Được để rõ mặt')]
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='photo_consents')
+    level = models.CharField(max_length=10, choices=LEVELS)
+    face = models.CharField(max_length=3, choices=FACES, default='che')
+    until = models.DateField(null=True, blank=True, help_text='Trong: khong thoi han')
+    signature = models.TextField(help_text='base64 PNG')
+    signer_name = models.CharField(max_length=200)
+    signed_at = models.DateTimeField(auto_now_add=True)
+    witness = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    revoke_reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = 'Đồng ý dùng ảnh'
+        ordering = ['-id']
+
+
+class PhotoLink(models.Model):
+    """Mã mở máy chụp trên điện thoại không cần đăng nhập: chỉ đúng một buổi, có hạn ngắn."""
+    token = models.CharField(max_length=64, unique=True)
+    appointment = models.ForeignKey('appointments.Appointment', on_delete=models.CASCADE, related_name='+')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = 'Mã chụp ảnh'
+
+
+class PhotoRequest(models.Model):
+    """Marketing xin dùng một cặp ảnh. Duyệt xong thì bản sao vào Kho tư liệu."""
+    STATUS = [('cho', 'Chờ duyệt'), ('duyet', 'Đã vào Kho tư liệu'), ('tu_choi', 'Không duyệt'), ('go', 'Đã gỡ')]
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='photo_requests')
+    before = models.ForeignKey(CustomerImage, on_delete=models.CASCADE, related_name='+')
+    after = models.ForeignKey(CustomerImage, on_delete=models.CASCADE, related_name='+')
+    note = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=8, choices=STATUS, default='cho')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    closed_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=255, blank=True)
+    asset = models.OneToOneField('marketing.Asset', on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_request')
+
+    class Meta:
+        verbose_name = 'Xin dùng ảnh khách'
+        ordering = ['-id']
 
 
 class CallHistory(models.Model):
-    """Lịch sử gọi Tele — lần 1-20."""
+    """Lịch sử gọi của Tele, Sale, CSKH. result, consult_result: mã danh mục call_result, call_next (cuộc gọi cũ: mã lead_status)."""
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='calls')
     tele = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='call_histories')
     call_number = models.IntegerField()
@@ -108,6 +215,11 @@ class CallHistory(models.Model):
     notes = models.TextField(blank=True)
     recording_file = models.FileField(upload_to='recordings/', blank=True)
     called_at = models.DateTimeField(auto_now_add=True)
+    dept = models.CharField(max_length=10, default='tele')
+    kind = models.CharField(max_length=10, blank=True, default='', help_text='talk, miss, wrong, issue')
+    next_kind = models.CharField(max_length=10, blank=True, default='', help_text='book, again, order, lost, none')
+    reason = models.CharField(max_length=40, blank=True, default='', help_text="Ma trong danh muc 'lost_reason'")
+    wait_minutes = models.PositiveIntegerField(null=True, blank=True, help_text='Cuoc goi dau: so phut tu luc nhan so')
 
     def get_result_display(self):
         from apps.cauhinh.services import catalog_name
@@ -117,13 +229,31 @@ class CallHistory(models.Model):
         verbose_name='Lịch sử gọi'; ordering=['-called_at']
 
 
+class CallBack(models.Model):
+    """Hẹn gọi lại, có ngày giờ thật. Mỗi khách mỗi bộ phận chỉ một hẹn đang mở."""
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='callbacks')
+    dept = models.CharField(max_length=10)
+    due_at = models.DateTimeField(db_index=True)
+    note = models.CharField(max_length=300, blank=True, default='')
+    auto = models.BooleanField(default=False, help_text='Phan mem tu hen vi khach khong nghe')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    done_at = models.DateTimeField(null=True, blank=True)
+    told_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Hẹn gọi lại'
+        ordering = ['due_at']
+
+
 class ReturnRequest(models.Model):
     """Yêu cầu hoàn số — cần Lead Tele duyệt."""
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='return_requests')
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         null=True, related_name='return_requests')
-    reason = models.TextField()
-    recording_file = models.FileField(upload_to='recordings/')
+    reason = models.TextField(blank=True, default='')
+    recording_file = models.FileField(upload_to='recordings/', blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default='')
     REASON_CHOICES = [
         ('treu','KH trêu / số ảo'),('khong_ton_tai','Số không tồn tại'),
         ('nham_so','Không nhớ để lại số'),('trung','Số trùng KH cũ'),

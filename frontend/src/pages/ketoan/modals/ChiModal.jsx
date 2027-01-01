@@ -46,12 +46,13 @@ export default function ChiModal({ onClose, onDone, editing, copy, only, program
     setBusy(false)
   }
   const save = async () => {
-    const data = { clinic_id: f.clinic, category, ...(mkt && { program: f.program || null, plan_month: f.month }), ...(!mkt && src?.program && { program: null }), title: f.title.trim(), amount: f.amount, payment_method: f.method, co_hoa_don_vat: f.vat, is_urgent: f.urgent, reason: f.reason, chung_tu_note: f.note,
+    const data = { clinic_id: f.clinic, category, ...(src?.supplier && { supplier: src.supplier }), ...(mkt && { program: f.program || null, plan_month: f.month }), ...(!mkt && src?.program && { program: null }), title: f.title.trim(), amount: f.amount, payment_method: f.method, co_hoa_don_vat: f.vat, is_urgent: f.urgent, reason: f.reason, chung_tu_note: f.note,
       payee_name: f.payee_name, payee_phone: f.payee_phone, payee_account: f.payee_account, payee_bank: f.payee_bank, chung_tu: docs.map(d => d.url), due_date: f.due || null, so_ky: inst ? Number(f.so_ky) : 0, ky_dau: inst ? f.ky_dau || null : null, advance_for: advance ? f.advance || null : null }
     await (editing ? editExpense(editing.id, data) : createExpense(data)); toast.success(editing ? 'Đã sửa và gửi lại' : 'Đã gửi đề xuất chi'); onDone?.()
   }
   const text = (k, label, more = {}) => <Field label={label}><input className="kh-in" value={f[k]} onChange={e => set({ [k]: e.target.value })} {...more} /></Field>
   return <Modal width={700} title={editing ? `Sửa đề xuất chi ${editing.code}` : 'Đề xuất chi'} submitText={editing ? 'Lưu và gửi' : 'Gửi đề xuất'} onClose={onClose} onSubmit={save} ready={!!(f.title.trim() && f.amount > 0 && !busy && (!inst || Number(f.so_ky) > 0) && (!advance || f.advance))}>
+    {src?.supplier && <div className="kh-note">Trả cho nhà cung cấp <b>{src.supplier_name}</b>. Ghi đã chi xong thì công nợ tự giảm.</div>}
     {editing?.reject_reason && <Notes list={[`Bị từ chối: ${editing.reject_reason}`]} />}
     <div className="d-g3">
       <Field label="Loại chi" need><select className="kh-in" value={category} onChange={e => set({ category: e.target.value })}>{cats.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></Field>

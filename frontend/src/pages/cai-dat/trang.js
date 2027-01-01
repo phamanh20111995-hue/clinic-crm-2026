@@ -1,5 +1,5 @@
 import {
-  IconArrowBackUp, IconStethoscope, IconCalendarOff, IconHeadset, IconPlugConnected,
+  IconPhone, IconArrowBackUp, IconStethoscope, IconCalendarOff, IconHeadset, IconPlugConnected,
   IconBell, IconCash, IconBuildingBank, IconFilter, IconReceipt2, IconTag, IconCreditCard, IconGitMerge, IconId, IconCalendarStats, IconClockExclamation, IconPercentage, IconCoins,
   IconBuilding, IconHash, IconUserCog, IconUserShield, IconCalendarCog, IconClock, IconAlertTriangle, IconSpeakerphone,
   IconRoute, IconUsersGroup, IconListCheck, IconPhoto, IconAdjustments, IconMessageCircle2, IconUsers, IconHeartHandshake, IconCalendarEvent, IconShieldLock, IconHistory,
@@ -25,7 +25,10 @@ export const GROUPS = [
   { label: 'Khách hàng', Icon: IconUsers, pages: [
     { key: 'nguon', label: 'Nguồn khách', Icon: IconSpeakerphone, find: 'facebook tiktok zalo giới thiệu' },
     { key: 'trang-thai-data', label: 'Trạng thái data', Icon: IconFilter, find: 'tele bước chưa gọi hẹn gọi lại hàng chờ kết quả gọi' },
+    { key: 'goi-khach', label: 'Gọi khách, hẹn gọi lại', Icon: IconPhone, find: 'tele sale cskh data mới mấy phút không nghe gọi lại mấy lần báo lead thu hồi chia lại hoàn số ghi âm kết quả gọi bước tiếp theo lý do không mua giờ gọi' },
     { key: 'khach-chuong-trinh', perm: MKT, label: 'Khách và chương trình', Icon: IconUsers, find: 'sđt khách đến chốt ngày chốt tháng bắt buộc chọn chương trình cách tính chi phí hoàn số nhắn lại' },
+    { key: 'anh-khach', label: 'Ảnh khách', Icon: IconPhoto, find: 'chụp trước sau góc chụp bộ góc đồng ý dùng ảnh ký thùng rác xoá ảnh marketing duyệt đóng dấu tải xuống điện thoại qr máy soi da video' },
+    { key: 'goc-chup', label: 'Bộ góc chụp, góc chụp', Icon: IconPhoto, find: 'chính diện nghiêng 45 90 độ khung ngắm sẹo mặt cơ thể' },
     { key: 'nhom', label: 'Nhóm khách', Icon: IconUsers, find: 'vip vvip thân thiết' },
     { key: 'cham-soc', label: 'Nhịp chăm sóc', Icon: IconHeartHandshake, find: 'nhắc đặt lịch nguy cơ rơi sắp hết gói cskh ngày' },
   ] },
@@ -49,6 +52,8 @@ export const GROUPS = [
   ] },
   { label: 'Thanh toán', Icon: IconCreditCard, pages: [
     { key: 'hinh-thuc', label: 'Hình thức thanh toán', Icon: IconCash, find: 'tiền mặt chuyển khoản thẻ qr trả góp tài khoản ngân hàng nhận tiền' },
+    { key: 'ke-toan', label: 'Công nợ, két tiền mặt', Icon: IconReceipt2, find: 'hẹn trả nợ ngày giảm giá tô đỏ két tối đa nộp ngân hàng loại thu khác phiếu thu đầu quỹ chốt két' },
+    { key: 'thue-gtgt', label: 'Thuế GTGT, nhóm thuế', Icon: IconPercentage, find: 'công ty hộ kinh doanh vat thuế suất chữa bệnh thẩm mỹ bán hàng hoá đơn tncn tỷ lệ' },
     { key: 'tra-gop', label: 'Bên trả góp', Icon: IconBuildingBank, find: 'home credit fe giải ngân ngày chờ thẻ tín dụng vnpay' },
     { key: 'huy-hoan', label: 'Huỷ đơn, hoàn tiền', Icon: IconArrowBackUp, find: 'hoàn tiền huỷ hợp đồng phiếu thu ghi nhầm trả hàng' },
     { key: 'loai-chi', label: 'Loại chi', Icon: IconReceipt2, find: 'đề xuất chi vật tư tạm ứng marketing' },

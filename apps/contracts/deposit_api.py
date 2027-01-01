@@ -13,6 +13,8 @@ from apps.cauhinh.codes import next_code
 from apps.cauhinh.services import check_methods, get_setting
 from apps.customers.access import get_viewable_customer
 from apps.quyen.services import can, contract_q, customer_q, scope
+from .cashbook import deposit_cash
+from .cashday import check_open
 from .money import order_debt
 from .verify import SELF_VERIFY, can_verify, is_recorder
 from .models import Deposit, Contract
@@ -42,6 +44,7 @@ def _deposit_row(d, user=None):
         'id': d.id,
         'code': d.code,
         'customer_id': d.customer_id,
+        'clinic_id': d.clinic_id,
         'customer_name': d.customer.full_name if d.customer_id else '',
         'customer_phone': getattr(d.customer, 'phone', '') if d.customer_id else '',
         'amount': int(d.amount),
@@ -104,6 +107,8 @@ def deposit_list_create(request):
         if not get_viewable_customer(request.user, d['customer']):
             return Response({'detail': 'Khách này ngoài phạm vi của bạn.'}, status=404)
         clinic_id = _num(d.get('clinic_id')) or get_active_clinic() or request.user.home_clinic_id
+        if cash:
+            check_open(clinic_id, _parse_date(d.get('received_at')) or timezone.localdate())
         dep = Deposit.objects.create(
             code=next_code('deposit', clinic_id),
             customer_id=d.get('customer'),
@@ -245,6 +250,8 @@ def deposit_delete(request, pk):
             return Response({'detail': 'Vui lòng ghi lý do.'}, status=400)
     elif dep.received_by_id != user.id and not can(user, 'deposits.manage'):
         return Response({'detail': 'Bạn không có quyền xoá phiếu này.'}, status=403)
+    if deposit_cash(dep):
+        check_open(dep.clinic_id, dep.received_at)
     dep.is_deleted = True
     dep.save(update_fields=['is_deleted'])
     log(user, 'deposit.delete', dep, summary=f'Xoá phiếu cọc {dep.code}, {_money(dep.amount)}', reason=reason)
@@ -290,6 +297,7 @@ def deposit_edit(request, pk):
         return Response({'detail': 'Chi nguoi ghi (hoac KT/QL) duoc sua.'}, status=403)
     d = request.data or {}
     before = snapshot(dep, DEPOSIT_LOG_FIELDS)
+    old = (deposit_cash(dep), dep.received_at)
     if 'amount' in d or 'cash_amount' in d or 'transfer_amount' in d:
         amount, cash, trans, method = _split_amounts({**d, 'method': d.get('method', dep.method)})
         if amount <= 0:
@@ -306,6 +314,9 @@ def deposit_edit(request, pk):
         dep.nguoi_nhan_id = d.get('nguoi_nhan')
     if d.get('received_at'):
         dep.received_at = _parse_date(d.get('received_at')) or dep.received_at
+    new = (deposit_cash(dep), dep.received_at)
+    if new != old:
+        check_open(dep.clinic_id, *(day for cash, day in (old, new) if cash))
     dep.verify_status = 'cho_xac_nhan'
     dep.verify_note = ''
     dep.save()

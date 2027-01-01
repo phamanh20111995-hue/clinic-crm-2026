@@ -12,6 +12,7 @@ TARGETS = {
     'contract': ('contracts', 'Contract', 'contract_no'),
     'deposit': ('contracts', 'Deposit', 'code'),
     'refund': ('contracts', 'Refund', 'code'),
+    'cash_in': ('contracts', 'CashEntry', 'code'),
     'expense': ('contracts', 'ExpenseRequest', 'code'),
     'mkt_task': ('marketing', 'ContentTask', 'code'),
     'mkt_request': ('marketing', 'MktRequest', 'code'),
