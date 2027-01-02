@@ -78,6 +78,7 @@ class AnhKhachTests(tests.LichHenTests):
         r = self.up(file=shot(gps=True, at='2026:05:06 07:08:09', size=(4000, 3000), orient=6), customer=self.c[0].pk, appointment=self.a.pk, image_type='truoc', angle='chinh_dien')
         self.assertEqual(r.status_code, 201, r.data)
         img = CustomerImage.objects.get()
+        self.assertEqual((img.original.read(), img.size > 0, len(img.md5)), (shot(gps=True, at='2026:05:06 07:08:09', size=(4000, 3000), orient=6).read(), True, 32))       # bản gốc nguyên từng byte
         im = Image.open(img.image.path)
         self.assertEqual((im.size, dict(im.getexif()), timezone.localtime(img.taken_at).strftime('%d/%m/%Y %H:%M')), ((1800, 2400), {}, '06/05/2026 07:08'))
         self.assertEqual((max(Image.open(img.thumb.path).size), img.file_name, img.clinic, 'IMG' in img.image.name), (480, 'IMG_1.jpg', self.hn, False))
@@ -129,7 +130,7 @@ class AnhKhachTests(tests.LichHenTests):
         self.api('ql', 'get', '', {'customer': self.c[0].pk, 'trash': 1})
         self.assertFalse(CustomerImage.all_objects.filter(pk=a['id']).exists() or path.storage.exists(path.name))
         d = self.api('lt', 'get', f'{b["id"]}/download/')
-        self.assertEqual((d.status_code, d['Content-Type'], self.api('truc', 'get', f'{b["id"]}/download/').status_code), (200, 'image/jpeg', 403))
+        self.assertEqual((d.status_code, d['Content-Type'], self.api('truc', 'get', f'{b["id"]}/download/').status_code), (200, 'image/jpeg', 404))        # chưa mua liệu trình thì kho chung không thấy
         d.close()
 
     def test_waiting(self):
@@ -164,6 +165,7 @@ class AnhKhachTests(tests.LichHenTests):
         self.assertEqual((self.api(None, 'get', f'link/{t}/').status_code, self.api(None, 'get', 'link/abc/').status_code), (410, 404))
 
     def test_consent_marketing(self):
+        self.opt('photo.need_approve', True)
         a, b = self.pair()
         lib = lambda who='truc': self.api(who, 'get', 'library/').data['results']
         self.assertEqual((lib(), self.api('lt', 'get', 'library/').status_code), ([], 403))
@@ -187,7 +189,8 @@ class AnhKhachTests(tests.LichHenTests):
         self.assertEqual((asset.consent_open, asset.consent_until, asset.is_active, asset.has_customer, 'Khách 0' in asset.name), (True, None, True, True, False))
         with asset.versions.first().file.open('rb') as f:
             im = Image.open(f).convert('RGB')
-        self.assertLess(sum(im.getpixel((900, int(im.height * .35)))), 150)         # chỗ che đã in đen vào bản sao
+        self.assertEqual(im.height, 900)                                          # đúng cỡ ảnh gốc, không thu nhỏ
+        self.assertLess(sum(im.getpixel((600, int(im.height * .35)))), 150)         # chỗ che đã in đen vào bản sao
         self.assertEqual(self.api('ql', 'post', 'bulk/', {'ids': [a['id']], 'action': 'delete', 'reason': 'x'}).status_code, 400)
         self.assertEqual(self.api('lt', 'post', f'consent/{self.c[0].pk}/revoke/', {'reason': 'đổi ý'}).status_code, 200)
         asset.refresh_from_db()
@@ -207,7 +210,6 @@ class AnhKhachTests(tests.LichHenTests):
         self.assertEqual(self.api('truc', 'get', 'library/').data['results'], [])
 
     def test_no_approve(self):
-        self.opt('photo.need_approve', False)
         a, b = self.pair()
         self.sign()
         self.assertEqual(self.api('truc', 'post', 'library/', {'before': a['id'], 'after': b['id']}).data['status'], 'duyet')

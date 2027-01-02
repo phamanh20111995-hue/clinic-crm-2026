@@ -75,14 +75,14 @@ def run(pk, user=None):
 
 def warn_expiry():
     today = timezone.localdate()
-    for c in Connection.objects.filter(expires_on__isnull=False, expires_on__lte=today + timedelta(days=WARN_DAYS)).exclude(status=Connection.PAUSED):
+    for c in Connection.objects.filter(kind__in=PROVIDERS, expires_on__isnull=False, expires_on__lte=today + timedelta(days=WARN_DAYS)).exclude(status=Connection.PAUSED):
         if Connection.objects.filter(pk=c.pk).filter(Q(warned_on=None) | ~Q(warned_on=c.expires_on)).update(warned_on=c.expires_on):     # mỗi hạn chỉ nhắc một lần
             notify_event('mkt_connect', f'Mã kết nối {PROVIDERS[c.kind].name} sắp hết hạn', body=f'Hết hạn ngày {c.expires_on:%d/%m/%Y}. Tạo mã mới rồi dán ở Cài đặt, Kết nối.')
 
 
 def run_due():
     warn_expiry()
-    return [run(c.pk) for c in Connection.objects.filter(status=Connection.ON) if due(c)]
+    return [run(c.pk) for c in Connection.objects.filter(kind__in=PROVIDERS, status=Connection.ON) if due(c)]
 
 
 def _background():
@@ -111,7 +111,7 @@ def kick():
     if 'test' in sys.argv:
         return
     try:
-        if any(due(c) for c in Connection.objects.filter(status=Connection.ON, running_since=None)):
+        if any(due(c) for c in Connection.objects.filter(kind__in=PROVIDERS, status=Connection.ON, running_since=None)):
             threading.Thread(target=_background, daemon=True).start()
     except Exception:
         logger.exception('Khong khoi dong duoc viec lay so')

@@ -15,5 +15,9 @@ class Command(BaseCommand):
         warn_late()
         remind()
         tell_soon()
+        from apps.customers.photo_drive import run as copy_photos
+        ok, text = copy_photos()
+        if text:
+            self.stdout.write(f'Anh khach: {text}')
         for ok, text in run_due():
             self.stdout.write(f'{"Xong" if ok else "Hong"}: {text}')

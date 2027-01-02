@@ -40,7 +40,7 @@ def _row(kind, p, c):
 
 def _all():
     have = {c.kind: c for c in Connection.objects.all()}
-    names = {k: p.name for k, p in PROVIDERS.items()}
+    names = {**{k: p.name for k, p in PROVIDERS.items()}, 'drive_kh': 'Google Drive, ảnh khách'}
     return {'rows': [_row(k, p, have.get(k)) for k, p in PROVIDERS.items()],
             'logs': [{'id': x.pk, 'name': names.get(x.kind, x.kind), 'ok': x.ok, 'text': x.text, 'by': x.by.display_name if x.by else '', 'at': x.created_at} for x in SyncLog.objects.select_related('by')[:60]]}
 

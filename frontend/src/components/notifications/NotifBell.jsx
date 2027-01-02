@@ -112,7 +112,9 @@ export default function NotifBell() {
     } else if (nType === 'mkt_asset') {
       path = '/marketing?tab=duyet'
     } else if (nType === 'photo') {
-      path = `/marketing?tab=${n.data?.tab || 'kho'}`
+      path = n.data?.tab === 'anhkhach' ? '/anh-khach?kieu=cap' : '/marketing?tab=kho'
+    } else if (nType === 'photo_drive') {
+      path = can('connect.manage') ? '/cai-dat?trang=ket-noi' : '/anh-khach'
     } else if (nType === 'stock' && /chờ bạn duyệt/.test(n.title) && !can('inventory.read')) {
       path = '/lich-lam-viec?tab=xuly'
     } else if (nType === 'stock') {

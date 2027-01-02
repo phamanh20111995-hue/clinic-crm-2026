@@ -4,6 +4,7 @@ import {
   IconBuildingCommunity,
   IconDatabase,
   IconPhone,
+  IconPhoto,
   IconSpeakerphone,
   IconHeart,
   IconShoppingCart,
@@ -142,6 +143,7 @@ export const NAV_GROUPS = [
     header: 'Hệ thống chung',
     items: [
       { key: 'khachhang', path: '/customers',    label: 'Khách hàng',          Icon: IconUsers,         perm: 'screen.customers', st: 'ok' },
+      { key: 'anhkhach',  path: '/anh-khach',    label: 'Ảnh khách',           Icon: IconPhoto,         perm: ['photos.all', 'photos.library', 'photos.approve'], st: 'ok' },
       { key: 'chatnoibo', path: '/chat',         label: 'Chat nội bộ',         Icon: IconMessages,      perm: null, st: 'ok' },
       { key: 'lichdx',    path: '/lich-lam-viec', label: 'Lịch & Đề xuất',     Icon: IconCalendarEvent, perm: null, st: 'ok' },
       { key: 'rewards',   path: '/rio-rewards',  label: 'RIO Rewards',         Icon: IconGift,          perm: 'screen.new', st: 'new' },

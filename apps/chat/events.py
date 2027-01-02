@@ -43,6 +43,7 @@ EVENTS = {
     'payment_voided': Event('Phiếu thu bị huỷ', 'Người ghi phiếu', ('CHU_DN',), 'order_changed'),
     'photo_ask': Event('Marketing xin dùng ảnh khách', '', ('LEAD_MKT', 'QUAN_LY'), 'photo'),
     'photo_done': Event('Ảnh khách được duyệt, bị từ chối hoặc phải gỡ', 'Người xin, người đang dùng', (), 'photo'),
+    'photo_drive': Event('Ảnh khách ngừng chép lên Google Drive, hoặc Drive sắp đầy', roles=('QUAN_LY', 'CHU_DN'), type='photo_drive'),
     'cash_reopened': Event('Ngày đã chốt két được mở lại', 'Người chốt', ('CHU_DN',), 'order_changed'),
     'tua_changed': Event('Tua bị thu hồi hoặc chia lại', 'Người bị thu hồi', ('QUAN_LY', 'CHU_DN', 'KE_TOAN')),
     'tua_rejected': Event('Tua bị từ chối', 'Người chia tua', ('LE_TAN', 'QUAN_LY', 'CHU_DN', 'KE_TOAN')),

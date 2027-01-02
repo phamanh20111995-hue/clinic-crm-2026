@@ -36,6 +36,7 @@ import CaiDatPage       from './pages/cai-dat/CaiDatPage'
 import LockProvider      from './components/layout/LockProvider'
 import IntakePage        from './pages/intake/IntakePage'
 import ChupPage          from './pages/anh/ChupPage'
+import KhoAnhPage        from './pages/anh/KhoAnhPage'
 import KhamDetailPage   from './pages/kham/KhamDetailPage'
 
 function PrivateRoute({ children, perm }) {
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="/cskh"         element={<PrivateRoute perm="screen.cskh"><CskhPage /></PrivateRoute>} />
         <Route path="/kpi"          element={<PrivateRoute perm="reports.read"><TongQuanPage /></PrivateRoute>} />
         <Route path="/customers"    element={<PrivateRoute perm="screen.customers"><CustomersPage /></PrivateRoute>} />
+        <Route path="/anh-khach"    element={<PrivateRoute perm={['photos.all', 'photos.library', 'photos.approve']}><KhoAnhPage /></PrivateRoute>} />
         <Route path="/customers/:id"element={<PrivateRoute><CustomerDetailPage /></PrivateRoute>} />
         <Route path="/kham/:id"     element={<PrivateRoute><KhamDetailPage /></PrivateRoute>} />
         <Route path="/chat"         element={<PrivateRoute><ChatPage /></PrivateRoute>} />

@@ -73,7 +73,7 @@ export const GROUPS = [
     { key: 'bao-cao', label: 'Cách tính, mức nhắc, tóm tắt', Icon: IconPercentage, find: 'báo cáo tổng quan khách quay lại không đến tỷ lệ chốt chờ lâu đáng chú ý tóm tắt cuối ngày chuông giờ gửi kpi chỉ tiêu' },
   ] },
   { label: 'Kết nối', Icon: IconPlugConnected, pages: [
-    { key: 'ket-noi', perm: ['connect.manage'], label: 'Quảng cáo, fanpage', Icon: IconPlugConnected, find: 'facebook ads tiktok zalo pancake mã truy cập api token tự lấy số' },
+    { key: 'ket-noi', perm: ['connect.manage'], label: 'Quảng cáo, fanpage, Google Drive', Icon: IconPlugConnected, find: 'google drive ảnh khách bộ nhớ dùng chung facebook ads tiktok zalo pancake mã truy cập api token tự lấy số' },
   ] },
   { label: 'Quyền & bảo mật', Icon: IconShieldLock, pages: [
     { key: 'nhan-vien', perm: ['users.manage'], label: 'Nhân viên, tài khoản', Icon: IconUserCog, find: 'thêm người dùng tạo tài khoản mật khẩu link mời khoá nghỉ việc quên email cơ sở được phép nhân sự' },

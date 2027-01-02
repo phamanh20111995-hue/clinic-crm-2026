@@ -12,7 +12,7 @@ import { inGiay } from '../../kham/InPhieu'
 import { ngay } from '../../lich/chung'
 import DongY, { MucTag } from '../../anh/DongY'
 import { ChuyenKhach, DanhDau, GanVung, MaChup, SuaAnh, TaiLen, ThungRac, XoaAnh, useGoc } from '../../anh/HopAnh'
-import { Hinh, LOAI, LoaiTag, cauThieu, loaiOpt, luuTep, ngayChup, tenAnh } from '../../anh/chung'
+import { Hinh, LOAI, LoaiTag, cauThieu, loaiOpt, luuTep, ngayChup, tenAnh, tenTep } from '../../anh/chung'
 
 const KIEU = [['mot', 'Một ảnh'], ['canh', 'Cạnh nhau'], ['truot', 'Trượt'], ['chong', 'Chồng mờ'], ['dong', 'Dòng thời gian']], esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const DAU = ['truoc', 'tinh_trang']
@@ -24,7 +24,7 @@ function capSan(l) {
 }
 
 export default function AnhTab({ customer, canUpload, buoi, onChanged }) {
-  const [d, tai, hong] = useTai(() => getAnh(customer.id, buoi).then(r => r.data), `${customer.id}-${buoi ?? ''}`), nhacKy = useSetting('photo.remind_consent', true), goc = useGoc(), [sp, setSp] = useSearchParams()
+  const [d, tai, hong] = useTai(() => getAnh(customer.id, buoi).then(r => r.data), `${customer.id}-${buoi ?? ''}`), nhacKy = useSetting('photo.remind_consent', true), dongDau = useSetting('photo.stamp', false), goc = useGoc(), [sp, setSp] = useSearchParams()
   const [loai, setLoai] = useState(''), [g, setG] = useState(''), [chon, setChon] = useState(null), [ab, setAb] = useState([null, null]), [o, setO] = useState(0), [kieu, setKieu] = useState('canh'), [hop, setHop] = useState(null)
   const [zo, setZo] = useState(100), [lech, setLech] = useState([0, 0]), [luoi, setLuoi] = useState(false), [dau, setDau] = useState(true), [tr, setTr] = useState(50), [mo, setMo] = useState(50), keo = useRef(null), dat = useRef(false)
   const l = d?.results ?? []
@@ -52,13 +52,14 @@ export default function AnhTab({ customer, canUpload, buoi, onChanged }) {
     return <><div className={`an-v ${nam ? 'keo' : ''}`} {...nam}><div>{H(a)}<div className="an-h" style={{ opacity: mo / 100 }}>{H(b)}</div>{Lu}</div></div><label className="kh-fx">Độ rõ ảnh B<input type="range" min="0" max="100" value={mo} aria-label="Độ rõ ảnh B" style={{ flex: 1 }} onChange={e => setMo(+e.target.value)} /></label></>
   }
   const inRa = () => { const x = l.filter(y => chon.includes(y.id) && y.media === 'anh'); if (!x.length) return toast.error('Chọn ít nhất một ảnh, video không in được'); inGiay(`Ảnh ${customer.full_name}`, `<section><h1>Ảnh theo dõi điều trị</h1><div class="p">Khách: ${esc(customer.full_name)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${x.sort((p, q) => p.taken_at.localeCompare(q.taken_at)).map(y => `<figure style="margin:0;break-inside:avoid;text-align:center"><img src="${esc(y.url)}" style="width:100%;max-height:105mm;object-fit:contain"><figcaption>${esc(tenAnh(y))}${y.appointment ? `<br>${esc(d.visits.find(v => v.id === y.appointment)?.names)}` : ''}</figcaption></figure>`).join('')}</div></section>`, 'a4') }
-  const xuong = x => taiXuong(x.id).then(r => luuTep(r.data, `anh-${x.type}-${ngay(x.taken_at)}-${x.id}.${x.media === 'anh' ? 'jpg' : x.url.split('?')[0].split('.').pop()}`)).catch(e => showErr(e, 'Không tải xuống được'))
+  const xuong = x => taiXuong(x.id).then(r => luuTep(r.data, dongDau && x.media === 'anh' ? `anh-${x.id}.jpg` : tenTep(x))).catch(e => showErr(e, 'Không tải xuống được'))
   const O = (k, x) => <button type="button" className={`an-s${o === k ? ' on' : ''}`} aria-pressed={o === k} onClick={() => setO(k)}><i className={`an-k ${k ? 'b' : ''}`}>{k ? 'B' : 'A'}</i>{x ? tenAnh(x) : 'Chọn ảnh'}</button>
 
   return <>
     <div className="kh-fx"><MucTag c={d.consent} /><span className="kh-mu">{l.length ? `${l.length} ảnh, video` : ''}</span><span className="kh-r kh-fx">
       <Btn onClick={() => setHop({ k: 'ky' })}><IconSignature size={16} />{d.consent ? 'Xem phiếu đồng ý' : 'Khách ký đồng ý'}</Btn>
       {sua && <Btn onClick={() => setHop({ k: 'tai' })}><IconUpload size={16} />Tải ảnh, video</Btn>}{sua && bc && <Btn p onClick={() => setHop({ k: 'chup' })}><IconCamera size={16} />Chụp bằng điện thoại</Btn>}
+      {d.folder && <a className="kh-btn" href={d.folder} target="_blank" rel="noreferrer">Mở thư mục trên Drive</a>}
       {d.can_delete && d.trash > 0 && <Menu label="Thao tác ảnh" items={[[`Thùng rác, ${d.trash} ảnh`, () => setHop({ k: 'rac' })]]} />}</span></div>
     {nhacKy && !d.consent && sua && <div className="kh-note wa kh-fx">Khách chưa ký đồng ý dùng ảnh. Mời khách ký trước khi chụp ảnh đầu tiên.<button type="button" className="kh-lnk" onClick={() => setHop({ k: 'ky' })}>Mở phiếu</button></div>}
     {thieu && <div className="kh-note wa kh-fx">Buổi này còn thiếu ảnh. {thieu}.{sua && <button type="button" className="kh-lnk" onClick={() => setHop({ k: 'chup' })}>Chụp nốt</button>}</div>}
@@ -71,7 +72,7 @@ export default function AnhTab({ customer, canUpload, buoi, onChanged }) {
       <section className="kh-card"><div className="kh-bd kh-stk" style={{ gap: 10 }}>
         <div className="kh-fx">{kieu !== 'mot' && kieu !== 'dong' && <>{O(0, a)}{O(1, b)}<span className="kh-mu">Bấm ảnh bên trái để đặt vào ô đang chọn.</span></>}</div>
         <div className="kh-fx"><Seg label="Cách so sánh" value={kieu} onChange={setKieu} options={KIEU} /><span className="kh-r kh-fx">{kieu !== 'dong' && <><Btn s aria-label="Thu nhỏ" disabled={zo <= 100} onClick={() => phong(zo - 50)}>−</Btn><span>{zo}%</span><Btn s aria-label="Phóng to" disabled={zo >= 400} onClick={() => phong(zo + 50)}>+</Btn></>}<Btn s onClick={() => setLuoi(!luoi)}>{luoi ? 'Tắt lưới' : 'Lưới'}</Btn>{dang?.media === 'anh' && sua && <Btn s onClick={() => setHop({ k: 'dau', a: dang })}>Đánh dấu</Btn>}{dang && sua && <Btn s onClick={() => setHop({ k: 'sua', a: dang })}>Sửa ảnh</Btn>}
-          {dang && <Menu label="Thao tác ảnh đang chọn" items={[l.some(x => x.marks.length) && [dau ? 'Ẩn phần đánh dấu' : 'Hiện phần đánh dấu', () => setDau(!dau)], d.can_edit && ['Tải xuống', () => xuong(dang)], sua && ['Chuyển sang khách khác', () => setHop({ k: 'chuyen', ids: [dang.id] })], d.can_delete && ['Xoá', () => setHop({ k: 'xoa', ids: [dang.id] })]]} />}</span></div>
+          {dang && <Menu label="Thao tác ảnh đang chọn" items={[l.some(x => x.marks.length) && [dau ? 'Ẩn phần đánh dấu' : 'Hiện phần đánh dấu', () => setDau(!dau)], d.can_edit && ['Tải bản gốc', () => xuong(dang)], sua && ['Chuyển sang khách khác', () => setHop({ k: 'chuyen', ids: [dang.id] })], d.can_delete && ['Xoá', () => setHop({ k: 'xoa', ids: [dang.id] })]]} />}</span></div>
         {khung()}{dang?.notes && <div className="kh-note">{dang.notes}</div>}</div></section></div>}
     {hop?.k === 'ky' && <DongY khach={customer} sua={sua} onClose={dong} onDone={doi} />}
     {hop?.k === 'tai' && <TaiLen khach={customer.id} buoi={buoi} visits={d.visits} onClose={dong} onDone={doi} />}

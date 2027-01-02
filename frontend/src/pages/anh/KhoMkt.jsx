@@ -10,7 +10,7 @@ import { ngay } from '../lich/chung'
 
 const TT = { cho: 'wa', duyet: 'ok', tu_choi: 'rd', go: 'rd' }
 export default function KhoMkt({ onDoi, moKho }) {
-  const can = useCan(), duyetTruoc = useSetting('photo.need_approve', true), [d, tai, hong] = useTai(() => getKhoAnh().then(r => r.data), ''), [f, set] = useUrlState({ dv: '', mat: '', xem: '' }), [hop, setHop] = useState(null)
+  const can = useCan(), duyetTruoc = useSetting('photo.need_approve', false), [d, tai, hong] = useTai(() => getKhoAnh().then(r => r.data), ''), [f, set] = useUrlState({ dv: '', mat: '', xem: '' }), [hop, setHop] = useState(null)
   if (!d) return <Body>{hong ? <Failed onRetry={tai} /> : <Loading />}</Body>
   const l = d.results, xong = t => { if (t) toast.success(t); tai(); onDoi?.() }, cho = l.filter(x => x.request?.status === 'cho'), het = l.filter(x => x.until && cachNgay(x.until) <= 30), xinDuoc = can('photos.library'), dongY = duyetTruoc && !d.can_approve
   const rows = l.filter(x => (!f.dv || x.service === f.dv) && (!f.mat || x.face === f.mat) && (!f.xem || (f.xem === 'chua' ? !x.request || ['tu_choi', 'go'].includes(x.request.status) : x.request?.status === f.xem)))

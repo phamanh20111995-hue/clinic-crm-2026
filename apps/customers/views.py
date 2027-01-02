@@ -535,7 +535,7 @@ def merge_customer(request, pk):
             'hop_dong':   source.contracts.update(customer=target),
             'goi':        source.treatment_courses.update(customer=target),
             'coc':        source.deposits.update(customer=target),
-            'anh':        CustomerImage.all_objects.filter(customer=source).update(customer=target),
+            'anh':        CustomerImage.all_objects.filter(customer=source).update(customer=target, drive_move=True),
             'lich_su_goi': source.calls.update(customer=target),
             'hen_goi':    source.callbacks.update(customer=target),
             'hoan_so':    source.return_requests.update(customer=target),

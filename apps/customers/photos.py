@@ -1,6 +1,7 @@
-"""Ảnh khách: nhận file (xoay đúng chiều, bỏ vị trí chụp, thu nhỏ), góc cần chụp của một buổi, đồng ý dùng ảnh, cặp ảnh cho Marketing.
+"""Ảnh khách: nhận file, góc cần chụp của một buổi, đồng ý dùng ảnh, cặp ảnh cho Marketing.
 
-Ảnh gốc không bao giờ bị vẽ đè: khoanh vùng, che mắt nằm ở marks, chỉ in vào bản sao khi đưa sang Marketing."""
+File gốc giữ nguyên từng byte (original; video và ảnh cũ thì chính là image). image, thumb chỉ là bản nhẹ để mở nhanh trên màn hình; tải xuống và
+dùng cho Marketing luôn lấy bản gốc qua open_original(). Ảnh gốc không bao giờ bị vẽ đè: khoanh vùng, che mắt nằm ở marks, chỉ in vào bản sao khi đưa sang Marketing."""
 import hashlib
 import io
 import os
@@ -19,14 +20,21 @@ from apps.audit.services import log
 from apps.cauhinh.services import catalog_data, catalog_items, catalog_name, codes_with, get_setting
 from apps.chat.notifications import notify_event
 
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()                   # ảnh HEIC của iPhone
+except ImportError:
+    pass
+
 from .models import CustomerImage, PhotoConsent, PhotoRequest
 
 VIDEO = {'.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm'}
-LONG, SMALL = 2400, 480                      # cạnh dài nhất của ảnh lưu và ảnh xem danh sách
+LONG, SMALL = 2400, 480                      # cạnh dài nhất của bản xem nhanh và ảnh trong danh sách
 TYPES = dict(CustomerImage.IMAGE_TYPE_CHOICES)
 BEFORE = ('truoc', 'tinh_trang')
 FACE_GUIDES = ('mat', 'trai45', 'phai45', 'trai90', 'phai90')
-Image.MAX_IMAGE_PIXELS = 120_000_000
+KINDS = {'JPEG': '.jpg', 'MPO': '.jpg', 'PNG': '.png', 'WEBP': '.webp', 'BMP': '.bmp', 'TIFF': '.tif', 'HEIF': '.heic'}
+Image.MAX_IMAGE_PIXELS = 250_000_000
 
 
 def bad(msg):
@@ -38,7 +46,7 @@ def _jpeg(im, side):
     im = im.copy()
     im.thumbnail((side, side), Image.LANCZOS)
     out = io.BytesIO()
-    im.save(out, 'JPEG', quality=88, optimize=True)           # lưu lại từ đầu nên không còn vị trí, đời máy chụp
+    im.save(out, 'JPEG', quality=88, optimize=True)
     return out.getvalue()
 
 
@@ -67,12 +75,13 @@ def add_photo(upload, user, customer=None, appointment=None, image_type='tinh_tr
     """Kiểm tra, xử lý rồi lưu một file. Trả ảnh mới; file trùng của cùng khách thì trả ảnh đã có."""
     if not upload or not upload.size:
         bad('Chưa chọn tệp, hoặc tệp rỗng.')
-    ext, digest = PurePosixPath(upload.name or '').suffix.lower(), hashlib.sha256()
+    ext, digest, md5 = PurePosixPath(upload.name or '').suffix.lower(), hashlib.sha256(), hashlib.md5()
     for part in upload.chunks():
         digest.update(part)
+        md5.update(part)
     upload.seek(0)
     img = CustomerImage(customer=customer, appointment=appointment, clinic_id=appointment.clinic_id if appointment else clinic_id, image_type=clean_type(image_type), angle=clean_angle(angle),
-                        zone=str(zone or '').strip()[:80], notes=str(notes or '').strip()[:1000], source=source, file_name=str(upload.name or '')[:200], file_hash=digest.hexdigest(), uploaded_by=user)
+                        zone=str(zone or '').strip()[:80], notes=str(notes or '').strip()[:1000], source=source, file_name=str(upload.name or '')[:200], file_hash=digest.hexdigest(), size=upload.size, md5=md5.hexdigest(), uploaded_by=user)
     twin = CustomerImage.objects.filter(file_hash=img.file_hash, customer=customer).first()
     if twin:
         return twin
@@ -93,8 +102,9 @@ def add_photo(upload, user, customer=None, appointment=None, image_type='tinh_tr
             bad(f'Ảnh tối đa {limit} MB.')
         try:
             im = Image.open(upload)
-            if im.format not in ('JPEG', 'PNG', 'WEBP', 'MPO', 'BMP', 'TIFF'):
+            if im.format not in KINDS:
                 raise ValueError
+            suffix = KINDS[im.format]
             img.taken_at = _taken(im) or timezone.now()
             im = ImageOps.exif_transpose(im)
             if im.mode in ('RGBA', 'LA', 'P'):
@@ -105,7 +115,9 @@ def add_photo(upload, user, customer=None, appointment=None, image_type='tinh_tr
         except ValidationError:
             raise
         except Exception:
-            bad('Không đọc được ảnh này. Dùng ảnh JPG, PNG, WebP; ảnh HEIC của iPhone thì đổi sang JPG trước.')
+            bad('Không đọc được ảnh này. Dùng ảnh JPG, PNG, WebP, HEIC.')
+        upload.seek(0)
+        img.original.save(name + suffix, upload, save=False)
         img.image.save(name + '.jpg', ContentFile(big), save=False)
         img.thumb.save(name + '_s.jpg', ContentFile(small), save=False)
     try:
@@ -116,16 +128,36 @@ def add_photo(upload, user, customer=None, appointment=None, image_type='tinh_tr
     return img
 
 
+def original(img):
+    return img.original or img.image
+
+
+def open_original(img):
+    """Mở bản gốc để đọc. Máy chủ không còn thì đọc từ Drive."""
+    f = original(img)
+    if f.storage.exists(f.name):
+        return f.open('rb')
+    from .photo_drive import fetch
+    return fetch(img)
+
+
+def original_name(img):
+    """Tên file khi tải xuống: tên lúc chụp, không có thì mã ảnh."""
+    ext = PurePosixPath(original(img).name).suffix
+    return f'{PurePosixPath(img.file_name).stem or f"anh-{img.pk}"}{ext}'
+
+
 def _drop(img):
-    for f in (img.image, img.thumb):
-        if f and f.name.startswith('customer_images/') and not CustomerImage.all_objects.filter(image=f.name).exclude(pk=img.pk).exists():      # file của tin nhắn thì để nguyên
+    for f in (img.image, img.thumb, img.original):
+        if f and f.name.startswith(('customer_images/', 'customer_originals/')) and not CustomerImage.all_objects.filter(image=f.name).exclude(pk=img.pk).exists():      # file của tin nhắn thì để nguyên
             f.storage.delete(f.name)
 
 
 def purge():
-    """Dọn hẳn ảnh đã nằm thùng rác quá hạn."""
-    old = CustomerImage.all_objects.filter(deleted_at__lt=timezone.now() - timedelta(days=get_setting('photo.trash_days')))[:50]
-    for img in old:
+    """Dọn hẳn ảnh đã nằm thùng rác quá hạn. Ảnh đã lên Drive thì photo_drive dọn cả hai nơi; đã ngắt Drive thì chỉ dọn ở đây."""
+    from .photo_drive import linked
+    old = CustomerImage.all_objects.filter(deleted_at__lt=timezone.now() - timedelta(days=get_setting('photo.trash_days')))
+    for img in (old.filter(drive_id='') if linked() else old)[:50]:
         _drop(img)
         img.delete()
 
@@ -236,15 +268,25 @@ def needs_mask(img, face):
     return face == 'che' and guide in FACE_GUIDES and not any(m['k'] == 'che' for m in img.marks)
 
 
-def _masked(img, height=1400):
-    with img.image.open('rb') as f:
-        im = Image.open(f).convert('RGB')
+def _upright(img, light=False):
+    """Ảnh gốc, xoay đúng chiều. Ảnh chụp dọc lưu kèm chiều xoay nên phải xoay trước khi vẽ."""
+    with img.image.open('rb') if light else open_original(img) as f:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(f.read())))
+    if im.mode in ('RGBA', 'LA', 'P'):
+        im = im.convert('RGBA')
+        im = Image.alpha_composite(Image.new('RGBA', im.size, 'white'), im)
+    return im.convert('RGB')
+
+
+def masked(img, light=False):
+    """Bản gốc đúng cỡ, đã in phần che. light: từ bản xem nhanh."""
+    im = _upright(img, light)
     d = ImageDraw.Draw(im)
     for m in img.marks:
         if m['k'] == 'che':
             x, y = m['x'] / 100 * im.width, m['y'] / 100 * im.height
             d.rectangle([x, y, x + m['w'] / 100 * im.width, y + m['h'] / 100 * im.height], fill=(15, 23, 42))
-    return im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+    return im
 
 
 def font(size):
@@ -254,29 +296,35 @@ def font(size):
     return ImageFont.load_default(size)
 
 
-def pair_file(before, after):
-    """Tên file ghép trước, sau đã che. Làm một lần, đổi phần che thì ra file khác."""
+def _tall(im, height):
+    return im if im.height == height else im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+
+
+def pair_file(before, after, full=False):
+    """Tên file ghép trước, sau đã che. Làm một lần, đổi phần che thì ra file khác. full: đúng cỡ ảnh gốc, để đưa sang Marketing; không thì bản nhẹ để xem."""
     key = hashlib.sha256(repr([(p.pk, [m for m in p.marks if m['k'] == 'che']) for p in (before, after)]).encode()).hexdigest()[:32]
-    name = f'photo_pairs/{key}.jpg'
+    name = f'photo_pairs/{key}{"_goc" if full else ""}.jpg'
     if not default_storage.exists(name):
-        a, b = _masked(before), _masked(after)
-        out = Image.new('RGB', (a.width + b.width + 12, a.height), 'white')
+        a, b = masked(before, not full), masked(after, not full)
+        h = max(a.height, b.height) if full else 1400
+        a, b = _tall(a, h), _tall(b, h)
+        u = h / 1400
+        out = Image.new('RGB', (a.width + b.width + round(12 * u), h), 'white')
         out.paste(a, (0, 0))
-        out.paste(b, (a.width + 12, 0))
-        d, f = ImageDraw.Draw(out), font(44)
-        for x, t in ((24, 'Trước'), (a.width + 36, 'Sau')):
-            d.rounded_rectangle([x, 24, x + d.textlength(t, font=f) + 36, 92], 14, fill='white')
-            d.text((x + 18, 32), t, font=f, fill=(15, 23, 42))
+        out.paste(b, (a.width + round(12 * u), 0))
+        d, f = ImageDraw.Draw(out), font(round(44 * u))
+        for x, t in ((24 * u, 'Trước'), (a.width + 36 * u, 'Sau')):
+            d.rounded_rectangle([x, 24 * u, x + d.textlength(t, font=f) + 36 * u, 92 * u], 14 * u, fill='white')
+            d.text((x + 18 * u, 32 * u), t, font=f, fill=(15, 23, 42))
         buf = io.BytesIO()
-        out.save(buf, 'JPEG', quality=90)
+        out.save(buf, 'JPEG', quality=96 if full else 90, subsampling=0 if full else -1)
         default_storage.save(name, ContentFile(buf.getvalue()))
     return name
 
 
 def stamped(img, user):
     """Bản tải xuống có dòng chữ ai tải, lúc nào."""
-    with img.image.open('rb') as f:
-        im = Image.open(f).convert('RGB')
+    im = _upright(img)
     size = max(16, im.width // 55)
     text, f = f'{user.display_name}, tải lúc {timezone.localtime():%H:%M %d/%m/%Y}', font(size)
     d = ImageDraw.Draw(im, 'RGBA')
@@ -284,6 +332,6 @@ def stamped(img, user):
     d.rectangle([0, im.height - size * 2, w + size * 1.5, im.height], fill=(15, 23, 42, 170))
     d.text((size * .7, im.height - size * 1.6), text, font=f, fill='white')
     out = io.BytesIO()
-    im.save(out, 'JPEG', quality=92)
+    im.save(out, 'JPEG', quality=96, subsampling=0)
     out.seek(0)
     return out

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { IconInfoCircle } from '@tabler/icons-react'
 import { actConnection, getConnections } from '../../api/ketnoi'
 import { Menu, Tag } from '../../components/khung'
+import DriveKhach from './DriveKhach'
 import { Dialog, Field, Head, LoadError, Loading, errText, showErr } from './ui'
 
 const dateText = v => v.split('-').reverse().join('/')
@@ -21,16 +22,17 @@ export default function KetNoiPage() {
     return () => clearInterval(t)
   }, [running, d, load])
   const act = async (r, action, msg) => { setBusy(true); try { const x = await actConnection(r.kind, action); setD(x.data); if (x.data.started) { wait.current = true; setTimeout(load, 600) } if (msg) toast.success(msg); return true } catch (e) { showErr(e); load() } finally { setBusy(false) } }
-  if (!d) return <><Head title="Quảng cáo, fanpage" />{failed ? <LoadError onRetry={load} /> : <Loading />}</>
+  if (!d) return <><Head title="Quảng cáo, fanpage, Google Drive" />{failed ? <LoadError onRetry={load} /> : <Loading />}</>
   return <>
-    <Head title="Quảng cáo, fanpage" />
+    <Head title="Quảng cáo, fanpage, Google Drive" />
     <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} /><span>Chưa nối nơi nào thì phần mềm vẫn chạy đủ bằng cách nhập tay hoặc nhập từ file. Nối rồi thì số tự về đúng các màn đó.</span></div>
     <div className="cd-tw kh" style={{ flex: 'none', height: 'auto', display: 'block' }}><table><thead><tr><th>Nơi</th><th>Lấy về</th><th>Lấy lần cuối</th><th>Trạng thái</th><th aria-label="Thao tác" /></tr></thead><tbody>{d.rows.map(r => <tr key={r.kind}>
       <td><b>{r.name}</b>{r.accounts?.length > 0 && <div className="cd-mut cd-sm">{r.accounts.map(a => a.name).join(', ')}</div>}</td><td style={{ whiteSpace: 'normal' }}>{r.gives}{!r.status && <div className="cd-mut cd-sm">Chưa nối thì: {r.without[0].toLowerCase() + r.without.slice(1)}</div>}</td><td style={{ whiteSpace: 'nowrap' }}>{r.running ? 'Đang lấy…' : at(r.last_ok)}</td>
       <td style={{ whiteSpace: 'normal' }}>{r.status ? <Tag tone={ST[r.status][1]}>{ST[r.status][0]}</Tag> : <Tag plain>{r.open ? 'Chưa nối' : 'Chưa mở'}</Tag>}{r.error && <div className="cd-sm" style={{ color: '#b91c1c' }}>{r.error}</div>}{r.expires_on && <div className="cd-mut cd-sm">Mã hết hạn {dateText(r.expires_on)}</div>}</td>
       <td className="n" style={{ whiteSpace: 'nowrap' }}>{!r.open ? <span className="cd-mut cd-sm">Làm ở gói sau</span> : !r.status ? <button className="cd-btn p" onClick={() => setForm(r)}>Thiết lập</button> : <Menu label={`Thao tác ${r.name}`} items={[r.status !== 'paused' && !r.running && ['Lấy số ngay', () => act(r, 'run')], [r.status === 'lost' ? 'Dán mã mới' : 'Sửa', () => setForm(r)], r.status === 'paused' ? ['Chạy lại', () => act(r, 'resume', 'Đã chạy lại')] : ['Tạm dừng', () => act(r, 'pause', 'Đã tạm dừng, số cũ vẫn còn')], ['Ngắt kết nối', () => setOff(r)]]} />}</td></tr>)}</tbody></table></div>
     <div className="cd-mut" style={{ margin: '10px 4px' }}>Mã truy cập lưu dạng mã hoá, lưu xong không ai xem lại được. Mất kết nối thì báo Lead Marketing và Chủ doanh nghiệp. Máy chạy phần mềm tắt thì ngừng lấy số, bật lại sẽ lấy bù.</div>
-    <h2 style={{ fontWeight: 600, margin: '14px 4px 8px' }}>Nhật ký lấy số</h2>
+    <DriveKhach onDoi={load} />
+    <h2 style={{ fontWeight: 600, margin: '14px 4px 8px' }}>Nhật ký</h2>
     <div className="cd-tw kh" style={{ flex: 'none', height: 'auto', display: 'block' }}><table><thead><tr><th>Lúc</th><th>Nơi</th><th>Kết quả</th><th>Ai bấm</th></tr></thead><tbody>{d.logs.map(x => <tr key={x.id}><td style={{ whiteSpace: 'nowrap' }}>{at(x.at)}</td><td>{x.name}</td><td style={{ whiteSpace: 'normal' }}><Tag tone={x.ok ? 'ok' : 'rd'}>{x.ok ? 'Xong' : 'Hỏng'}</Tag> {x.text}</td><td>{x.by || <span className="cd-mut">Tự chạy</span>}</td></tr>)}</tbody></table>{!d.logs.length && <div className="cd-em">Chưa lấy lần nào.</div>}</div>
     {form && <NoiForm r={form} onClose={() => setForm(null)} onSaved={x => { setForm(null); wait.current = true; setD(x); setTimeout(load, 600); toast.success('Đã lưu, đang lấy số lần đầu') }} />}
     {off && <Dialog title={`Ngắt ${off.name}?`} danger submitText="Ngắt" busy={busy} onClose={() => setOff(null)} onSubmit={async () => { if (await act(off, 'off', 'Đã ngắt, mã đã xoá')) setOff(null) }}><div>Xoá mã truy cập và ngừng lấy số. Số đã lấy vẫn còn nguyên. Muốn nối lại thì dán mã mới.</div></Dialog>}

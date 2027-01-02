@@ -128,9 +128,18 @@ class CustomerImage(models.Model):
     angle = models.CharField(max_length=40, blank=True, help_text="Ma danh muc 'photo_angle'")
     zone = models.CharField(max_length=80, blank=True)
     marks = models.JSONField(default=list, blank=True, help_text='Khoanh vung, ghim, thuoc do, che. Anh goc giu nguyen')
-    source = models.CharField(max_length=10, default='tai', choices=[('tai', 'Tải lên'), ('chup', 'Chụp trong phần mềm'), ('may', 'Máy ảnh, máy soi'), ('tin', 'Khách gửi tin nhắn')])
+    source = models.CharField(max_length=10, default='tai', choices=[('tai', 'Tải lên'), ('chup', 'Chụp trong phần mềm'), ('may', 'Máy ảnh, máy soi'), ('tin', 'Khách gửi tin nhắn'), ('drive', 'Bỏ thẳng vào Drive')])
     file_name = models.CharField(max_length=200, blank=True, help_text='Ten file goc tren may nguoi tai')
     file_hash = models.CharField(max_length=64, blank=True, db_index=True, help_text='De bao anh trung')
+    original = models.FileField(upload_to='customer_originals/%Y/%m/', max_length=200, blank=True, help_text='Ban goc nguyen ven. Trong: image chinh la ban goc (video, anh cu)')
+    size = models.PositiveBigIntegerField(default=0, help_text='Dung luong ban goc')
+    md5 = models.CharField(max_length=32, blank=True, help_text='De doi chieu voi ban tren Drive')
+    drive_id = models.CharField(max_length=100, blank=True, db_index=True, help_text='Ma file tren Google Drive')
+    drive_at = models.DateTimeField(null=True, blank=True, help_text='Luc chep xong va doi chieu dung')
+    drive_try = models.DateTimeField(null=True, blank=True)
+    drive_error = models.CharField(max_length=200, blank=True)
+    drive_move = models.BooleanField(default=False, help_text='Da doi buoi, loai hoac khach: phai chuyen thu muc')
+    freed = models.BooleanField(default=False, help_text='Ban goc chi con tren Drive')
     taken_at = models.DateTimeField(null=True, blank=True, help_text='Luc chup, doc tu file; khong co thi lay luc tai len')
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -152,6 +161,18 @@ class CustomerImage(models.Model):
         if not self.taken_at:
             self.taken_at = self.uploaded_at or timezone.now()
         super().save(*args, **kwargs)
+
+
+class PhotoFolder(models.Model):
+    """Thư mục của khách trên Google Drive. Nhận theo mã của Drive nên đổi tên, chuyển chỗ vẫn đúng."""
+    customer = models.OneToOneField(Customer, on_delete=models.CASCADE, related_name='photo_folder')
+    drive_id = models.CharField(max_length=100, db_index=True)
+    name = models.CharField(max_length=250)
+    dirs = models.JSONField(default=dict, blank=True, help_text='{buoi hoac ngay: ma, buoi|loai: ma}')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Thư mục ảnh trên Drive'
 
 
 class PhotoConsent(models.Model):
@@ -187,11 +208,11 @@ class PhotoLink(models.Model):
 
 
 class PhotoRequest(models.Model):
-    """Marketing xin dùng một cặp ảnh. Duyệt xong thì bản sao vào Kho tư liệu."""
+    """Marketing dùng một cặp ảnh, hoặc một ảnh, video riêng. Duyệt xong thì bản sao vào Kho tư liệu."""
     STATUS = [('cho', 'Chờ duyệt'), ('duyet', 'Đã vào Kho tư liệu'), ('tu_choi', 'Không duyệt'), ('go', 'Đã gỡ')]
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='photo_requests')
     before = models.ForeignKey(CustomerImage, on_delete=models.CASCADE, related_name='+')
-    after = models.ForeignKey(CustomerImage, on_delete=models.CASCADE, related_name='+')
+    after = models.ForeignKey(CustomerImage, on_delete=models.CASCADE, null=True, blank=True, related_name='+', help_text='Trong: dung mot anh, video rieng')
     note = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=8, choices=STATUS, default='cho')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')

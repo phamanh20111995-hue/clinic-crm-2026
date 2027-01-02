@@ -5,6 +5,7 @@ import useTimeRange from '../../components/common/useTimeRange'
 import { Head, Loading, LoadError } from './ui'
 
 const ACTION = {
+  'photo.view': 'Ảnh khách: xem kho', 'photo.download': 'Ảnh khách: tải xuống', 'photo.edit': 'Ảnh khách: sửa', 'photo.delete': 'Ảnh khách: xoá', 'photo.restore': 'Ảnh khách: khôi phục', 'photo.assign': 'Ảnh khách: gắn khách', 'photo.move': 'Ảnh khách: chuyển khách', 'photo.consent': 'Ảnh khách: ký đồng ý', 'photo.revoke': 'Ảnh khách: rút lại đồng ý', 'photo.ask': 'Ảnh khách: Marketing dùng', 'photo.publish': 'Ảnh khách: vào Kho tư liệu', 'photo.reject': 'Ảnh khách: không duyệt', 'photo.pull': 'Ảnh khách: gỡ khỏi kho', 'photo.set': 'Ảnh khách: đổi bộ góc',
   'kpi.goal': 'Đặt chỉ tiêu, mục tiêu',
   'stock.entry': 'Kho: lập phiếu', 'stock.edit': 'Kho: sửa phiếu', 'stock.undo': 'Kho: hoàn tác phiếu', 'stock.approve': 'Kho: duyệt phiếu', 'stock.reject': 'Kho: không duyệt phiếu', 'stock.withdraw': 'Kho: rút phiếu', 'stock.receive': 'Kho: nhận hàng chuyển', 'stock.file': 'Kho: đính kèm file',
   'stock.count': 'Kiểm kho: bắt đầu', 'stock.count_send': 'Kiểm kho: gửi', 'stock.count_approve': 'Kiểm kho: duyệt', 'stock.count_reject': 'Kiểm kho: yêu cầu đếm lại', 'stock.count_withdraw': 'Kiểm kho: huỷ phiếu', 'visit.material': 'Buổi khám: sửa vật tư', 'visit.make_up': 'Kho: trừ bù vật tư', 'service.material': 'Định mức vật tư',

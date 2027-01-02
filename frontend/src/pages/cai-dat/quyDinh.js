@@ -307,16 +307,20 @@ export const ANH_KHACH = (sets, visits) => [
     ['photo.default_set', 'Dịch vụ chưa chọn bộ góc thì dùng bộ', 'Bộ góc thêm, sửa ở trang Bộ góc chụp.', [['', 'Không cần chụp'], ...sets.filter(s => s.is_active).map(s => [s.code, s.name])]],
     ['photo.remind', 'Thiếu ảnh thì nhắc lúc hoàn thành buổi', 'Chỉ nhắc, vẫn cho khách về.'],
     ['photo.link_minutes', 'Mã chụp bằng điện thoại dùng được trong', 'Hết hạn thì lấy mã mới trên máy tính.', { min: 5, max: 120, unit: 'phút' }],
-    ['photo.max_image', 'Ảnh tối đa', 'Ảnh tự thu nhỏ khi lưu.', { min: 1, max: 50, unit: 'MB' }],
-    ['photo.max_video', 'Video tối đa', 'Video lưu nguyên, để cao quá sẽ mau đầy máy chủ.', { min: 1, max: 1000, unit: 'MB' }],
+    ['photo.max_image', 'Ảnh tối đa', 'Ảnh giữ nguyên bản gốc, không nén.', { min: 1, max: 200, unit: 'MB' }],
+    ['photo.max_video', 'Video tối đa', 'Video giữ nguyên bản gốc. 1 phút quay 4K khoảng 200 đến 400 MB.', { min: 1, max: 5000, unit: 'MB' }],
   ] },
   { title: 'Khách đồng ý, Marketing dùng ảnh', Icon: IconCalendarCog, rows: [
     ['photo.remind_consent', 'Nhắc khách ký đồng ý trước ảnh đầu tiên', 'Chỉ nhắc, không chặn chụp.'],
     ['photo.consent_months', 'Đồng ý quảng cáo, điền sẵn hạn', 'Để 0 là không thời hạn. Khách vẫn rút lại được bất cứ lúc nào.', { min: 0, max: 120, unit: 'tháng' }],
-    ['photo.need_approve', 'Marketing dùng ảnh khách phải có người duyệt', 'Ai duyệt thì đặt ở Phân quyền, mục Duyệt cho Marketing dùng ảnh khách. Mặc định Trưởng phòng Marketing và Quản lý.'],
+    ['photo.need_approve', 'Marketing dùng ảnh khách phải có người duyệt', 'Tắt thì khách đã ký cho quảng cáo là Marketing dùng luôn. Bật thì phải có người duyệt từng ảnh, ai duyệt đặt ở Phân quyền.'],
   ] },
   { title: 'Xoá, tải xuống', Icon: IconCalendarCog, rows: [
     ['photo.trash_days', 'Ảnh xoá nằm thùng rác', 'Quá hạn thì mất hẳn. Ai được xoá thì đặt ở Phân quyền.', { min: 1, max: 365, unit: 'ngày' }],
-    ['photo.stamp', 'Đóng dấu tên người tải xuống lên ảnh', 'Ảnh lộ ra ngoài thì biết từ ai. Mỗi lần tải đều ghi nhật ký.'],
+    ['photo.stamp', 'Tải ảnh xuống thì đóng dấu tên người tải', 'Bật thì bản tải xuống không còn là bản gốc. Mỗi lần tải đều ghi nhật ký.'],
+  ] },
+  { title: 'Kho trên Google Drive', Icon: IconCalendarCog, rows: [
+    ['photo.folder_when', 'Tạo thư mục trên Drive khi', 'Mỗi khách một thư mục. Ảnh chụp trước đó cũng tự chép vào.', [['mua', 'Khách mua liệu trình đầu tiên'], ['den', 'Khách đến lần đầu'], ['anh', 'Có ảnh đầu tiên']]],
+    ['photo.drive_keep', 'Chép lên Drive rồi thì giữ bản gốc trên máy chủ thêm', 'Để 0 là giữ mãi, có hai bản. Đặt số ngày thì hết hạn máy chủ chỉ còn bản xem nhanh, bản gốc mở từ Drive.', { min: 0, max: 365, unit: 'ngày' }],
   ] },
 ]

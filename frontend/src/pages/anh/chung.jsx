@@ -14,6 +14,10 @@ export const gocThieu = (need, chiDen = true) => (need ?? []).filter(n => !chiDe
 export const cauThieu = need => gocThieu(need).map(([l, g]) => `${l}: ${g.join(', ')}`).join('. ')
 export const luuTep = (blob, ten) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = ten; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000) }
 
+export const duoi = a => a.ext || 'jpg'
+export const tenTep = a => (a.file_name ? `${a.file_name.replace(/\.[^.]*$/, '')}.${duoi(a)}` : `${a.type}-${ngay(a.taken_at)}-${a.id}.${duoi(a)}`)
+export const nang = n => (n >= 1e9 ? `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} GB` : n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
+
 const nhoCo = new Map()
 /** Kích thước thật của ảnh, để ảnh và lớp đánh dấu nằm chung một hệ tọa độ. */
 export function useCo(a) {

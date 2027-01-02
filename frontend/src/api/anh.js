@@ -18,9 +18,18 @@ export const setBoGoc = (ids, set) => api.post(`${B}/sets/`, { ids, set })
 export const taoMaChup = appointment => api.post(`${B}/link/`, { appointment })
 export const getMaChup = ma => api.get(`${B}/link/${ma}/`)
 export const guiAnhChup = (ma, d) => api.post(`${B}/link/${ma}/`, form(d), multi)
+/** Khách ký ngay trên điện thoại lúc chụp. */
+export const kyTrenMay = (ma, d) => api.post(`${B}/link/${ma}/consent/`, d)
 export const getDongY = customer => api.get(`${B}/consent/${customer}/`)
 export const kyDongY = (customer, d) => api.post(`${B}/consent/${customer}/`, d)
 export const rutDongY = (customer, reason) => api.post(`${B}/consent/${customer}/revoke/`, { reason })
+/** Kho ảnh của mọi khách đã mua liệu trình. */
+export const getKhoKhach = params => api.get(`${B}/store/`, { params })
+export const getAlbum = id => api.get(`${B}/store/${id}/`)
+export const dungAnh = (ids, note) => api.post(`${B}/store/use/`, { ids, note })
+/** action: check {key, link}, save {key, link, tb}, run, pause, resume, off */
+export const getDriveKhach = () => api.get(`${B}/drive/`)
+export const actDriveKhach = (action, d) => api.post(`${B}/drive/${action}/`, d)
 export const getKhoAnh = () => api.get(`${B}/library/`)
 export const xinAnh = d => api.post(`${B}/library/`, d)
 export const xuLyXin = (id, action, d = {}) => api.post(`${B}/library/${id}/${action}/`, d)

@@ -1,10 +1,13 @@
-"""API ảnh khách. Ai xem được khách thì xem được ảnh của khách đó; Marketing chỉ thấy cặp ảnh đã che, khách đã cho dùng, không kèm tên."""
+"""API ảnh khách. Ai xem được khách thì xem, sửa được ảnh của khách đó. Quyền photos.all: xem, tải ảnh của mọi khách đã mua liệu trình, không sửa.
+Đưa vào Kho tư liệu để đăng thì khách phải ký cho dùng quảng cáo."""
 import base64
+import io
+import json
 import secrets
 from datetime import date as date_cls, timedelta
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.http import FileResponse
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -14,16 +17,23 @@ from rest_framework.response import Response
 
 from apps.accounts.scoping import accessible_clinic_ids, get_active_clinic
 from apps.appointments.models import Appointment
+from apps.audit.models import ActivityLog
 from apps.audit.services import diff, log, snapshot
 from apps.cauhinh.services import catalog_items, catalog_name, check_catalog_code, get_setting
 from apps.chat.notifications import notify_event
+from apps.quyen.registry import OWNER
 from apps.quyen.services import can
+from apps.contracts.models import TreatmentCourse
+from apps.integrations.models import Connection
+from apps.integrations.secret import seal, unseal
 from apps.services.models import Service
 
+from . import photo_drive as D
 from . import photos as P
 from .access import get_viewable_customer
-from .models import CustomerImage, PhotoConsent, PhotoLink, PhotoRequest
+from .models import Customer, CustomerImage, PhotoConsent, PhotoFolder, PhotoLink, PhotoRequest
 
+PER = 48
 REL = ('uploaded_by', 'appointment', 'deleted_by')
 
 
@@ -57,10 +67,11 @@ def _clinics(user):
     return Q() if ids is None else Q(clinic_id__in=ids) | Q(clinic__isnull=True, uploaded_by=user)
 
 
-def _photo(user, pk, trash=False):
+def _photo(user, pk, trash=False, look=False):
+    """look: chỉ xem, tải thì người có quyền xem kho cũng được."""
     img = (CustomerImage.all_objects if trash else CustomerImage.objects).select_related(*REL).filter(pk=pk).first()
     ok = img and (get_viewable_customer(user, img.customer_id) if img.customer_id else can(user, 'customers.photos') and CustomerImage.all_objects.filter(_clinics(user), pk=pk).exists())
-    if not ok:
+    if not ok and not (look and img and img.customer_id and can(user, 'photos.all') and D.has_bought(img.customer_id)):
         raise NotFound('Không tìm thấy ảnh này.')
     return img
 
@@ -72,7 +83,7 @@ def _abs(request, f):
 def row(img, request):
     a = img.appointment
     return {'id': img.pk, 'customer': img.customer_id, 'url': _abs(request, img.image), 'thumb': _abs(request, img.thumb or img.image), 'media': img.media, 'type': img.image_type, 'type_label': P.TYPES.get(img.image_type, img.image_type),
-            'angle': img.angle, 'angle_name': catalog_name('photo_angle', img.angle) if img.angle else '', 'zone': img.zone, 'marks': img.marks, 'notes': img.notes, 'source': img.source, 'file_name': img.file_name,
+            'angle': img.angle, 'angle_name': catalog_name('photo_angle', img.angle) if img.angle else '', 'zone': img.zone, 'marks': img.marks, 'notes': img.notes, 'source': img.source, 'file_name': img.file_name, 'size': img.size, 'ext': P.original(img).name.rsplit('.', 1)[-1], 'whole': bool(img.original or img.media == 'video'), 'drive': bool(img.drive_id),
             'taken_at': img.taken_at or img.uploaded_at, 'uploaded_at': img.uploaded_at, 'by': img.uploaded_by.display_name if img.uploaded_by_id else '',
             'appointment': a.pk if a else None, 'appt_code': a.code if a else '', 'appt_at': a.scheduled_at if a else None,
             'deleted_at': img.deleted_at, 'deleted_by': img.deleted_by.display_name if img.deleted_by_id else '', 'delete_reason': img.delete_reason}
@@ -102,6 +113,7 @@ def photos_view(request):
         appt = _appt(user, d.get('appointment'), customer) if customer else None
         img = P.add_photo(request.FILES.get('file'), user, customer, appt, d.get('image_type') or 'tinh_trang', d.get('angle'), d.get('zone'), d.get('notes'),
                           d.get('source') if d.get('source') in ('tai', 'may') else 'tai', get_active_clinic() or user.home_clinic_id)
+        transaction.on_commit(lambda: D.kick(True))
         return Response(row(img, request), status=201)
     customer = _customer(user, request.query_params.get('customer'))
     if request.query_params.get('trash'):
@@ -113,7 +125,13 @@ def photos_view(request):
         'results': [row(x, request) for x in CustomerImage.objects.filter(customer=customer).select_related(*REL).order_by('-id')],
         'consent': P.consent_row(P.consent_of(customer.pk)), 'visits': _visits(customer), 'need': P.need_of(appt) if appt else [],
         'trash': CustomerImage.all_objects.filter(customer=customer, deleted_at__isnull=False).count() if can(user, 'photos.delete') else 0,
-        'can_edit': can(user, 'customers.photos'), 'can_delete': can(user, 'photos.delete')})
+        'can_edit': can(user, 'customers.photos'), 'can_delete': can(user, 'photos.delete'), 'folder': _folder(user, customer.pk)})
+
+
+def _folder(user, pk):
+    """Link thư mục trên Drive. Mở được hay không do Drive quyết định nên chỉ đưa cho Quản lý, Chủ doanh nghiệp."""
+    f = PhotoFolder.objects.filter(customer=pk).first() if user.role in (OWNER, 'QUAN_LY') else None
+    return f'https://drive.google.com/drive/folders/{f.drive_id}' if f and D.linked() else ''
 
 
 FIELDS = ('image_type', 'angle', 'zone', 'notes', 'appointment_id')
@@ -143,8 +161,11 @@ def photo_view(request, pk):
         if img.media != 'anh':
             P.bad('Chỉ đánh dấu được trên ảnh.')
         img.marks = P.clean_marks(d['marks'])
-    img.save()
     changes = diff(before, snapshot(img, FIELDS))
+    img.drive_move = img.drive_move or bool(img.drive_id and ('image_type' in changes or 'appointment_id' in changes))
+    img.save()
+    if img.drive_move:
+        transaction.on_commit(lambda: D.kick(True))
     if changes or 'marks' in d:
         log(request.user, 'photo.edit', img, summary=f'Sửa ảnh khách {img.customer.full_name if img.customer_id else "chưa gắn"}' + (', đánh dấu' if 'marks' in d else ''), changes=changes)
     return Response(row(img, request))
@@ -195,10 +216,12 @@ def bulk_view(request):
             old = who(x)
             x.customer, x.appointment = customer, appt
             x.clinic_id = appt.clinic_id if appt else x.clinic_id
+            x.drive_move = bool(x.drive_id)
             if d.get('image_type'):
                 x.image_type = P.clean_type(d['image_type'])
             x.save()
             log(user, f'photo.{action}', x, summary=f'Gắn ảnh cho khách {customer.full_name}' if action == 'assign' else f'Chuyển ảnh từ khách {old} sang {customer.full_name}', reason=reason)
+        transaction.on_commit(lambda: D.kick(True))
     else:
         P.bad('Không có thao tác này.')
     return Response({'ok': len(imgs)})
@@ -207,12 +230,19 @@ def bulk_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def download_view(request, pk):
-    _need(request.user, msg='Bạn không có quyền tải ảnh khách xuống.')
-    img = _photo(request.user, pk)
-    log(request.user, 'photo.download', img, summary=f'Tải xuống ảnh khách {img.customer.full_name if img.customer_id else "chưa gắn"}')
-    if img.media == 'anh' and get_setting('photo.stamp'):
-        return FileResponse(P.stamped(img, request.user), as_attachment=True, filename=f'anh-{img.pk}.jpg')
-    return FileResponse(img.image.open('rb'), as_attachment=True, filename=f'{img.media}-{img.pk}.{img.image.name.rsplit(".", 1)[-1]}')
+    """Bản gốc, đúng file lúc chụp. Cài đặt bật đóng dấu thì ảnh tải xuống có thêm dòng tên người tải."""
+    user = request.user
+    if not (can(user, 'customers.photos') or can(user, 'photos.all')):
+        raise PermissionDenied('Bạn không có quyền tải ảnh khách xuống.')
+    img = _photo(user, pk, look=True)
+    log(user, 'photo.download', img, summary=f'Tải xuống ảnh khách {img.customer.full_name if img.customer_id else "chưa gắn"}')
+    try:
+        if img.media == 'anh' and get_setting('photo.stamp'):
+            return FileResponse(P.stamped(img, user), as_attachment=True, filename=f'anh-{img.pk}.jpg')
+        name = P.original_name(img) if can(user, 'photos.names') else f'{D.code_of(img.customer_id or 0)}-{img.pk}.{P.original(img).name.rsplit(".", 1)[-1]}'
+        return FileResponse(P.open_original(img), as_attachment=True, filename=name)
+    except (FileNotFoundError, D.ConnectError):
+        raise NotFound('Chưa lấy được file gốc. Nếu ảnh chỉ còn trên Google Drive thì kiểm tra kết nối Drive.')
 
 
 # ---- ảnh hôm nay
@@ -321,6 +351,7 @@ def link_public(request, token):
     if request.method == 'POST':
         kind = request.data.get('image_type')
         img = P.add_photo(request.FILES.get('file'), x.created_by, a.customer, a, kind if kind in ('truoc', 'trong', 'sau') else 'truoc', request.data.get('angle'), source='chup')
+        D.kick(True)
         return Response({'id': img.pk, 'need': P.need_of(a)}, status=201)
     old = {}
     for p in CustomerImage.objects.filter(customer=a.customer, media='anh', taken_at__lt=a.scheduled_at - timedelta(hours=12)).exclude(angle='').order_by('taken_at'):
@@ -329,6 +360,52 @@ def link_public(request, token):
     return Response({'customer_name': a.customer.full_name, 'services': ', '.join(s.name for s in P.services_of(a)), 'at': a.scheduled_at, 'status': a.status, 'need': need, 'ghosts': old, 'expires_at': x.expires_at,
                      'angles': [{'code': i.code, 'name': i.name, 'guide': i.data.get('guide', 'khong')} for i in catalog_items('photo_angle') if i.is_active],
                      'consent': bool(P.consent_of(a.customer_id)) or not get_setting('photo.remind_consent')})
+
+
+def _sign_consent(user, customer, d):
+    """Lưu một lần ký. Ký lại thì lần mới thay lần cũ, kho của Marketing đổi theo."""
+    sign = str(d.get('signature') or '')
+    level, face = d.get('level'), d.get('face') or 'che'
+    if level not in dict(PhotoConsent.LEVELS) or face not in dict(PhotoConsent.FACES):
+        P.bad('Chọn khách đồng ý tới mức nào.')
+    try:
+        raw = base64.b64decode(sign.split(',', 1)[1], validate=True) if sign.startswith('data:image/png;base64,') else b''
+    except (ValueError, IndexError):
+        raw = b''
+    if not raw.startswith(b'\x89PNG') or len(raw) > 400_000:
+        P.bad('Khách chưa ký.')
+    name = str(d.get('signer_name') or '').strip()[:200]
+    if not name:
+        P.bad('Ghi tên người ký.')
+    try:
+        until = date_cls.fromisoformat(d['until']) if d.get('until') and level == 'quang_cao' else None
+    except ValueError:
+        P.bad('Ngày hết hạn không hợp lệ.')
+    if until and until <= timezone.localdate():
+        P.bad('Ngày hết hạn phải sau hôm nay.')
+    c = PhotoConsent.objects.create(customer=customer, level=level, face=face, until=until, signature=sign, signer_name=name, witness=user)
+    log(user, 'photo.consent', customer, summary=f'{name} ký đồng ý dùng ảnh: {c.get_level_display()}' + (f', {c.get_face_display().lower()}' if level == 'quang_cao' else ''))
+    if level != 'quang_cao':
+        P.pull(customer, user, 'Khách ký lại, không cho dùng quảng cáo nữa')
+    else:
+        for r in PhotoRequest.objects.filter(customer=customer, status='duyet', asset__isnull=False).select_related('before', 'after', 'asset'):
+            if any(x and P.needs_mask(x, face) for x in (r.before, r.after)):
+                P.pull(customer, user, 'Khách ký lại, bắt buộc che mắt')
+                break
+            r.asset.consent_until, r.asset.consent_open = until, not until
+            r.asset.save(update_fields=['consent_until', 'consent_open'])
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def link_consent(request, token):
+    """Khách ký ngay trên điện thoại của người chụp. Người lấy mã là người chứng kiến."""
+    x = PhotoLink.objects.filter(token=token, expires_at__gt=timezone.now(), created_by__is_active=True).select_related('appointment__customer', 'created_by').first()
+    if not x:
+        raise NotFound('Mã đã hết hạn. Lấy mã mới trên máy tính.')
+    _sign_consent(x.created_by, x.appointment.customer, request.data)
+    return Response({'ok': True}, status=201)
 
 
 # ---- khách đồng ý
@@ -340,36 +417,7 @@ def consent_view(request, pk):
     user, customer = request.user, _customer(request.user, pk)
     if request.method == 'POST':
         _need(user, msg='Bạn không lập được phiếu đồng ý.')
-        d, sign = request.data, str(request.data.get('signature') or '')
-        level, face = d.get('level'), d.get('face') or 'che'
-        if level not in dict(PhotoConsent.LEVELS) or face not in dict(PhotoConsent.FACES):
-            P.bad('Chọn khách đồng ý tới mức nào.')
-        try:
-            raw = base64.b64decode(sign.split(',', 1)[1], validate=True) if sign.startswith('data:image/png;base64,') else b''
-        except (ValueError, IndexError):
-            raw = b''
-        if not raw.startswith(b'\x89PNG') or len(raw) > 400_000:
-            P.bad('Khách chưa ký.')
-        name = str(d.get('signer_name') or '').strip()[:200]
-        if not name:
-            P.bad('Ghi tên người ký.')
-        try:
-            until = date_cls.fromisoformat(d['until']) if d.get('until') and level == 'quang_cao' else None
-        except ValueError:
-            P.bad('Ngày hết hạn không hợp lệ.')
-        if until and until <= timezone.localdate():
-            P.bad('Ngày hết hạn phải sau hôm nay.')
-        c = PhotoConsent.objects.create(customer=customer, level=level, face=face, until=until, signature=sign, signer_name=name, witness=user)
-        log(user, 'photo.consent', customer, summary=f'{name} ký đồng ý dùng ảnh: {c.get_level_display()}' + (f', {c.get_face_display().lower()}' if level == 'quang_cao' else ''))
-        if level != 'quang_cao':
-            P.pull(customer, user, 'Khách ký lại, không cho dùng quảng cáo nữa')
-        else:
-            for r in PhotoRequest.objects.filter(customer=customer, status='duyet', asset__isnull=False).select_related('before', 'after', 'asset'):
-                if P.needs_mask(r.before, face) or P.needs_mask(r.after, face):
-                    P.pull(customer, user, 'Khách ký lại, bắt buộc che mắt')
-                    break
-                r.asset.consent_until, r.asset.consent_open = until, not until
-                r.asset.save(update_fields=['consent_until', 'consent_open'])
+        _sign_consent(user, customer, request.data)
     return Response({'current': P.consent_row(P.consent_of(customer.pk)), 'months': get_setting('photo.consent_months'),
                      'history': [{**P.consent_row(c), 'signature': '', 'revoked_at': c.revoked_at, 'revoke_reason': c.revoke_reason} for c in PhotoConsent.objects.filter(customer=customer).select_related('witness')]},
                     status=201 if request.method == 'POST' else 200)
@@ -389,6 +437,197 @@ def consent_revoke(request, pk):
     log(user, 'photo.revoke', customer, summary='Khách rút lại đồng ý dùng ảnh', reason=reason)
     P.pull(customer, user, reason)
     return Response({'ok': True})
+
+
+# ---- kho ảnh của mọi khách đã mua liệu trình
+def _state(c):
+    """'' dùng được · khong khách không cho đăng · chua chưa ký · che phải che mặt"""
+    if c is None or (c.until and c.until < timezone.localdate()):
+        return 'chua'
+    return 'khong' if c.level != 'quang_cao' else 'che' if c.face == 'che' else ''
+
+
+def _see_store(user):
+    if not can(user, 'photos.all'):
+        raise PermissionDenied('Bạn không xem được kho ảnh khách.')
+
+
+def _mine(user, ids):
+    """Trong các khách này, khách nào người này được mở hồ sơ."""
+    from .views import _customer_queryset
+    return set(_customer_queryset(user).filter(pk__in=ids).values_list('pk', flat=True)) if can(user, 'customers.read') else set()
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def store_view(request):
+    """Danh sách khách có kho ảnh. ?q= tên hoặc mã · service= · state= · page="""
+    user, qp = request.user, request.query_params
+    _see_store(user)
+    names, q = can(user, 'photos.names'), ' '.join((qp.get('q') or '').split())
+    live = CustomerImage.objects.filter(customer=OuterRef('pk')).order_by('-taken_at', '-id')
+    qs = (Customer.objects.filter(D.bought(), is_deleted=False).annotate(n=Count('images', filter=Q(images__deleted_at__isnull=True)), v=Count('images', filter=Q(images__deleted_at__isnull=True, images__media='video')),
+          last=Max('images__taken_at', filter=Q(images__deleted_at__isnull=True)), cover=Subquery(live.filter(media='anh').values('pk')[:1])))
+    if q:
+        digits = q.upper().replace('KH', '').strip('- ')
+        hit = Q(pk=int(digits)) if digits.isdigit() and len(digits) < 10 else Q(pk__in=[])
+        qs = qs.filter(hit | Q(full_name__icontains=q) if names else hit)
+    if (qp.get('service') or '').isdigit():
+        qs = qs.filter(Exists(TreatmentCourse.objects.filter(customer=OuterRef('pk'), service=qp['service'], is_deleted=False, contract__is_deleted=False, contract__approval_status='approved')))
+    if qp.get('empty') != '1':
+        qs = qs.filter(n__gt=0)
+    last = PhotoConsent.objects.filter(customer=OuterRef('pk'), revoked_at__isnull=True).order_by('-id')
+    if qp.get('state') == 'dung':
+        qs = qs.annotate(level=Subquery(last.values('level')[:1]), until=Subquery(last.values('until')[:1])).filter(Q(until=None) | Q(until__gte=timezone.localdate()), level='quang_cao')
+    elif qp.get('state') == 'khong':
+        qs = qs.annotate(level=Subquery(last.values('level')[:1]), until=Subquery(last.values('until')[:1])).filter(Q(level=None) | ~Q(level='quang_cao') | Q(until__lt=timezone.localdate()))
+    total, page = qs.count(), int(qp['page']) if (qp.get('page') or '').isdigit() and int(qp['page']) > 0 else 1
+    rows = list(qs.order_by(F('last').desc(nulls_last=True), '-pk')[(page - 1) * PER:page * PER])
+    ids = [c.pk for c in rows]
+    mine, covers = _mine(user, ids), {x.pk: x for x in CustomerImage.objects.filter(pk__in=[c.cover for c in rows if c.cover])}
+    sv, signs = {}, {}
+    for c, name in TreatmentCourse.objects.filter(customer__in=ids, is_deleted=False, contract__is_deleted=False, contract__approval_status='approved').order_by('id').values_list('customer', 'service__name'):
+        sv.setdefault(c, {})[name] = 1
+    for c in PhotoConsent.objects.filter(customer__in=ids, revoked_at__isnull=True).order_by('id'):
+        signs[c.customer_id] = c
+    return Response({'total': total, 'per': PER, 'names': names, 'services': [{'id': i, 'name': n} for i, n in Service.objects.filter(Exists(TreatmentCourse.objects.filter(service=OuterRef('pk'), is_deleted=False))).order_by('name').values_list('pk', 'name')],
+                     'results': [{'id': c.pk, 'code': _code(c.pk), 'name': c.full_name if names or c.pk in mine else '', 'mine': c.pk in mine, 'services': ', '.join(sv.get(c.pk, {})), 'count': c.n, 'videos': c.v, 'last': c.last,
+                                  'cover': _abs(request, covers[c.cover].thumb or covers[c.cover].image) if c.cover in covers else '', 'state': _state(signs.get(c.pk))} for c in rows]})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def album_view(request, pk):
+    """Kho ảnh của một khách, chỉ xem."""
+    user = request.user
+    _see_store(user)
+    c = Customer.objects.filter(D.bought(), pk=pk, is_deleted=False).first()
+    if not c:
+        raise NotFound('Không tìm thấy kho ảnh của khách này.')
+    mine, now = pk in _mine(user, [pk]), timezone.now()
+    names = can(user, 'photos.names') or mine
+    if not ActivityLog.objects.filter(actor=user, action='photo.view', target_id=pk, created_at__gt=now - timedelta(hours=1)).exists():
+        log(user, 'photo.view', c, summary=f'Xem kho ảnh khách {_code(pk)}')
+    sign, reqs = P.consent_of(pk), {r.before_id: r for r in PhotoRequest.objects.filter(customer=pk, after__isnull=True).select_related('asset').order_by('id')}
+    rows = []
+    for x in CustomerImage.objects.filter(customer=c).select_related(*REL).order_by('-id'):
+        r = reqs.get(x.pk)
+        rows.append({**row(x, request), 'notes': x.notes if names else '', 'file_name': x.file_name if names else '', 'used': r.status if r and r.status in ('cho', 'duyet') else '', 'asset': r.asset_id if r else None,
+                     'mask': bool(sign and P.for_ads(sign) and P.needs_mask(x, sign.face))})
+    return Response({'id': c.pk, 'code': _code(pk), 'name': c.full_name if names else '', 'mine': mine, 'results': rows, 'visits': _visits(c), 'state': _state(sign), 'folder': _folder(user, pk),
+                     'can_use': can(user, 'photos.library'), 'ask': get_setting('photo.need_approve') and not can(user, 'photos.approve')})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def use_view(request):
+    """{ids, note}: đưa bản gốc vào Kho tư liệu để đăng. Khách phải đã ký cho dùng quảng cáo."""
+    user, ids = request.user, request.data.get('ids')
+    _need(user, 'photos.library', 'Bạn không đưa ảnh khách vào Kho tư liệu được.')
+    if not isinstance(ids, list) or not 0 < len(ids) <= 50 or any(isinstance(i, bool) or not isinstance(i, int) for i in ids):
+        P.bad('Chọn ảnh trước, tối đa 50 ảnh một lần.')
+    note, out, asked = str(request.data.get('note') or '').strip()[:255], 0, False
+    for img in CustomerImage.objects.select_for_update().filter(pk__in=ids, customer__isnull=False, customer__is_deleted=False).select_related('customer', 'appointment__service'):
+        if not D.has_bought(img.customer_id) and not get_viewable_customer(user, img.customer_id):
+            raise NotFound('Không tìm thấy ảnh này.')
+        c = P.consent_of(img.customer_id)
+        if not P.for_ads(c):
+            P.bad('Khách chưa ký cho dùng quảng cáo, hoặc đã rút lại. Mời khách ký rồi mới đăng được.' if _state(c) == 'chua' else 'Khách không cho đăng ảnh này.')
+        if img.media == 'video' and c.face == 'che':
+            P.bad('Khách yêu cầu che mặt. Tải video gốc về che mặt rồi thêm vào Kho tư liệu.')
+        if P.needs_mask(img, c.face):
+            P.bad('Khách yêu cầu che mặt mà ảnh chưa che. Nhờ người chụp che trong hồ sơ khách.')
+        if PhotoRequest.objects.filter(before=img, after__isnull=True, status__in=('cho', 'duyet')).exists():
+            continue
+        r = PhotoRequest.objects.create(customer=img.customer, before=img, note=note, created_by=user)
+        log(user, 'photo.ask', r, summary=f'Dùng ảnh khách {_code(img.customer_id)}', reason=note)
+        if get_setting('photo.need_approve') and not can(user, 'photos.approve'):
+            asked = True
+        else:
+            s = P.services_of(img.appointment) if img.appointment_id else []
+            try:
+                _publish(r, c, s[0] if s else None, user)
+            except (FileNotFoundError, D.ConnectError):
+                P.bad('Chưa lấy được file gốc từ Google Drive. Thử lại sau.')
+        out += 1
+    if not out:
+        P.bad('Các ảnh này đã có trong Kho tư liệu rồi.')
+    if asked:
+        transaction.on_commit(lambda: notify_event('photo_ask', 'Marketing xin dùng ảnh khách', data={'tab': 'anhkhach'}, body=f'{user.display_name}: {out} ảnh. {note}'))
+    return Response({'ok': out, 'asked': asked}, status=201)
+
+
+# ---- Google Drive
+def _drive_row():
+    c = D.linked()
+    live = CustomerImage.objects.exclude(drive_id='')
+    base = {'on': bool(c), 'ready': Customer.objects.filter(D.bought(), is_deleted=False).count(), 'size': D.used()}
+    if not c:
+        return base
+    wait = CustomerImage.objects.filter(drive_id='', freed=False, customer__photo_folder__isnull=False, customer__is_deleted=False)
+    return {**base, 'status': c.status, 'error': c.error, 'email': c.config.get('email', ''), 'name': c.config.get('name', ''), 'link': f'https://drive.google.com/drive/folders/{c.config.get("root")}', 'tb': c.config.get('tb'),
+            'last_ok': c.last_ok, 'running': bool(c.running_since and timezone.now() - c.running_since < D.STUCK), 'done': live.count(), 'wait': wait.count(), 'folders': PhotoFolder.objects.count(),
+            'bad': [{'id': x.pk, 'customer': x.customer_id, 'name': x.file_name or f'Ảnh {x.pk}', 'error': x.drive_error} for x in CustomerImage.objects.exclude(drive_error='').filter(customer__isnull=False).order_by('-drive_try')[:20]]}
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def drive_view(request, action=''):
+    """GET tình trạng · POST check {key?, link} · save {key?, link, tb} · run · pause · resume · off. File khoá chỉ đi vào, không trả ra."""
+    user, d, c = request.user, request.data, D.linked()
+    _need(user, 'connect.manage', 'Bạn không sửa được kết nối.')
+    if request.method == 'GET' or not action:
+        return Response(_drive_row())
+    if action in ('check', 'save'):
+        raw = str(d.get('key') or '').strip() or (unseal(c.secret) if c else '')
+        if not raw:
+            P.bad('Chọn file khoá tải từ Google Cloud.')
+        try:
+            key = D.read_key(raw)
+            root = D.Drive(key).root(d.get('link') or (c.config.get('root') if c else ''))
+        except D.ConnectError as e:
+            P.bad(str(e))
+        if action == 'check':
+            return Response({'email': key['client_email'], 'name': root['name']})
+        tb = d.get('tb')
+        if tb is not None and (isinstance(tb, bool) or not isinstance(tb, (int, float)) or not 0 < tb <= 1000):
+            P.bad('Dung lượng tính bằng TB, từ 0 đến 1000.')
+        with transaction.atomic():
+            new, c = c is None, c or Connection(kind=D.KIND)
+            same = c.config.get('root') == root['id']
+            if not new and not same and CustomerImage.all_objects.filter(freed=True).exists():
+                P.bad('Có ảnh gốc chỉ còn ở bộ nhớ đang dùng nên chưa đổi sang nơi khác được.')
+            if not same:                                     # nơi mới: chép lại từ đầu
+                PhotoFolder.objects.all().delete()
+                CustomerImage.all_objects.exclude(drive_id='').update(drive_id='', drive_at=None, drive_try=None, drive_error='', drive_move=False)
+            c.secret, c.status, c.error, c.updated_by, c.last_try = seal(json.dumps(key)), c.ON, '', user, None
+            c.config = {**(c.config if same else {}), 'email': key['client_email'], 'root': root['id'], 'drive': root['drive'], 'name': root['name'], 'tb': tb}
+            c.save()
+            log(user, 'connect.add' if new else 'connect.edit', c, summary=f'Google Drive ảnh khách: {root["name"]}'[:250])
+            transaction.on_commit(D.start)
+        return Response(_drive_row())
+    if c is None:
+        raise NotFound('Chưa nối Google Drive.')
+    if action == 'run':
+        if c.status == c.PAUSED:
+            P.bad('Đang tạm dừng. Chạy lại rồi mới chép được.')
+        CustomerImage.objects.exclude(drive_error='').update(drive_try=None, drive_error='')
+        D.start()
+        return Response({**_drive_row(), 'started': True})
+    if action not in ('pause', 'resume', 'off'):
+        raise NotFound('Không có thao tác này.')
+    if action == 'off':
+        n = CustomerImage.all_objects.filter(freed=True).count()
+        if n:
+            P.bad(f'Còn {n} bản gốc chỉ nằm trên Drive, ngắt là không mở được. Tạm dừng thì được.')
+        log(user, 'connect.off', c, summary='Google Drive ảnh khách')
+        c.delete()
+    else:
+        log(user, f'connect.{action}', c, summary='Google Drive ảnh khách')
+        c.status = c.PAUSED if action == 'pause' else c.ON
+        c.save(update_fields=['status'])
+    return Response(_drive_row())
 
 
 # ---- Marketing
@@ -472,8 +711,7 @@ def library_view(request):
     return Response({'results': out, 'pulled': [{**_request_row(r, request, user), 'code': _code(r.customer_id), 'name': r.asset.name if r.asset else ''} for r in pulled], 'can_approve': can(user, 'photos.approve')})
 
 
-def _code(customer_id):
-    return f'KH-{customer_id:06d}'
+_code = D.code_of
 
 
 def _publish(r, consent, service, user):
@@ -481,13 +719,25 @@ def _publish(r, consent, service, user):
     from django.core.files.base import ContentFile
     from django.core.files.storage import default_storage
     from apps.marketing.models import Asset, AssetVersion
-    kind = next((i.code for i in catalog_items('mkt_asset') if i.is_active and i.data.get('customer') and not i.data.get('text')), None) or next((i.code for i in catalog_items('mkt_asset') if not i.data.get('text')), 'anh')
-    name = f'{service.name if service else "Ảnh khách"}, trước và sau, {catalog_name("photo_angle", r.before.angle).lower()}, {_code(r.customer_id)}'[:150]
+    kinds = [i for i in catalog_items('mkt_asset') if i.is_active and not i.data.get('text')]
+    kind = next((i.code for i in kinds if r.before.media == 'video' and i.code == 'video'), None) or next((i.code for i in kinds if i.data.get('customer')), None) or next((i.code for i in kinds), 'anh')
+    angle = catalog_name('photo_angle', r.before.angle).lower() if r.before.angle else 'video' if r.before.media == 'video' else ''
+    what = 'trước và sau' if r.after_id else P.TYPES.get(r.before.image_type, '').lower()
+    name = ', '.join(x for x in (service.name if service else 'Ảnh khách', what, angle, f'{_code(r.customer_id)}' + ('' if r.after_id else f'-{r.before_id}')) if x)[:150]
     a = Asset.objects.create(kind=kind, name=name, service=service, has_customer=True, consent_until=consent.until, consent_open=not consent.until, created_by=r.created_by)
-    with default_storage.open(P.pair_file(r.before, r.after), 'rb') as f:
-        v = AssetVersion(asset=a, no=1, created_by=r.created_by, file_name=f'{_code(r.customer_id)}.jpg')
-        v.file.save(f'{_code(r.customer_id)}.jpg', ContentFile(f.read()), save=False)
-        v.save()
+    if r.after_id:
+        with default_storage.open(P.pair_file(r.before, r.after, True), 'rb') as f:
+            data, ext = f.read(), 'jpg'
+    elif any(m['k'] == 'che' for m in r.before.marks):
+        buf = io.BytesIO()
+        P.masked(r.before).save(buf, 'JPEG', quality=96, subsampling=0)
+        data, ext = buf.getvalue(), 'jpg'
+    else:                                             # một ảnh, video riêng: chép nguyên bản gốc
+        with P.open_original(r.before) as f:
+            data, ext = f.read(), P.original(r.before).name.rsplit('.', 1)[-1]
+    v = AssetVersion(asset=a, no=1, created_by=r.created_by, file_name=f'{_code(r.customer_id)}.{ext}')
+    v.file.save(f'{_code(r.customer_id)}.{ext}', ContentFile(data), save=False)
+    v.save()
     r.status, r.closed_by, r.closed_at, r.asset = 'duyet', user, timezone.now(), a
     r.save(update_fields=['status', 'closed_by', 'closed_at', 'asset'])
     log(user, 'photo.publish', r, summary=f'Cho Marketing dùng ảnh khách {_code(r.customer_id)}')
@@ -508,9 +758,10 @@ def request_action(request, pk, action):
         c = P.consent_of(r.customer_id)
         if not P.for_ads(c):
             P.bad('Khách không còn cho dùng ảnh này để quảng cáo.')
-        if P.needs_mask(r.before, c.face) or P.needs_mask(r.after, c.face):
+        if any(x and P.needs_mask(x, c.face) for x in (r.before, r.after)):
             P.bad('Ảnh phải che mắt mà chưa che.')
-        s = P.services_of(r.after.appointment) if r.after.appointment_id else []
+        last = r.after or r.before
+        s = P.services_of(last.appointment) if last.appointment_id else []
         _publish(r, c, hit[3] if hit else s[0] if s else None, user)
     elif action == 'reject':
         reason = str(request.data.get('reason') or '').strip()[:255]
