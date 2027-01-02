@@ -51,7 +51,28 @@ def _column(ref):
     return n - 1
 
 
-def _xlsx(raw):
+def _sheet(z, name, shared):
+    rows = []
+    for r in ElementTree.fromstring(z.read(name)).iter(f'{NS}row'):
+        line = []
+        for i, c in enumerate(r.iter(f'{NS}c')):
+            at = _column(c.get('r')) if c.get('r') else i
+            if at > 500:
+                break
+            line += [''] * (at + 1 - len(line))
+            kind, v = c.get('t'), c.find(f'{NS}v')
+            if kind == 'inlineStr':
+                line[at] = ''.join(t.text or '' for t in c.iter(f'{NS}t'))
+            elif v is not None and v.text is not None:
+                line[at] = shared[int(v.text)] if kind == 's' else v.text if kind in ('str', 'b', 'e') else float(v.text)
+        rows.append(line)
+        if len(rows) > MAX_ROWS + 20:
+            break
+    return rows
+
+
+def _xlsx(raw, want=None):
+    """want(dòng đầu) -> có phải trang cần đọc; không trang nào đúng thì lấy trang đầu."""
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
         if sum(i.file_size for i in z.infolist()) > MAX_XML:
@@ -62,23 +83,12 @@ def _xlsx(raw):
             for si in ElementTree.fromstring(z.read('xl/sharedStrings.xml')).iter(f'{NS}si'):
                 shared.append(''.join(t.text or '' for t in si.iter(f'{NS}t')))
         sheets = sorted((n for n in names if re.fullmatch(r'xl/worksheets/sheet\d+\.xml', n)), key=lambda n: int(re.search(r'\d+', n.rsplit('/', 1)[1]).group()))
-        rows = []
-        for r in ElementTree.fromstring(z.read(sheets[0])).iter(f'{NS}row'):
-            line = []
-            for i, c in enumerate(r.iter(f'{NS}c')):
-                at = _column(c.get('r')) if c.get('r') else i
-                if at > 500:
-                    break
-                line += [''] * (at + 1 - len(line))
-                kind, v = c.get('t'), c.find(f'{NS}v')
-                if kind == 'inlineStr':
-                    line[at] = ''.join(t.text or '' for t in c.iter(f'{NS}t'))
-                elif v is not None and v.text is not None:
-                    line[at] = shared[int(v.text)] if kind == 's' else v.text if kind in ('str', 'b', 'e') else float(v.text)
-            rows.append(line)
-            if len(rows) > MAX_ROWS + 20:
-                break
-        return rows
+        if want:
+            for n in sheets:
+                rows = _sheet(z, n, shared)
+                if rows and want(rows[0]):
+                    return rows
+        return _sheet(z, sheets[0], shared)
     except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, IndexError, ValueError):
         fail('Không đọc được file Excel này. Mở ra rồi lưu lại dạng .xlsx hoặc .csv.')
 
@@ -103,7 +113,7 @@ def _csv(raw):
     return out
 
 
-def read(f):
+def read(f, want=None):
     if f is None:
         fail('Chọn file.')
     if f.size > MAX_FILE:
@@ -113,7 +123,7 @@ def read(f):
         fail('File .xls đời cũ không đọc được. Lưu lại dạng .xlsx hoặc .csv.')
     if not name.endswith(('.xlsx', '.csv', '.txt')):
         fail('Chỉ nhận file .xlsx hoặc .csv.')
-    rows = _xlsx(raw) if name.endswith('.xlsx') else _csv(raw)
+    rows = _xlsx(raw, want) if name.endswith('.xlsx') else _csv(raw)
     rows = [[c.strip() if isinstance(c, str) else c for c in r] for r in rows]
     rows = [r for r in rows if any(c != '' for c in r)]
     if not rows:
@@ -164,12 +174,12 @@ def text_of(v):
     return str(int(v)) if isinstance(v, float) and v == int(v) else str(v or '').strip()
 
 
-def guess(head, before=None):
+def guess(head, before=None, fields=None):
     """{ô: vị trí cột}. Lần trước chọn cột nào thì dùng lại nếu file còn cột đó."""
     names, out = [plain(h) for h in head], {}
-    for f, (_, _, alias) in FIELDS.items():
+    for f, (_, _, alias) in (fields or FIELDS).items():
         old = (before or {}).get(f)
-        if old in head:
+        if old and old in head:
             out[f] = head.index(old)
             continue
         hit = next((names.index(a) for a in alias if a in names), None)

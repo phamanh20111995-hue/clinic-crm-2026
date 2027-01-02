@@ -9,13 +9,13 @@ import { LyDo, cachNgay, useTai } from '../ketoan/chung'
 import { ngay } from '../lich/chung'
 
 const TT = { cho: 'wa', duyet: 'ok', tu_choi: 'rd', go: 'rd' }
-export default function KhoMkt({ onDoi, moKho }) {
+export default function KhoMkt({ onDoi, moKho, dau }) {
   const can = useCan(), duyetTruoc = useSetting('photo.need_approve', false), [d, tai, hong] = useTai(() => getKhoAnh().then(r => r.data), ''), [f, set] = useUrlState({ dv: '', mat: '', xem: '' }), [hop, setHop] = useState(null)
-  if (!d) return <Body>{hong ? <Failed onRetry={tai} /> : <Loading />}</Body>
+  if (!d) return <Body>{dau}{hong ? <Failed onRetry={tai} /> : <Loading />}</Body>
   const l = d.results, xong = t => { if (t) toast.success(t); tai(); onDoi?.() }, cho = l.filter(x => x.request?.status === 'cho'), het = l.filter(x => x.until && cachNgay(x.until) <= 30), xinDuoc = can('photos.library'), dongY = duyetTruoc && !d.can_approve
   const rows = l.filter(x => (!f.dv || x.service === f.dv) && (!f.mat || x.face === f.mat) && (!f.xem || (f.xem === 'chua' ? !x.request || ['tu_choi', 'go'].includes(x.request.status) : x.request?.status === f.xem)))
   const duyet = x => xuLyXin(x.request.id, 'approve').then(() => xong('Đã duyệt, ảnh có trong Kho tư liệu')).catch(e => { showErr(e); tai() })
-  return <Body>
+  return <Body>{dau}
     <div className="kh-note">Chỉ có ảnh của khách đã ký cho dùng quảng cáo. Không hiện tên, số điện thoại, ảnh khác của khách.</div>
     <Kpis items={[{ label: 'Khách cho dùng quảng cáo', value: new Set(l.map(x => x.code)).size, tone: 'ok' }, { label: 'Cặp ảnh trước, sau', value: l.length }, { label: 'Chờ duyệt', value: cho.length, tone: cho.length ? 'wa' : '', onClick: () => set({ xem: 'cho' }) }, { label: 'Sắp hết hạn 30 ngày', value: het.length, tone: het.length ? 'wa' : '' }, { label: 'Khách rút lại 30 ngày qua', value: d.pulled.length, tone: d.pulled.length ? 'rd' : '', sub: d.pulled.length ? 'đã tự gỡ khỏi kho' : '' }]} />
     <div className="kh-fx"><Seg label="Tình trạng" value={f.xem} onChange={xem => set({ xem })} options={[['', 'Tất cả'], ['chua', 'Chưa dùng'], ['cho', 'Chờ duyệt'], ['duyet', 'Đã vào kho']]} /><Pick all="Mọi dịch vụ" label="Dịch vụ" value={f.dv} onChange={dv => set({ dv })} options={[...new Set(l.map(x => x.service).filter(Boolean))].sort().map(s => [s, s])} /><Pick all="Che hoặc để rõ mặt" label="Khuôn mặt" value={f.mat} onChange={mat => set({ mat })} options={[['ro', 'Được để rõ mặt'], ['che', 'Phải che mắt']]} /></div>

@@ -279,6 +279,10 @@ SETTINGS = {
     'photo.max_video': Def(1000, _int(1, 5000), 'Video tối đa', per_clinic=False),
     'photo.folder_when': Def('mua', _choice('mua', 'den', 'anh'), 'Tạo thư mục trên Drive khi', per_clinic=False),
     'photo.drive_keep': Def(0, _int(0, 365), 'Chép lên Drive rồi thì giữ bản gốc trên máy chủ thêm', per_clinic=False),
+    # Hạn dùng gói (cách tính: apps/contracts/expiry.py)
+    'pack.from': Def('mua', _choice('mua', 'dau'), 'Hạn dùng gói tính từ', per_clinic=False),
+    'pack.warn': Def(30, _int(0, 180), 'Báo gói sắp hết hạn trước', per_clinic=False),
+    'pack.expired': Def('chan', _choice('chan', 'nhac'), 'Gói hết hạn mà khách còn buổi', per_clinic=False),
     # Huỷ, hoàn
     'sell.cancel_unused': Def(True, _bool, 'Chỉ huỷ được đơn khi khách chưa làm buổi nào'),
     'sell.refund_price': Def('order', _choice('order', 'list'), 'Buổi đã làm tính theo giá nào khi hoàn tiền'),
@@ -351,6 +355,7 @@ SETTINGS = {
     'mkt.post_by_writer': Def(True, _bool, 'Ai viết bài thì người đó đăng', per_clinic=False),
     'mkt.asset_auto': Def(True, _bool, 'Bài đăng xong tự vào Kho tư liệu', per_clinic=False),
     'mkt.consent_soon': Def(14, _int(0, 90), 'Báo sắp hết hạn dùng ảnh trước mấy ngày', per_clinic=False),
+    'mkt.drive_gap': Def(60, _int(15, 1440), 'Mấy phút xem Drive một lần để lấy tư liệu mới', per_clinic=False),
     'mkt.reply_doctor': Def(False, _bool, 'Câu trả lời mẫu phải bác sĩ duyệt', per_clinic=False),
     'mkt.seed_gap': Def(7, _int(0, 60), 'Hai bài trong cùng nhóm cách nhau ít nhất mấy ngày', per_clinic=False),
     'mkt.seed_approve': Def(True, _bool, 'Bài seeding phải được duyệt trước khi gửi nhóm', per_clinic=False),

@@ -16,9 +16,11 @@ export const tenBuoi = b => `${b.no ? `Buổi ${b.no}, ` : ''}${b.names}, ${dmy(
 export const useGoc = nay => { const l = useCatalog('photo_angle'); return catalogOptions(l, nay).map(o => [o.value, o.label]) }
 export const O = ({ label, value, onChange, options, trong }) => <select className="kh-in" aria-label={label} value={value ?? ''} onChange={e => onChange(e.target.value)}>{trong != null && <option value="">{trong}</option>}{options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
 
-/** Ô kéo thả hoặc bấm chọn nhiều tệp. */
+/** Ô kéo thả, dán, hoặc bấm chọn nhiều tệp. */
 export function ChonTep({ onChon, children }) {
-  const [on, setOn] = useState(false), nhan = fs => { const l = [...fs]; if (l.length) onChon(l) }
+  const [on, setOn] = useState(false), nhan = fs => { const l = [...fs]; if (l.length) onChon(l) }, dan = useRef(nhan)
+  dan.current = nhan
+  useEffect(() => { const f = e => { const l = [...(e.clipboardData?.files ?? [])].filter(x => /^(image|video)\//.test(x.type)); if (l.length) { e.preventDefault(); dan.current(l) } }; document.addEventListener('paste', f); return () => document.removeEventListener('paste', f) }, [])
   return <label className={`an-tha${on ? ' on' : ''}`} onDragOver={e => { e.preventDefault(); setOn(true) }} onDragLeave={() => setOn(false)} onDrop={e => { e.preventDefault(); setOn(false); nhan(e.dataTransfer.files) }}>
     <input type="file" multiple accept={ACCEPT} aria-label="Chọn ảnh, video" onChange={e => { nhan(e.target.files); e.target.value = '' }} />{children}</label>
 }
@@ -31,9 +33,10 @@ export async function taiLoat(fs, them, bao) {
   return [hong, loi]
 }
 
-export function TaiLen({ khach, buoi, visits, onClose, onDone }) {
+/** tin: mở sẵn là ảnh khách gửi qua tin nhắn. buoi: gắn sẵn vào buổi này. */
+export function TaiLen({ khach, buoi, visits, tin, onClose, onDone }) {
   const max = useSetting('photo.max_image', 20), maxV = useSetting('photo.max_video', 200), goc = useGoc()
-  const [fs, setFs] = useState([]), [f, setF] = useState({ image_type: 'sau', appointment: buoi ? String(buoi) : '', angle: '', notes: '' }), [i, setI] = useState(null), [pt, setPt] = useState(0), set = v => setF(o => ({ ...o, ...v }))
+  const [fs, setFs] = useState([]), [f, setF] = useState(() => ({ source: tin ? 'tin' : 'tai', image_type: tin ? 'tinh_trang' : buoi && !visits.find(b => b.id === buoi)?.no ? 'soi' : 'sau', appointment: !tin && buoi ? String(buoi) : '', angle: '', notes: '' })), [i, setI] = useState(null), [pt, setPt] = useState(0), set = v => setF(o => ({ ...o, ...v }))
   const url = useMemo(() => fs.map(x => (/^image\/(?!hei)/.test(x.type) ? URL.createObjectURL(x) : '')), [fs])
   useEffect(() => () => url.forEach(u => u && URL.revokeObjectURL(u)), [url])
   const luu = async () => {
@@ -42,11 +45,12 @@ export function TaiLen({ khach, buoi, visits, onClose, onDone }) {
     if (hong.length) { setFs(hong); throw loi }
   }
   return <Modal title="Tải ảnh, video" submitText={i != null ? `Đang tải ${i + 1}/${fs.length}, ${pt}%` : fs.length ? `Tải lên ${fs.length} tệp` : 'Tải lên'} ready={fs.length > 0} onClose={onClose} onSubmit={luu}>
-    <ChonTep onChon={l => setFs(o => [...o, ...l])}>Kéo ảnh, video vào đây hoặc bấm để chọn<br /><small>Ảnh tối đa {max} MB, video tối đa {maxV} MB. Giữ nguyên bản gốc, không nén.</small></ChonTep>
+    <ChonTep onChon={l => setFs(o => [...o, ...l])}>Kéo ảnh, video vào đây, dán ảnh đã chép từ Zalo, hoặc bấm để chọn<br /><small>Ảnh tối đa {max} MB, video tối đa {maxV} MB. Giữ nguyên bản gốc, không nén.</small></ChonTep>
     {fs.length > 0 && <div className="an-a ba" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(92px,1fr))' }}>{fs.map((x, k) => <div key={k} className="an-o" title={x.name}>{url[k] ? <img src={url[k]} alt={x.name} /> : <i className="vd">{/hei[cf]$/i.test(x.name) ? 'Ảnh iPhone' : 'Video'}</i>}<button type="button" className="kh-ic" style={{ position: 'absolute', right: 3, top: 3 }} aria-label={`Bỏ ${x.name}`} onClick={() => setFs(fs.filter((_, j) => j !== k))}>✕</button></div>)}</div>}
+    <Field label="Ảnh có từ đâu"><Seg label="Ảnh có từ đâu" value={f.source} onChange={source => set(source === 'tin' ? { source, image_type: 'tinh_trang', appointment: '' } : { source, appointment: buoi ? String(buoi) : f.appointment })} options={[['tin', 'Khách gửi qua tin nhắn'], ['tai', 'Chụp tại cơ sở']]} /></Field>
     <div className="kh-g2"><Field label="Loại"><O label="Loại ảnh" value={f.image_type} onChange={image_type => set({ image_type })} options={loaiOpt} /></Field>
       <Field label="Góc chụp" help={fs.length > 1 ? 'Nhiều ảnh khác góc thì để trống, sửa từng ảnh sau.' : undefined}><O label="Góc chụp" value={f.angle} onChange={angle => set({ angle })} options={goc} trong="Chưa chọn" /></Field></div>
-    <Field label="Gắn vào buổi"><O label="Buổi" value={f.appointment} onChange={appointment => set({ appointment })} options={visits.map(b => [b.id, tenBuoi(b)])} trong="Không gắn buổi" /></Field>
+    {f.source !== 'tin' && <Field label="Gắn vào buổi"><O label="Buổi" value={f.appointment} onChange={appointment => set({ appointment })} options={visits.map(b => [b.id, tenBuoi(b)])} trong="Không gắn buổi" /></Field>}
     <Field label="Ghi chú"><input className="kh-in" maxLength={1000} value={f.notes} onChange={e => set({ notes: e.target.value })} /></Field>
   </Modal>
 }

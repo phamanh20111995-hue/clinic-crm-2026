@@ -49,7 +49,8 @@ export const cancelShoot = (id, reason) => api.delete(`${B}/shoots/${id}/`, { da
 
 /* Kho tư liệu */
 const form = (d) => (d instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)
-export const getAssets = (off) => api.get(`${B}/assets/`, { params: off ? { off: 1 } : {} })
+/** Một trang tư liệu: {q, kind, service, place, loc, pick, page} */
+export const getAssets = (params) => api.get(`${B}/assets/`, { params })
 export const getAsset = (id) => api.get(`${B}/assets/${id}/`)
 export const createAsset = (data) => api.post(`${B}/assets/`, data, multi(data))
 export const updateAsset = (id, data) => api.patch(`${B}/assets/${id}/`, data)
@@ -113,3 +114,28 @@ export const deleteNameRule = (id) => api.delete(`${B}/campaigns/rules/${id}/`)
 export const importAds = (data) => api.post(`${B}/campaigns/import/`, data, multi(data))
 export const getImports = () => api.get(`${B}/campaigns/import/`)
 export const undoImport = (id) => api.delete(`${B}/campaigns/import/${id}/`)
+
+/* Số bài đăng, bảng riêng từng kênh */
+/** FormData: file, channel, as_of, columns?, picks?, save=1 mới ghi */
+export const importPosts = (data) => api.post(`${B}/posts/import/`, data, multi(data))
+export const getPostImports = (channel) => api.get(`${B}/posts/import/`, { params: { channel } })
+export const undoPostImport = (id) => api.delete(`${B}/posts/import/${id}/`)
+/** id có thì sửa dòng, không có thì thêm {month, board, name | clinic | task, day, data} */
+export const saveChannelRow = (code, id, data) => (id ? api.patch(`${B}/channels/rows/${id}/`, data) : api.post(`${B}/channels/${code}/rows/`, data))
+export const deleteChannelRow = (id) => api.delete(`${B}/channels/rows/${id}/`)
+export const stopWord = (code, name) => api.post(`${B}/channels/${code}/stop/`, { name })
+export const saveFans = (code, month, n) => api.post(`${B}/channels/${code}/fans/`, { month, n })
+export const importWords = (code, data) => api.post(`${B}/channels/${code}/words/`, data, multi(data))
+
+/* Kho tư liệu nối Google Drive */
+
+/** {ids, name, service, consent_until | consent_open} */
+export const arrangeAssets = (data) => api.post(`${B}/assets/arrange/`, data)
+export const pullDrive = () => api.post(`${B}/drive/pull/`)
+export const createRequest = (data) => api.post(`${B}/requests/`, data)
+export const getDriveKho = () => api.get(`${B}/drive/`)
+/** key {key} · run · pause · resume · off */
+export const actDriveKho = (action, data = {}) => api.post(`${B}/drive/${action}/`, data, { timeout: 120000 })
+export const saveDriveMail = (id, data) => (id ? api.patch(`${B}/drive/mails/${id}/`, data, { timeout: 120000 }) : api.post(`${B}/drive/mails/`, data, { timeout: 120000 }))
+export const deleteDriveMail = (id) => api.delete(`${B}/drive/mails/${id}/`)
+export const saveDriveFolder = (id, data) => api.patch(`${B}/drive/folders/${id}/`, data)

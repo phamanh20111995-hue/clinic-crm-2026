@@ -154,7 +154,7 @@ class PostTests(QBase):
         put = lambda code=200, **r: self.call('viet', 'post', f'tasks/{t}/channel/', {'channel': 'fb', 'result': r}, code)
         put(view=1000, hook=20, full=30, avg=8, len=40)
         d = put(view=1200)
-        self.assertEqual(d['results']['fb'], {'view': 1200, 'hook': 20, 'full': 30, 'avg': 8, 'len': 40})
+        self.assertEqual(d['results']['fb'], {'view': 1200, 'hook': 20, 'full': 30, 'avg': 8, 'len': 40, 'at': T().isoformat()})
         put(400, hook=101)
         put(400, avg=90)
         put(full=None)

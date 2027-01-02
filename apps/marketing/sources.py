@@ -25,7 +25,10 @@ def source_name(s):
 
 def source_row(s, request=None):
     from .assets import asset_brief
+    from .assets import _drive_url, _url
     url = s.link
+    if s.asset:
+        url = _drive_url(s.asset, request) if s.asset.drive_id else _url(s.asset.versions.first(), request)
     if s.file:
         url = request.build_absolute_uri(s.file.url) if request else s.file.url
     return {'id': s.pk, 'kind': 'kho' if s.asset_id else 'file' if s.file else 'link', 'name': source_name(s), 'url': url, 'link': s.link, 'note': s.note,
@@ -67,6 +70,9 @@ def save_sources(task, items, files, user, drop=()):
             s.asset = Asset.objects.filter(pk=x['asset'], is_active=True).first() if isinstance(x['asset'], int) else None
             if s.asset is None:
                 fail('Tư liệu này không còn dùng.')
+            from .assets import blocked
+            if blocked(s.asset):
+                fail(f'"{s.asset.name}": {blocked(s.asset).lower()}.')
             if any(o.asset_id == s.asset_id for o in have.values()):
                 fail(f'"{s.asset.name}" đã có trong việc này.')
             task.assets.add(s.asset)

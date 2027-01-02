@@ -16,3 +16,4 @@
   .tv-s { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .tv-s.hd, .tv-c.hd { display: none } .tv-k { flex-wrap: wrap }
   .tv-c, .tv-c.anh { grid-template-columns: 30px 1fr 62px; border-bottom: 1px solid var(--ln2); padding-bottom: 10px } .tv-c textarea, .tv-c select { grid-column: 1 / -1 } .tv-c > span:last-child { grid-row: 1; grid-column: 3 }
 }
+.nb-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600 }

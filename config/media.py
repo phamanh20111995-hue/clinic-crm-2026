@@ -74,6 +74,9 @@ def media_view(request, path):
             return HttpResponse('Cần đăng nhập phần mềm để xem file này.', status=403, content_type='text/plain; charset=utf-8')
         if int(until) < time.time():
             return HttpResponse('Link đã hết hạn. Mở lại từ phần mềm.', status=403, content_type='text/plain; charset=utf-8')
+    if path.startswith('drive-kho/'):                # tư liệu Marketing nằm trên Google Drive
+        from apps.marketing.drive import serve
+        return serve(path, request.headers.get('Range', ''))
     store, kind, part = FileSystemStorage(), guess_type(path)[0] or 'application/octet-stream', request.headers.get('Range', '')
     try:
         f = store.open(path)

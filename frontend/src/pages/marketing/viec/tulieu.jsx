@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { IconArrowUp, IconX } from '@tabler/icons-react'
-import { getAssets } from '../../../api/marketing2'
-import { Btn, Field, Tag, showErr } from '../../../components/khung'
+import { Btn, Field, Tag } from '../../../components/khung'
+import LayTuKho from './LayTuKho'
 import { ACCEPT } from './shared'
 
 /* Tư liệu gốc, bài tham khảo, nội dung từng cảnh hoặc từng ảnh. Dùng chung cho form tạo và khung chi tiết. */
@@ -17,16 +17,15 @@ export function Refs({ rows, onChange }) {
 export const srcName = (s, i) => s.name || s.file?.name || `Link ${i + 1}`
 export const newSrc = v => ({ link: '', note: '', ...v })
 /** rows: [{id?, link, note, asset?, name?, file?}]. onRemove(i) để nơi gọi sửa phần đang trỏ vào tư liệu đó. */
-export function Sources({ rows, onChange, onRemove }) {
-  const [kho, setKho] = useState(null), set = (i, v) => onChange(rows.map((r, k) => (k === i ? { ...r, ...v } : r)))
-  const open = () => { if (!kho) getAssets().then(r => setKho(r.data.results.filter(a => !a.is_text && a.is_active))).catch(showErr) }
-  const left = (kho ?? []).filter(a => !rows.some(r => r.asset === a.id))
+export function Sources({ rows, onChange, onRemove, title, due }) {
+  const [kho, setKho] = useState(false), set = (i, v) => onChange(rows.map((r, k) => (k === i ? { ...r, ...v } : r)))
   return <>{rows.map((r, i) => <div key={i} className="tv-r"><div>{r.file || r.asset || (r.id && r.kind !== 'link') ? <div style={{ overflowWrap: 'anywhere' }}><b>{srcName(r, i)}</b> <Tag plain tone="vi">{r.asset ? 'Trong kho' : 'File tải lên'}</Tag></div>
     : <input className="kh-in" type="url" aria-label={`Link tư liệu ${i + 1}`} placeholder="Dán link Drive, video, thư mục ảnh" maxLength={500} value={r.link} onChange={e => set(i, { link: e.target.value })} />}
     <input className="kh-in" aria-label={`Ghi chú tư liệu ${i + 1}`} placeholder="Dùng đoạn nào, ảnh nào. Ví dụ: 0:35 tới 1:20" maxLength={300} value={r.note} onChange={e => set(i, { note: e.target.value })} /></div><X label={`Bỏ tư liệu ${i + 1}`} onClick={() => onRemove(i)} /></div>)}
     <div className="tv-b"><Btn onClick={() => onChange([...rows, newSrc()])}>+ Dán link</Btn>
       <label className="kh-btn" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click() } }}>+ Tải file<input type="file" multiple hidden accept={ACCEPT} aria-label="Tải file tư liệu" onChange={e => { const files = [...e.target.files]; e.target.value = ''; onChange([...rows, ...files.map(file => newSrc({ file }))]) }} /></label>
-      <select className="kh-in" aria-label="Lấy từ kho" value="" onFocus={open} onMouseDown={open} onChange={e => { const a = left.find(x => x.id === +e.target.value); if (a) onChange([...rows, newSrc({ asset: a.id, name: a.name })]) }}><option value="">+ Lấy từ kho</option>{kho && !left.length && <option disabled>Kho chưa có tư liệu</option>}{left.map(a => <option key={a.id} value={a.id}>{a.name}{a.consent === 'dead' ? ' (hết hạn dùng ảnh)' : ''}</option>)}</select></div></>
+      <Btn p onClick={() => setKho(true)}>+ Lấy từ kho</Btn></div>
+    {kho && <LayTuKho have={rows.map(r => r.asset).filter(Boolean)} title={title} due={due} onClose={() => setKho(false)} onPick={l => onChange([...rows.filter(r => r.id || r.file || r.asset || r.link.trim()), ...l.map(a => newSrc({ asset: a.id, name: a.name }))])} />}</>
 }
 /** Tách thành JSON và file để gửi. Dòng link để trống thì bỏ qua. Trả thêm vị trí mới của từng dòng cũ. */
 export function packSources(rows) {

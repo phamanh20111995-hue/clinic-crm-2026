@@ -8,6 +8,7 @@ from datetime import date as date_cls, timedelta
 
 from django.db import transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import FileResponse
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -112,7 +113,7 @@ def photos_view(request):
         customer = _customer(user, d.get('customer')) if d.get('customer') else None
         appt = _appt(user, d.get('appointment'), customer) if customer else None
         img = P.add_photo(request.FILES.get('file'), user, customer, appt, d.get('image_type') or 'tinh_trang', d.get('angle'), d.get('zone'), d.get('notes'),
-                          d.get('source') if d.get('source') in ('tai', 'may') else 'tai', get_active_clinic() or user.home_clinic_id)
+                          d.get('source') if d.get('source') in ('tai', 'may', 'tin') else 'tai', get_active_clinic() or user.home_clinic_id)
         transaction.on_commit(lambda: D.kick(True))
         return Response(row(img, request), status=201)
     customer = _customer(user, request.query_params.get('customer'))
@@ -467,7 +468,7 @@ def store_view(request):
     names, q = can(user, 'photos.names'), ' '.join((qp.get('q') or '').split())
     live = CustomerImage.objects.filter(customer=OuterRef('pk')).order_by('-taken_at', '-id')
     qs = (Customer.objects.filter(D.bought(), is_deleted=False).annotate(n=Count('images', filter=Q(images__deleted_at__isnull=True)), v=Count('images', filter=Q(images__deleted_at__isnull=True, images__media='video')),
-          last=Max('images__taken_at', filter=Q(images__deleted_at__isnull=True)), cover=Subquery(live.filter(media='anh').values('pk')[:1])))
+          last=Max(Coalesce('images__taken_at', 'images__uploaded_at'), filter=Q(images__deleted_at__isnull=True)), cover=Subquery(live.filter(media='anh').values('pk')[:1])))
     if q:
         digits = q.upper().replace('KH', '').strip('- ')
         hit = Q(pk=int(digits)) if digits.isdigit() and len(digits) < 10 else Q(pk__in=[])

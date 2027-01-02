@@ -19,5 +19,8 @@ class Command(BaseCommand):
         ok, text = copy_photos()
         if text:
             self.stdout.write(f'Anh khach: {text}')
+        from apps.marketing import drive
+        if drive.due(drive.linked()):
+            self.stdout.write(f'Kho tu lieu: {drive.run()[1]}')
         for ok, text in run_due():
             self.stdout.write(f'{"Xong" if ok else "Hong"}: {text}')

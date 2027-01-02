@@ -3,10 +3,11 @@ import TimeFilter from '../../../components/common/TimeFilter'
 import useTimeRange from '../../../components/common/useTimeRange'
 import { getPosts } from '../../../api/marketing2'
 import { useCatalog } from '../../../store/configStore'
-import { Body, Btn, Failed, Kpis, Loading, Pick, Seg, Tag, dm, useUrlState } from '../../../components/khung'
+import { Body, Btn, Failed, HeadActions, Kpis, Loading, Pick, Seg, Tag, dm, useUrlState } from '../../../components/khung'
 import { nf, toExcel } from '../ads'
 import { Table } from '../quangcao/theodoi'
 import '../quangcao/theodoi.css'
+import NhapBai from '../viec/NhapBai'
 import { KetQua } from '../viec/TungKenh'
 import { Channels, useMkt } from '../viec/shared'
 
@@ -17,7 +18,7 @@ const care = p => (p.save == null && p.share == null ? null : (p.save || 0) + (p
 
 /** Bài nào tốt so với các bài cùng kênh, cùng loại, chấm theo mục đích của bài. */
 export default function NoiDung() {
-  const m = useMkt(), t = useTimeRange('mktnd', { def: 'd30' }), [f, set] = useUrlState({ theo: 'bai', kenh: '', kq: '' }), [d, setD] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null)
+  const m = useMkt(), t = useTimeRange('mktnd', { def: 'd30' }), [f, set] = useUrlState({ theo: 'bai', kenh: '', kq: '' }), [d, setD] = useState(null), [failed, setFailed] = useState(false), [ask, setAsk] = useState(null), [nhap, setNhap] = useState(false)
   const pillars = useCatalog('mkt_pillar'), stages = useCatalog('mkt_stage'), { from, to } = t.params
   const load = useCallback(() => getPosts({ from, to }), [from, to])
   const run = useCallback(() => { let on = true; load().then(r => { if (on) { setD(r.data); setFailed(false) } }).catch(() => on && setFailed(true)); return () => { on = false } }, [load])
@@ -31,7 +32,7 @@ export default function NoiDung() {
   const rows = all.filter(p => (!f.kenh || p.channel === f.kenh) && (!f.kq || p.verdict[0] === f.kq)), groups = f.theo === 'bai' ? [] : agg(f.theo).sort((a, b) => b.leads - a.leads || b.msg - a.msg), title = BY.find(b => b[0] === f.theo)?.[1]
   const excel = () => (f.theo === 'bai' ? toExcel('noi-dung', ['Bài', 'Kênh', 'Ngày đăng', 'Mục đích', 'Xem', 'Lưu', 'Chia sẻ', 'Bình luận', 'Tin nhắn', 'SĐT', 'Chấm theo', 'Điểm', 'Kết quả', 'So mức giữa'], rows.map(p => [p.title, ch(p.channel), p.due, nameOf(stages, p.stage, ''), p.view, p.save, p.share, p.comment, p.msg, p.leads, p.by_name, p.value == null ? '' : Math.round(p.value * 100) / 100, p.verdict[0], p.ratio == null ? '' : Math.round(p.ratio * 100) / 100]))
     : toExcel(`noi-dung-theo-${f.theo}`, [title, 'Số bài', 'Bài tốt', 'Lượt xem', 'Tin nhắn', 'Tin trên 1.000 xem', 'SĐT'], groups.map(x => [x.n, x.a.length, x.good, x.view, x.msg, x.rate == null ? '' : Math.round(x.rate * 100) / 100, x.leads])))
-  return <Body>{head}
+  return <Body>{head}{d.can_result && <HeadActions><Btn p onClick={() => setNhap(true)}>Nhập số bài đăng từ file</Btn></HeadActions>}{nhap && <NhapBai channel={f.kenh} onClose={() => setNhap(false)} />}
     <Kpis items={[{ label: 'Bài đã đăng', value: nf(all.length), sub: 'Đăng mấy kênh tính mấy bài' }, { label: 'Lượt xem', value: nf(sum(all, 'view')) }, { label: 'Tin nhắn', value: nf(sum(all, 'msg')), tone: 'bl' }, { label: 'SĐT mới từ bài', value: nf(sum(all, 'leads')), tone: 'bl', sub: 'Khách được chọn đến từ bài' }]} />
     {best && <div className="kh-note">Trụ cột <b>{best.n}</b> ra tin nhắn tốt nhất: {dec(best.rate, 2)} tin trên 1.000 lượt xem.</div>}
     {none > 0 && <div className="kh-note wa kh-fx"><span><b>{none} bài chưa nhập kết quả</b> nên chưa chấm được.</span>{f.theo === 'bai' && f.kq !== 'Chưa nhập số' && <span className="kh-r"><Btn s onClick={() => set({ kq: 'Chưa nhập số', kenh: '' })}>Xem các bài này</Btn></span>}</div>}

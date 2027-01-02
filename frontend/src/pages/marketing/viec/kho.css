@@ -6,3 +6,9 @@
 .kho .t { background: #f0fdf4; padding: 14px 40px 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; max-height: 190px; overflow: auto }
 .kho .b { padding: 13px 16px 14px; display: grid; gap: 3px; align-content: start } .kho .b .kh-lnk { font-weight: 600; color: inherit; text-align: left; overflow-wrap: anywhere }
 .kho article > span > .kh-ic { position: absolute; right: 6px; top: 6px; background: #ffffffd9 }
+.kho .v { position: relative } .kho .v i { position: absolute; left: 8px; bottom: 7px; background: #0f2044c7; color: #fff; font-style: normal; font-size: 12px; border-radius: 5px; padding: 1px 7px }
+.kho article.on { box-shadow: 0 0 0 2px var(--c1) } .kho.chon { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)) } .kho.chon article { box-shadow: 0 0 0 1px var(--ln) } .kho.chon article.on { box-shadow: 0 0 0 2px var(--c1) }
+.kho-c { position: absolute; left: 9px; top: 9px; width: 19px; height: 19px; accent-color: #6d28d9; cursor: pointer }
+.kho-m { display: flex; gap: 6px; align-items: center; min-width: 0 } .kho-m > .kh-mu { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.kho-d { display: grid; gap: 4px } .kho-d > span { display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.kho-b { position: sticky; bottom: 8px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0f204433, 0 0 0 1px var(--ln); padding: 10px 14px; z-index: 5 }

@@ -214,6 +214,15 @@ def _type_data(d, item):
     return {'steps': out, 'out': kind, 'detail': detail, 'brief': _flag({'brief': d.get('brief', old.get('brief', False))}, 'brief')}
 
 
+BOARDS = ('', 'tk', 'bd', 'tin', 'live')           # bảng riêng của kênh: từ khoá, bản đồ và đánh giá, tin gửi người quan tâm, livestream
+CHANNEL_BOARD = {'fb': 'live', 'tt': 'live', 'zl': 'tin', 'web': 'tk', 'gg': 'bd'}
+CHANNEL_KEEP = {'tt': 60}                         # TikTok Studio chỉ cho tải số mấy ngày gần nhất
+
+
+def _channel_more(code):
+    return {'board': CHANNEL_BOARD.get(code, ''), 'fans': code not in ('web', 'gg'), 'keep': CHANNEL_KEEP.get(code, 0)}
+
+
 def _channel_data(d, item):
     owner = d.get('owner')
     if owner is not None and (isinstance(owner, bool) or not isinstance(owner, int)
@@ -227,7 +236,17 @@ def _channel_data(d, item):
     sizes, known = {k: d.get(k, item.data.get(k, '') if item else '') or '' for k in ('size_anh', 'size_canh')}, {i.code for i in catalog_items('mkt_size')}
     if any(v and v not in known for v in sizes.values()):
         raise ValueError('Kích thước không còn trong danh mục.')
-    return {**sizes, 'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng'), 'sources': sources}
+    old = item.data if item else {}
+    board = d.get('board', old.get('board', '')) or ''
+    if board not in BOARDS:
+        raise ValueError('Bảng riêng không hợp lệ.')
+    fans = d.get('fans', old.get('fans', False))
+    if not isinstance(fans, bool):
+        raise ValueError('Lựa chọn không hợp lệ.')
+    keep = d.get('keep', old.get('keep', 0))
+    if isinstance(keep, bool) or not isinstance(keep, int) or not 0 <= keep <= 730:
+        raise ValueError('Số ngày lấy được số từ 0 đến 730.')
+    return {**sizes, 'board': board, 'fans': fans, 'keep': keep, 'owner': owner, 'target': _whole(d, 'target', 0, 999, 'Chỉ tiêu bài mỗi tháng'), 'sources': sources}
 
 
 # ---- chấm bài, bộ nội dung mẫu ----
@@ -553,7 +572,7 @@ KINDS = {
         _s('bs', 'Bác sĩ', '#9d174d', members=[], default=None, roles=['BS']),
         _s('ctv', 'Cộng tác viên', '#15803d', members=[], default=None, roles=['KHAC']),
     ), used=lambda i: _mkt('TaskStep', dept=i.code) + _mkt_types(lambda x: x['dept'] == i.code), has_color=True, clean_data=_dept_data),
-    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t, sources=CHANNEL_SOURCES.get(c, []), size_anh=CHANNEL_SIZE[c][0], size_canh=CHANNEL_SIZE[c][1]) for c, n, k, t in (
+    'mkt_channel': Kind('Kênh', tuple(_s(c, n, k, owner=None, target=t, sources=CHANNEL_SOURCES.get(c, []), size_anh=CHANNEL_SIZE[c][0], size_canh=CHANNEL_SIZE[c][1], **_channel_more(c)) for c, n, k, t in (
         ('fb', 'Facebook', '#1d4ed8', 20), ('tt', 'TikTok', '#5b21b6', 16), ('ig', 'Instagram', '#be185d', 12), ('yt', 'YouTube', '#b91c1c', 4),
         ('zl', 'Zalo OA', '#15803d', 8), ('web', 'Website', '#0f766e', 8), ('gg', 'Google', '#a16207', 4),
         ('threads', 'Threads', '#334155', 0), ('zalo_video', 'Zalo Video', '#0284c7', 0), ('lemon8', 'Lemon8', '#ca8a04', 0), ('x_twitter', 'X (Twitter)', '#111827', 0),
@@ -720,6 +739,9 @@ def seed_catalogs(sender=None, using='default', **kwargs):
         if 'size_anh' not in i.data:
             a, b = CHANNEL_SIZE.get(i.code, ('', ''))
             i.data = {**i.data, 'size_anh': a, 'size_canh': b}
+            i.save(using=using, update_fields=['data'])
+        if 'board' not in i.data:
+            i.data = {**i.data, **_channel_more(i.code)}
             i.save(using=using, update_fields=['data'])
     if CatalogItem.objects.using(using).filter(kind='expense').exists() and not CatalogItem.objects.using(using).filter(kind='expense', code='nap_ads').exists():
         CatalogItem.objects.using(using).create(kind='expense', code='nap_ads', name='Nạp tài khoản quảng cáo', is_system=True, order=50, data={})

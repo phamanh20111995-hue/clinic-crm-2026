@@ -31,7 +31,7 @@ def _provider(kind):
 
 
 def _row(kind, p, c):
-    base = {'kind': kind, 'name': p.name, 'gives': p.gives, 'without': p.without, 'steps': p.steps, 'open': p.check is not None, 'status': c.status if c else ''}
+    base = {'kind': kind, 'name': p.name, 'gives': p.gives, 'without': p.without, 'steps': p.steps, 'open': p.check is not None, 'ids': p.ids, 'what': 'fanpage' if p.into == 'posts' else 'tài khoản quảng cáo', 'status': c.status if c else ''}
     if c is None:
         return base
     return {**base, 'accounts': c.config.get('account_names', []), 'times': c.config.get('times', 4), 'back': c.config.get('back', 3), 'since': c.since, 'expires_on': c.expires_on,
@@ -40,7 +40,7 @@ def _row(kind, p, c):
 
 def _all():
     have = {c.kind: c for c in Connection.objects.all()}
-    names = {**{k: p.name for k, p in PROVIDERS.items()}, 'drive_kh': 'Google Drive, ảnh khách'}
+    names = {**{k: p.name for k, p in PROVIDERS.items()}, 'drive_kh': 'Google Drive, ảnh khách', 'drive_kho': 'Google Drive, kho tư liệu'}
     return {'rows': [_row(k, p, have.get(k)) for k, p in PROVIDERS.items()],
             'logs': [{'id': x.pk, 'name': names.get(x.kind, x.kind), 'ok': x.ok, 'text': x.text, 'by': x.by.display_name if x.by else '', 'at': x.created_at} for x in SyncLog.objects.select_related('by')[:60]]}
 
@@ -61,6 +61,13 @@ def _token(kind, d):
     return old or fail('Dán mã truy cập.')
 
 
+def _check(p, token, ids=None):
+    if not p.ids:
+        return p.check(token)
+    ids = [x for x in (str(i).strip() for i in (ids if isinstance(ids, list) else [])) if x.isdigit() and 5 <= len(x) <= 25]
+    return p.check(token, ids[:50])
+
+
 def _day(raw, what):
     try:
         return date.fromisoformat(raw) if raw else None
@@ -75,7 +82,7 @@ def connection_action(request, kind, action):
     p, user, d = _provider(kind), request.user, request.data
     if action == 'check':
         try:
-            return Response(p.check(_token(kind, d)))
+            return Response(_check(p, _token(kind, d), d.get('ids')))
         except ConnectError as e:
             fail(str(e))
     if action == 'save':
@@ -104,14 +111,14 @@ def _save(kind, p, user, d):
     if d.get('times') not in TIMES or d.get('back') not in BACK:
         fail('Chọn số lần lấy và số ngày lấy lại.')
     if not isinstance(picked, list) or not picked:
-        fail('Chọn ít nhất một tài khoản quảng cáo.')
+        fail(f'Chọn ít nhất một {"fanpage" if p.into == "posts" else "tài khoản quảng cáo"}.')
     try:
-        names = {a['id']: a for a in p.check(token)['accounts']}
+        names = {a['id']: a for a in _check(p, token, picked)['accounts']}
     except ConnectError as e:
         fail(str(e))
     if any(a not in names for a in picked):
-        fail('Có tài khoản quảng cáo mã này không xem được.')
-    wrong = [names[a]['name'] for a in picked if names[a].get('currency') not in ('', 'VND')]
+        fail('Có mục đã chọn mà mã này không xem được.')
+    wrong = [names[a]['name'] for a in picked if names[a].get('currency') not in ('', None, 'VND')]
     if wrong:
         fail(f'{", ".join(wrong)} không tính bằng tiền Việt nên chưa lấy được.')
     since, ends, today = _day(d.get('since'), 'Ngày bắt đầu lấy'), _day(d.get('expires_on'), 'Ngày hết hạn'), timezone.localdate()

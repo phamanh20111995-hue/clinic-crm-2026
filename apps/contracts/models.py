@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 class Contract(models.Model):
     contract_no = models.CharField(max_length=20, unique=True)
     customer = models.ForeignKey('customers.Customer', on_delete=models.CASCADE, related_name='contracts')
@@ -113,6 +114,8 @@ class TreatmentCourse(models.Model):
     service = models.ForeignKey('services.Service', on_delete=models.PROTECT, related_name='courses')
     so_buoi = models.PositiveIntegerField(default=0, help_text='Tong so buoi mua cho dich vu nay')
     note = models.TextField(blank=True)
+    valid_months = models.PositiveSmallIntegerField(default=0, help_text='So thang dung duoc, chep tu dich vu luc duyet don. 0 = khong het han')
+    expires_on = models.DateField(null=True, blank=True, help_text='Ngay cuoi con dung duoc (contracts/expiry.py)')
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -135,7 +138,17 @@ class TreatmentCourse(models.Model):
         return ('pending_kt', 'approved') if get_setting('appt.session_usable') == 'submitted' else ('approved',)
 
     @property
+    def expired(self):
+        return bool(self.expires_on) and self.expires_on < timezone.localdate()
+
+    @property
     def usable(self):
+        """Trừ buổi được ngay: đơn hợp lệ và gói chưa hết hạn (hết hạn chỉ nhắc hay chặn: cài đặt 'pack.expired')."""
+        from apps.cauhinh.services import get_setting
+        return self.order_ok and not (self.expired and get_setting('pack.expired') == 'chan')
+
+    @property
+    def order_ok(self):
         from apps.cauhinh.services import get_setting
         c = self.contract
         if self.is_deleted or c.is_deleted or c.approval_status not in self.usable_statuses():
@@ -144,7 +157,12 @@ class TreatmentCourse(models.Model):
 
     @property
     def buoi_con_lai(self):
-        return max(0, self.so_du - self.locked) if self.usable else 0
+        """Buổi dùng được ngay. Gói hết hạn bị chặn thì là 0, số buổi khách còn xem ở con_lai."""
+        return self.con_lai if self.usable else 0
+
+    @property
+    def con_lai(self):
+        return max(0, self.so_du - self.locked) if self.order_ok else 0
 
     @property
     def locked(self):
@@ -199,6 +217,8 @@ class SessionAdjustment(models.Model):
     STATUS_CHOICES = [('pending', 'Chờ duyệt'), ('approved', 'Đã duyệt'), ('rejected', 'Từ chối'), ('withdrawn', 'Đã rút')]
     course = models.ForeignKey('TreatmentCourse', on_delete=models.PROTECT, related_name='adjustments')
     change = models.IntegerField()
+    old_expiry = models.DateField(null=True, blank=True)
+    new_expiry = models.DateField(null=True, blank=True, help_text='Co ngay nay la phieu gia han, change = 0')
     reason = models.CharField(max_length=255)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='session_adjustments')
     clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.SET_NULL, related_name='session_adjustments')
@@ -219,12 +239,16 @@ class SessionAdjustment(models.Model):
     def code(self):
         return f'DC-{self.pk:05d}' if self.pk else 'DC'
 
+    @property
+    def what(self):
+        return f'dùng tới {self.new_expiry:%d/%m/%Y}' if self.new_expiry else f'{self.change:+d} buổi'
+
 
 class SessionEntry(models.Model):
     """So buoi: moi lan cong / tru mot dong. Chi ghi qua contracts/ledger.py, khong sua, khong xoa."""
     KIND_CHOICES = [
         ('mua', 'Mua'), ('dung', 'Dùng'), ('hoan_buoi', 'Trả lại buổi'), ('dieu_chinh', 'Điều chỉnh'),
-        ('thu_hoi', 'Thu hồi do hoàn tiền'), ('huy', 'Huỷ đơn'),
+        ('thu_hoi', 'Thu hồi do hoàn tiền'), ('huy', 'Huỷ đơn'), ('gia_han', 'Gia hạn'),
     ]
     course = models.ForeignKey('TreatmentCourse', on_delete=models.PROTECT, related_name='entries')
     kind = models.CharField(max_length=12, choices=KIND_CHOICES)

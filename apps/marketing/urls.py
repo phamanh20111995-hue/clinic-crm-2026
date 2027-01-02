@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import asks, assets, bulk, campaigns, importer, quality, hire_views, lead_views, plan_views, report_views, seed_chats, seeding, views, work_views
+from . import asks, assets, boards, bulk, campaigns, drive, hire_views, importer, lead_views, plan_views, posts, quality, report_views, seed_chats, seeding, views, work_views
 
 urlpatterns = [
     path('team/', views.team_view),
@@ -17,6 +17,14 @@ urlpatterns = [
     path('ads/', quality.ads_view),
     path('ads/<int:pk>/', quality.ad_view),
     path('posts/', quality.posts_view),
+    path('posts/import/', posts.import_view),
+    path('posts/import/<int:pk>/', posts.import_item),
+    path('drive/', drive.drive_view),
+    path('drive/pull/', drive.pull_view),
+    path('drive/mails/', drive.mails_view),
+    path('drive/mails/<int:pk>/', drive.mail_view),
+    path('drive/folders/<int:pk>/', drive.folder_view),
+    path('drive/<str:action>/', drive.drive_view),
     path('media/', quality.media_view),
     path('meeting/', quality.meeting_view),
     path('decisions/', quality.decisions_view),
@@ -42,11 +50,17 @@ urlpatterns = [
     path('ads-report/', report_views.ads_view),
     path('expenses/', report_views.expenses_view),
     path('channels/', work_views.channels_view),
+    path('channels/rows/<int:pk>/', boards.row_view),
+    path('channels/<str:code>/rows/', boards.rows_view),
+    path('channels/<str:code>/stop/', boards.stop_view),
+    path('channels/<str:code>/fans/', boards.fans_view),
+    path('channels/<str:code>/words/', boards.words_view),
     path('capacity/', work_views.capacity_view),
     path('shoots/', work_views.shoots_view),
     path('shoots/check/', work_views.check_view),
     path('shoots/<int:pk>/', work_views.shoot_view),
     path('assets/', assets.assets_view),
+    path('assets/arrange/', assets.arrange_view),
     path('assets/<int:pk>/', assets.asset_view),
     path('assets/<int:pk>/<str:action>/', assets.asset_action),
     path('replies/', assets.replies_view),

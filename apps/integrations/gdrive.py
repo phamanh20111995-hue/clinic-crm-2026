@@ -181,6 +181,13 @@ class Drive:
         """Luồng đọc file. part: 'bytes=0-1023' khi chỉ cần một đoạn."""
         return self.call('GET', f'files/{pk}', headers={'Range': part} if part else None, raw=True, timeout=300, alt='media', supportsAllDrives='true')
 
+    def picture(self, link):
+        """Ảnh xem nhanh Google tạo sẵn. Chỉ gửi mã phiên cho máy chủ của Google."""
+        host = urllib.parse.urlsplit(link).hostname or ''
+        if not link.startswith('https://') or not host.endswith(('.googleusercontent.com', '.google.com')):
+            raise ConnectError('Link ảnh xem nhanh không đúng.')
+        return self.call('GET', re.sub(r'=s\d+$', '=s800', link), raw=True)
+
     def start_token(self, drive):
         return self.call('GET', 'changes/startPageToken', driveId=drive, supportsAllDrives='true')['startPageToken']
 

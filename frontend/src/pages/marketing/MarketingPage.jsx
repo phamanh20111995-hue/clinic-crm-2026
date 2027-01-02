@@ -27,6 +27,8 @@ import LichQuay from './viec/LichQuay'
 import CuaToi, { VongDuyet } from './viec/CuaToi'
 import { NewTask } from './viec/TaoViec'
 import { MktProvider, useMkt } from './viec/shared'
+import KhoAnh from '../anh/KhoAnh'
+import KhoMkt from '../anh/KhoMkt'
 import TaskDrawer from './viec/TaskDrawer'
 import YeuCau from './viec/YeuCau'
 
@@ -57,7 +59,10 @@ function Screen() {
   // Nhập chi phí có ba phần: bảng theo ngày, chi phí khác, đối chiếu. Người chạy quảng cáo chỉ có phần đầu
   const part = can('mkt.plan') && ['khac', 'dc'].includes(params.get('phan')) ? params.get('phan') : ''
   const costTabs = can('mkt.plan') && <Seg label="Phần chi phí" value={part} onChange={phan => setParams({ tab: 'nhap', ...(params.get('thang') && { thang: params.get('thang') }), ...(phan && { phan }) })} options={[['', 'Quảng cáo theo ngày'], ['khac', 'Chi phí khác'], ['dc', 'Đối chiếu kế toán']]} />
-  if (want === 'anhkhach') return <Navigate to="/anh-khach?kieu=cap" replace />
+  // Kho tư liệu: tư liệu Marketing, ảnh khách đã mua liệu trình, cặp trước sau khách đã cho đăng
+  const khoXem = [['', 'Tư liệu'], can('photos.all') && ['khach', 'Ảnh khách'], can('photos.library', 'photos.approve') && ['cap', 'Cặp trước sau để đăng']].filter(Boolean), nhin = khoXem.some(x => x[0] === params.get('nhin')) ? params.get('nhin') : ''
+  const khoTabs = khoXem.length > 1 && <div><Seg label="Xem trong kho" value={nhin} onChange={x => setParams({ tab: 'kho', ...(x && { nhin: x }) })} options={khoXem} /></div>
+  if (want === 'anhkhach') return <Navigate to="/marketing?tab=kho&nhin=cap" replace />
   if (want === 'seeding') return <Navigate to="/seeding?tab=bai" replace />
   const accepting = form && typeof form === 'object'
   return (
@@ -78,7 +83,7 @@ function Screen() {
       {tab === 'calendar' && <LichDang onNew={can('mkt.create') ? () => setForm('viec') : undefined} />}
       {tab === 'kenh' && <CacKenh />}
       {tab === 'lichquay' && <LichQuay />}
-      {tab === 'kho' && <KhoTuLieu />}
+      {tab === 'kho' && (nhin === 'khach' ? <KhoAnh dau={khoTabs} /> : nhin === 'cap' ? <KhoMkt dau={khoTabs} moKho={tl => setParams({ tab: 'kho', tl })} /> : <KhoTuLieu dau={khoTabs} />)}
       {tab === 'freelancer' && <CongTacVien />}
       {tab === 'congsuat' && <CongSuat />}
       {tab === 'duyet' && <VongDuyet />}

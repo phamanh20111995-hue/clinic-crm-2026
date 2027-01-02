@@ -23,8 +23,8 @@ def idle(v):
     old = {c for c, d in seen.items() if d[-1] <= limit and c not in ahead}
     left = {}
     for k in TreatmentCourse.objects.filter(customer__in=old, is_deleted=False, contract__approval_status='approved', contract__is_deleted=False).select_related('contract', 'customer').prefetch_related('contract__refunds', 'contract__payments', 'contract__applied_deposits').annotate(du=Sum('entries__change')):
-        n = (k.so_du if k.du is None else k.du) - k.locked          # như TreatmentCourse.buoi_con_lai, cộng sẵn để không hỏi từng gói
-        if n > 0 and k.usable:
+        n = (k.so_du if k.du is None else k.du) - k.locked          # như TreatmentCourse.con_lai, cộng sẵn để không hỏi từng gói
+        if n > 0 and k.order_ok:
             left.setdefault(k.customer, [0])[0] += n
     return sorted(((c, n[0], seen[c.pk][-1]) for c, n in left.items()), key=lambda x: x[2])
 

@@ -52,11 +52,14 @@ def run(pk, user=None):
             since = min(since, c.since or since)
         elif timezone.localtime(c.last_ok).date() < since:
             since = timezone.localtime(c.last_ok).date()               # nghỉ mấy hôm thì lấy bù
-        rows = [r for a in c.config.get('accounts', []) for r in p.fetch(token, a, since, today)]
-        with transaction.atomic():
-            s = campaigns.ingest(p.platform, rows, source='api')
-            campaigns.fill_idle(p.platform, since, today - timedelta(days=1))
-        text = f'{s["campaigns"]} chiến dịch, từ {since:%d/%m} đến {today:%d/%m}' + (f', {s["new"]} chiến dịch mới' if s['new'] else '')
+        if p.into == 'posts':
+            text = _posts(p, c, token, since, today)
+        else:
+            rows = [r for a in c.config.get('accounts', []) for r in p.fetch(token, a, since, today)]
+            with transaction.atomic():
+                s = campaigns.ingest(p.platform, rows, source='api')
+                campaigns.fill_idle(p.platform, since, today - timedelta(days=1))
+            text = f'{s["campaigns"]} chiến dịch, từ {since:%d/%m} đến {today:%d/%m}' + (f', {s["new"]} chiến dịch mới' if s['new'] else '')
         Connection.objects.filter(pk=pk).update(status=Connection.ON, error='', last_ok=timezone.now(), running_since=None)
         note(c.kind, True, text, user)
         return True, text
@@ -71,6 +74,29 @@ def run(pk, user=None):
         if first_loss:
             notify_event('mkt_connect', f'Mất kết nối {p.name}', body=f'{text} Trong lúc chờ thì nhập tay hoặc nhập từ file.')
         return False, text
+
+
+def _posts(p, c, token, since, today):
+    """Số từng bài và người theo dõi. Nhiều trang cùng một kênh thì người theo dõi cộng lại."""
+    from apps.cauhinh.services import catalog_items
+    from apps.marketing import boards, posts
+    rows, fans, done, miss = {}, {}, 0, 0
+    for a in c.config.get('accounts', []):
+        d = p.fetch(token, a, since, today)
+        for ch, l in d['posts'].items():
+            rows.setdefault(ch, []).extend(l)
+        for ch, n in d['fans'].items():
+            if n is not None:
+                fans[ch] = fans.get(ch, 0) + n
+    on = {i.code: i for i in catalog_items('mkt_channel') if i.is_active}
+    for ch, l in rows.items():
+        if ch in on and l:
+            n, x = posts.take(ch, l)
+            done, miss = done + n, miss + x
+    for ch, n in fans.items():
+        if ch in on and on[ch].data.get('fans'):
+            boards.save_fans(ch, today.replace(day=1), n)
+    return f'{done} bài có số' + (f', {miss} bài không có trong kế hoạch' if miss else '')
 
 
 def warn_expiry():

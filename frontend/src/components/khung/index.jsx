@@ -184,10 +184,11 @@ export function Drawer({ label, head, foot, onClose, children }) {
 export const O_LAI = Symbol('o lai')
 export function Modal({ title, onClose, onSubmit, submitText = 'Lưu', danger, ready = true, extra, alt, width, children }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  useEsc(() => { if (!busy) onClose() })
+  const hop = useRef(null)
+  useEsc(() => { if (!busy && [...document.querySelectorAll('.kh-ov.m')].at(-1) === hop.current) onClose() })      // nhiều hộp chồng nhau thì chỉ đóng hộp trên cùng
   const run = async fn => { setBusy(true); setErr(''); try { if ((await fn()) === O_LAI) setBusy(false); else onClose() } catch (x) { setErr(errText(x)); setBusy(false) } }
   const go = e => { e.preventDefault(); e.stopPropagation(); if (!busy && ready) run(onSubmit) }
-  return <div className="kh kh-ov m"><form className="kh-md" style={width ? { width: `min(${width}px, 100%)` } : undefined} role="dialog" aria-modal="true" aria-label={title} noValidate onSubmit={go}>
+  return <div ref={hop} className="kh kh-ov m"><form className="kh-md" style={width ? { width: `min(${width}px, 100%)` } : undefined} role="dialog" aria-modal="true" aria-label={title} noValidate onSubmit={go}>
     <header><h2>{title}</h2><button type="button" className="kh-ic kh-r" aria-label="Đóng" onClick={onClose}><IconX size={18} /></button></header>
     <div className="b">{children}{err && <div role="alert" className="kh-err">{err}</div>}</div>
     <footer>{alt && <Btn style={{ marginRight: 'auto' }} disabled={busy || !alt[2]} onClick={() => run(alt[1])}>{alt[0]}</Btn>}{extra}<Btn onClick={onClose}>Đóng</Btn>{onSubmit && <button className={`kh-btn ${danger ? 'd' : 'p'}`} disabled={busy || !ready}>{busy ? 'Đang lưu…' : submitText}</button>}</footer></form></div>

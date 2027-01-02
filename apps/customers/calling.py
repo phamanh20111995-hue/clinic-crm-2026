@@ -226,9 +226,9 @@ def _sale(base, hen, user, who, now):
 
 
 CARE = [('gap', 'Phản ứng, khiếu nại', 'rd', ('complaint', 'react')), ('hoi', 'Hỏi lại sau khiếu nại', 'vi', ('again',)), ('lo', 'Lỡ hẹn', 'rd', ('missed',)), ('tham', 'Hỏi thăm sau buổi', 'bl', ('care', 'review')),
-        ('lich', 'Nhắc đặt lịch', 'wa', ('book', 'callback', 'winback')), ('roi', 'Nguy cơ rơi', 'rd', ('risk',)), ('het', 'Sắp hết gói', 'vi', ('low',))]
+        ('lich', 'Nhắc đặt lịch', 'wa', ('book', 'callback', 'winback')), ('han', 'Gói sắp hết hạn', 'rd', ('expire',)), ('roi', 'Nguy cơ rơi', 'rd', ('risk',)), ('het', 'Sắp hết gói', 'vi', ('low',))]
 CARE_TEXT = {'complaint': 'Xử lý khiếu nại gấp', 'react': 'Hỏi phản ứng sau khi làm', 'missed': 'Lỡ hẹn, gọi lại', 'review': 'Hỏi đánh giá, mời mua tiếp', 'book': 'Nhắc đặt lịch',
-             'callback': 'Gọi theo hẹn', 'winback': 'Mời quay lại làm tiếp', 'care': 'Hỏi thăm sau buổi', 'risk': 'Nguy cơ rơi, lâu chưa đến', 'low': 'Sắp hết gói'}
+             'callback': 'Gọi theo hẹn', 'winback': 'Mời quay lại làm tiếp', 'care': 'Hỏi thăm sau buổi', 'risk': 'Nguy cơ rơi, lâu chưa đến', 'low': 'Sắp hết gói', 'expire': 'Gói sắp hết hạn'}
 
 
 def care_of(c, today=None):
@@ -236,7 +236,9 @@ def care_of(c, today=None):
     from . import care
     f = care.compute_care_flag(c, today)
     k = 'react' if f['label'] == 'Hoi phan ung sau khi lam' else f['kind']
-    t = f.get('touch')
+    t, p = f.get('touch'), f.get('pack')
+    if p:
+        return k, f'{p["name"]} {"đã hết hạn" if p["expired"] else "hết hạn"} {p["until"]:%d/%m}, còn {p["left"]} buổi'
     return k, f'{"Hỏi đánh giá, mời mua tiếp" if k == "review" else "Hỏi thăm"}, mốc {t["name"]}' + ({'tin': ', nhắn tin', 'lich': ', nhắc đặt lịch'}.get(t['way'], '')) if t else CARE_TEXT.get(k, '')
 
 
@@ -285,7 +287,7 @@ def detail(user, dept, pk):
     ahead = c.appointments.filter(scheduled_at__date__gte=today).exclude(status__in=('cancelled', 'done', 'chua_chot')).order_by('scheduled_at').first()
     done = c.appointments.filter(status='done').order_by('-scheduled_at').first()
     courses = list(c.treatment_courses.filter(is_deleted=False))
-    total, left = sum(int(x.so_buoi or 0) for x in courses), sum(x.buoi_con_lai for x in courses)
+    total, left = sum(int(x.so_buoi or 0) for x in courses), sum(x.con_lai for x in courses)
     sees_debt = customer_in_scope(user, c, scope(user, 'customers.view_debt'))
     hen = open_callbacks(dept).filter(customer=c).first()
     react = c.appointments.filter(status='done').exclude(reaction='').order_by('-scheduled_at').first() if dept == 'cskh' else None

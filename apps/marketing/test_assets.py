@@ -80,7 +80,10 @@ class AssetTests(C2Base):
     def test_expired_photo_blocks_publishing(self):
         t = self.new()
         a = self.asset(has_customer=True, consent_until=(timezone.localdate() - timedelta(days=1)).isoformat())
+        self.call('viet', 'post', f"tasks/{t['id']}/sources/", {'items': [{'asset': a['id']}]}, 400)      # đã hết hạn thì không lấy vào bài được
+        Asset.objects.filter(pk=a['id']).update(consent_until=timezone.localdate() + timedelta(days=9))
         src = self.call('viet', 'post', f"tasks/{t['id']}/sources/", {'items': [{'asset': a['id']}]})['sources'][-1]['id']
+        Asset.objects.filter(pk=a['id']).update(consent_until=timezone.localdate() - timedelta(days=1))   # hết hạn sau khi đã gắn
         self.call('viet', 'delete', f"assets/{a['id']}/", code=400)
         for who in ('viet', 'anh', 'lead'):
             t = self.go(who, t)

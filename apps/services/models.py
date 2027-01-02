@@ -17,6 +17,7 @@ class Service(models.Model):
     aftercare = models.TextField(blank=True, default='', help_text='Huong dan cham soc tai nha, in cho khach cam ve')
     tax_group = models.CharField(max_length=40, blank=True, default='', help_text="Ma danh muc 'tax_group'. Trong = theo cai dat 'tax.default'")
     photo_set = models.CharField(max_length=40, blank=True, default='', help_text="Ma bo goc chup (danh muc 'photo_set'). Trong = bo mac dinh, '-' = khong can chup")
+    valid_months = models.PositiveSmallIntegerField(default=0, help_text='Goi mua xong dung trong may thang. 0 = khong het han')
     is_active = models.BooleanField(default=True)
     class Meta: verbose_name='Dịch vụ'
     def __str__(self): return self.name

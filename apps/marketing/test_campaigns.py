@@ -231,7 +231,7 @@ class ConnectTests(CampBase):
 
     def test_only_owner(self):
         self.api('lead', 'get', '', code=403)
-        self.assertEqual([r['open'] for r in self.api('chu', 'get', '')['rows']][:2], [True, False])
+        self.assertEqual([r['open'] for r in self.api('chu', 'get', '')['rows']], [True, True, True, False, False, False])
         self.api('chu', 'post', 'tt_ads/check/', {'token': 'x'}, 400)
 
     def test_connect_and_first_pull(self):

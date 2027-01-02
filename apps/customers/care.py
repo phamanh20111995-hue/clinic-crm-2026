@@ -2,8 +2,13 @@ from datetime import timedelta
 
 from django.db.models import Q
 from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from apps.cauhinh.services import get_setting
+
+from .access import get_viewable_customer
 
 DEFAULT_CARE = (1, 14, 21)
 
@@ -91,10 +96,12 @@ def last_session(customer):
             .order_by('-date').first())
 
 def compute_care_flag(customer, today=None):
+    from apps.contracts.expiry import expiring
     if today is None:
         today = timezone.localdate()
     cs = customer.care_status
-    remain = get_buoi_con_lai(customer)
+    packs = courses(customer)
+    remain = sum(c.con_lai for c in packs)          # gói hết hạn vẫn là buổi của khách, phải gọi
 
     sess = last_session(customer)
     last_treat = sess.date if sess else None
@@ -151,8 +158,11 @@ def compute_care_flag(customer, today=None):
     # hoi tham sau buoi ke ca khi da co lich buoi sau
     if touch:
         return {'kind': 'care', 'label': f'Goi cham soc ({days}d)', 'touch': touch}
-    if has_upcoming:
+    near = expiring(packs, today)
+    if has_upcoming and not (near and near[0].expired):
         return {'kind': 'ok', 'label': 'Da co lich'}
+    if near:
+        return {'kind': 'expire', 'label': 'Goi sap het han', 'pack': {'name': near[0].service.name, 'left': near[0].con_lai, 'until': near[0].expires_on, 'expired': near[0].expired}}
     if remain > 0 and days is not None and days >= risk_d:
         return {'kind': 'risk', 'label': f'Qua han {days}d'}
     done = customer.appointments.filter(status='done').order_by('-scheduled_at').first()      # khach bao khong can hen thi khong nhac, qua han moi bao
@@ -161,3 +171,13 @@ def compute_care_flag(customer, today=None):
     if 0 < remain <= get_setting('care.low_sessions'):
         return {'kind': 'low', 'label': f'Sap het goi ({remain})'}
     return {'kind': 'ok', 'label': 'OK'}
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def care_view(request, pk):
+    """GET /api/customers/<id>/care/: đường mốc hỏi thăm sau buổi gần nhất, cho hồ sơ khách."""
+    customer = get_viewable_customer(request.user, pk)
+    if not customer:
+        return Response({'detail': 'Không tìm thấy khách hàng.'}, status=404)
+    return Response({'timeline': timeline(customer)})

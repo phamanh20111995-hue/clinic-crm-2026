@@ -457,7 +457,7 @@ def holdings(user):
     from apps.cauhinh.models import CatalogItem
     from apps.customers.models import Customer
     from apps.inbox.models import Conversation
-    from apps.marketing.models import Plan, PlanLine, SeedAccount, SeedChat, Shoot, TaskStep
+    from apps.marketing.models import DriveMail, Plan, PlanLine, SeedAccount, SeedChat, Shoot, TaskStep
     out, now, today = [], timezone.now(), timezone.localdate()
 
     def add(key, label, unit, qs, field, roles, later='Để trống, giao sau'):
@@ -477,6 +477,7 @@ def holdings(user):
     add('quay_bs', 'Buổi quay sắp tới (bác sĩ)', 'buổi', Shoot.objects.filter(doctor=user, cancelled=False, start__gte=now), 'doctor', ('BS',))
     add('quay', 'Buổi quay sắp tới (người quay)', 'buổi', Shoot.objects.filter(crew=user, cancelled=False, start__gte=now), 'crew', mkt_roles)
     seeders = ('SEEDING', 'LEAD_SEEDING')
+    add('mail_kho', 'Mail giữ tư liệu trên Drive', 'mail', DriveMail.objects.filter(keeper=user, is_active=True), 'keeper', mkt_roles)
     add('seed_nick', 'Nick seeding phụ trách', 'nick', SeedAccount.objects.filter(owner=user), 'owner', seeders)
     add('seed_chat', 'Khách đang nhắn nick', 'khách', SeedChat.objects.filter(user=user, step__in=SeedChat.OPEN), 'user', seeders)
     add('hoi_thoai', 'Hội thoại Trực page đang mở', 'hội thoại', Conversation.objects.filter(user=user).exclude(status=Conversation.DONE), 'user', team['truc_page'])

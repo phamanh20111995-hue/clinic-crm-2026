@@ -131,7 +131,7 @@ def options_view(request):
         orders = c.contracts.filter(is_deleted=False, approval_status='approved').order_by('-pk') if can(user, 'refunds.create') else []
         return Response({'id': c.pk, 'name': c.full_name, 'open': [{'id': x.pk, 'code': x.code} for x in c.complaints.filter(kind='khieu_nai', deleted_at__isnull=True).exclude(status='xong')],
                          'visits': [{'id': a.pk, 'at': a.scheduled_at, 'services': K.service_names(a), 'people': [u.display_name for u in K.people_of(a)]} for a in visits],
-                         'courses': [{'id': x.pk, 'name': x.service.name, 'left': x.buoi_con_lai, 'contract': x.contract.contract_no} for x in courses],
+                         'courses': [{'id': x.pk, 'name': x.service.name, 'left': x.con_lai, 'contract': x.contract.contract_no} for x in courses],
                          'orders': [{'id': x.pk, 'no': x.contract_no} for x in orders]})
     from django.db.models import Count
     held = dict(Complaint.objects.filter(deleted_at__isnull=True, assignee__isnull=False).exclude(status='xong').order_by().values_list('assignee').annotate(n=Count('pk')))

@@ -16,6 +16,7 @@ from .debt import default_due
 from .payment_api import build_installment
 from apps.cauhinh.period import in_period
 from apps.audit.services import log
+from . import expiry
 from .ledger import close_contract, open_contract
 from .verify import initial_status
 from apps.quyen.services import can, contract_q, customer_q, scope
@@ -137,6 +138,7 @@ def approve_contract(request, pk):
         contract.due_date = contract.due_date or default_due(contract, timezone.localdate())
         contract.save()
         open_contract(contract, None)          # don gui duyet truoc khi co so thi nap so luc nay
+        expiry.start(contract)
         log(request.user, 'contract.approve', contract, summary=f'Duyệt đơn {contract.contract_no}')
 
         # Chuyển KH vào hàng chờ CSKH hoặc đang chăm sóc nếu đã phân CSKH

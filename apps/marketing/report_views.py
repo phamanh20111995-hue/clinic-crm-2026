@@ -181,6 +181,14 @@ def todos(month, user, book, lines):
         add('rd', 'Hết hạn dùng ảnh', ', '.join(a.name for a in dead[:4]) + (f' và {len(dead) - 4} tư liệu khác' if len(dead) > 4 else ''), tab='kho', loc='han')
     if soon:
         add('wa', 'Sắp hết hạn dùng ảnh', ', '.join(f'{a.name} ({a.consent_until:%d/%m})' for a in soon[:4]), tab='kho', loc='han')
+    from . import boards, drive
+    for ch, name, n in boards.waiting():
+        add('rd', 'Đánh giá', f'{name}: {n} đánh giá chưa trả lời trên {catalog_name("mkt_channel", ch)}', tab='kenh', k=ch)
+    for m in drive.brief()['mails']:
+        if m['on'] and m['lost_at']:
+            add('rd', 'Kho tư liệu', f'{m["mail"]} mất quyền xem trên Drive', tab='kho')
+        elif m['on'] and m['keeper_off']:
+            add('wa', 'Kho tư liệu', f'{m["mail"]} chưa có người giữ' + (f', {m["keeper"]} đã nghỉ' if m['keeper'] else ''), tab='kho')
     for p in Program.objects.filter(is_active=True, long_term=False, end__lt=today)[:5]:
         add('wa', 'Đã hết ngày', f'{p.name} kết thúc {p.end:%d/%m}. Ngưng và ghi bài học', tab='cd', ct=str(p.pk))
     n = Decision.objects.filter(done_at__isnull=True, due__lt=today).count()

@@ -18,7 +18,7 @@ from apps.integrations.sync import kick
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
-from . import flow
+from . import drive, flow
 from .flow import Team, fail
 from .planning import plans_waiting
 from .quality import PERCENT, RESULT, decision_row, my_decisions
@@ -76,6 +76,7 @@ def _full(request, pk, team, status=200):
 @permission_classes([IsAuthenticated])
 def team_view(request):
     """Bộ phận, người thuộc bộ phận và số việc đang chờ mình."""
+    drive.kick()
     kick()                                              # tới giờ thì lấy số quảng cáo ở luồng riêng
     flow.remind()
     user, team = request.user, Team()
@@ -404,10 +405,14 @@ def _act_channel(t, request, team, d):
         if new['avg'] and new['len'] and new['avg'] > new['len']:
             fail('Xem trung bình dài hơn cả video, kiểm tra lại.')
         new = {k: v for k, v in new.items() if v is not None}
+        if new and {k: old.get(k) for k in RESULT} == {k: new.get(k) for k in RESULT}:
+            return
+        if new:
+            new['at'] = timezone.localdate().isoformat()
         t.results = {**{k: v for k, v in t.results.items() if k != ch}, **({ch: new} if new else {})}
         t.save(update_fields=['results'])
         if new != old:
-            log(user, 'mkt.result', t, summary=f'Nhập kết quả {name}', changes={name: [old or None, new or None]})
+            log(user, 'mkt.result', t, summary=f'Nhập kết quả {name}', changes={name: [{k: v for k, v in old.items() if k in RESULT} or None, {k: v for k, v in new.items() if k in RESULT} or None]})
         return
     if t.status not in t.OPEN:
         fail('Việc này đã đóng.')

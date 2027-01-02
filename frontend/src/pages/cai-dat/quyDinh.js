@@ -58,6 +58,12 @@ export const HOA_HONG = [
   ] },
 ]
 
+export const HAN_GOI = { title: 'Hạn dùng gói', Icon: IconCoins, rows: [
+  ['pack.from', 'Hạn dùng tính từ', 'Áp cho đơn duyệt từ lúc đổi trở đi.', [['mua', 'Ngày duyệt đơn'], ['dau', 'Buổi làm đầu tiên']]],
+  ['pack.expired', 'Gói hết hạn mà khách còn buổi', 'Chặn thì phải gia hạn mới đặt lịch, trừ buổi được. Buổi của khách không mất.', [['chan', 'Chặn, phải gia hạn'], ['nhac', 'Chỉ nhắc, vẫn làm được']]],
+  ['pack.warn', 'Báo sắp hết hạn trước', 'Khách lên danh sách gọi của CSKH. Để 0 thì không báo.', { min: 0, max: 180, unit: 'ngày' }],
+] }
+
 export const HUY_HOAN = [
   { title: 'Huỷ đơn', Icon: IconArrowBackUp, rows: [
     ['sell.cancel_unused', 'Chỉ huỷ được đơn khi khách chưa làm buổi nào', 'Tắt thì huỷ được cả đơn đã làm vài buổi, buổi còn lại bị thu hồi. Đơn đã giao hàng thì khách phải trả lại hàng.'],
@@ -141,6 +147,7 @@ export const MARKETING = [
   ] },
   { title: 'Kho tư liệu', Icon: IconListCheck, rows: [
     ['mkt.asset_auto', 'Bài đăng xong tự vào kho', 'Lấy bản nộp cuối. Bài chưa nộp file hoặc link nào thì bỏ qua.'],
+    ['mkt.drive_gap', 'Mấy phút xem Google Drive một lần', 'Chỉ dùng khi đã nối Drive kho tư liệu ở Kết nối. Cần ngay thì bấm Lấy file mới từ Drive trong kho.', { min: 15, max: 1440, unit: 'phút' }],
     ['mkt.consent_soon', 'Báo sắp hết hạn dùng ảnh khách trước', 'Hiện ở Điều hành và trong kho. Hết hạn thì không đăng được bài gắn ảnh đó.', { min: 0, max: 90, unit: 'ngày' }],
     ['mkt.reply_doctor', 'Câu trả lời mẫu phải bác sĩ duyệt', 'Tắt thì Lead Marketing duyệt được. Chưa duyệt thì Tele, Sale, Trực page chưa thấy.'],
   ] },

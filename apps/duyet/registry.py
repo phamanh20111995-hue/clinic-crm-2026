@@ -51,7 +51,7 @@ FLOWS = {f.code: f for f in (
                                                  'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0), (OWNER, 5_000_000))),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),
     ), has_amount=True),
-    Flow('session', 'Điều chỉnh buổi', (
+    Flow('session', 'Điều chỉnh buổi, gia hạn gói', (
         Group('staff', 'Nhân viên và các Lead', ('LE_TAN', 'KE_TOAN', 'THU_NGAN', 'SALE', 'LEAD_SALE', 'CSKH', 'LEAD_CSKH', 'TELE', 'LEAD_TELE', 'MKT',
                                                  'LEAD_MKT', 'TRUC_PAGE', 'LEAD_TRUC_PAGE', 'SEEDING', 'LEAD_SEEDING', 'BS', 'KTV', 'KHAC'), (('QUAN_LY', 0),)),
         Group('manager', 'Quản lý, Chủ doanh nghiệp', ('QUAN_LY', OWNER), ((OWNER, 0),)),

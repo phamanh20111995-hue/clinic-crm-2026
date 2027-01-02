@@ -230,7 +230,7 @@ def _to_approve(c, notes=True):
             add(base('refund', r.pk, r.code, f'Hoàn tiền {r.customer.full_name}', money(r.amount), r, r.created_at, duyet.steps_of(r, 'refund')), duyet.current_step(r, 'refund'), r.user, r.clinic_id, link='/ketoan?tab=hoantien')
     for a in SessionAdjustment.objects.filter(status='pending').select_related('user', 'course__service', 'course__customer'):
         if duyet.can_approve(u, a, 'session'):
-            add(base('session', a.pk, a.code, f'Điều chỉnh buổi {a.course.customer.full_name}, {a.course.service.name}', f'{a.change:+d} buổi', a, a.created_at, duyet.steps_of(a, 'session')),
+            add(base('session', a.pk, a.code, f'{"Gia hạn gói" if a.new_expiry else "Điều chỉnh buổi"} {a.course.customer.full_name}, {a.course.service.name}', a.what, a, a.created_at, duyet.steps_of(a, 'session')),
                 duyet.current_step(a, 'session'), a.user, a.clinic_id, link=f'/customers/{a.course.customer_id}')
     for o in ComplaintOffer.objects.filter(status='pending', kind='giam', complaint__deleted_at__isnull=True).select_related('user', 'complaint__customer'):
         if duyet.can_approve(u, o, 'complaint'):

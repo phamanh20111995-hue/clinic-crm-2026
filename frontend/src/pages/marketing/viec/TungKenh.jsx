@@ -27,7 +27,7 @@ export default function TungKenh({ t }) {
     <span style={{ flex: '1 1 0', minWidth: 0 }}><span>{t.captions[c] ? 'Chữ riêng' : t.caption ? 'Dùng chữ chung' : <span className="kh-warn">Chưa có chữ đăng kèm</span>}{(t.times[c] || t.time) && `, đăng ${t.times[c] || t.time}`}</span>
       {t.captions[c] && <div className="kh-mu kh-sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.captions[c]}</div>}
       {u && <div><a className="kh-lnk" style={{ color: 'var(--c1)', overflowWrap: 'anywhere' }} href={u} target="_blank" rel="noreferrer">{u}</a></div>}
-      {done && <div className="kh-mu kh-sm">{r ? [...R, ...V].filter(([k]) => r[k] != null).map(([k, l]) => `${l.split(',')[0].replace(/ \(.*/, '')} ${nf(r[k])}${{ hook: '%', full: '%', avg: ' giây', len: ' giây' }[k] ?? ''}`).join(', ') : 'Chưa nhập kết quả'}</div>}</span>
+      {done && <div className="kh-mu kh-sm">{r ? [...R, ...V].filter(([k]) => r[k] != null).map(([k, l]) => `${l.split(',')[0].replace(/ \(.*/, '')} ${nf(r[k])}${{ hook: '%', full: '%', avg: ' giây', len: ' giây' }[k] ?? ''}`).join(', ') + (r.at ? `. Số tính tới ${r.at.slice(8, 10)}/${r.at.slice(5, 7)}` : '') : 'Chưa nhập kết quả'}</div>}</span>
     {open && t.can_edit && <Btn s onClick={() => setAsk({ c })}>Sửa</Btn>}{done && t.can_result && <Btn s onClick={() => setAsk({ c, kq: true })}>{r ? 'Sửa kết quả' : 'Nhập kết quả'}</Btn>}</div> })}
     {t.checks.length > 0 && <div className="kh-bd kh-mu kh-sm">Đã xác nhận: {t.checks.join('; ')}.</div>}
     {ask && (ask.kq ? <KetQua task={t} channel={ask.c} value={t.results[ask.c]} onClose={() => setAsk(null)} /> : <ChuRieng t={t} channel={ask.c} onClose={() => setAsk(null)} />)}</Card>

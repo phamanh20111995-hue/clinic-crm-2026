@@ -84,6 +84,12 @@ def _line_value(contract, line, amount, course, k, mode):
     return worth if k == line.qty - ret else min(worth, round(amount * k / line.qty))
 
 
+def left_value(course):
+    """Giá trị các buổi khách còn trong gói, theo giá trong đơn."""
+    line, left = course.line, course.con_lai
+    return _line_value(course.contract, line, _amounts(course.contract)[line.id], course, left, 'order') if line and left else 0
+
+
 def _used_value(contract, mode):
     """Đơn đã huỷ mà khách từng làm buổi: phần đã làm vẫn tính tiền."""
     total, amounts = 0, _amounts(contract)
@@ -108,7 +114,7 @@ def quote(contract, wanted):
             if not k:
                 continue
             course = _course_of(line)
-            left = course.buoi_con_lai if course else 0
+            left = course.con_lai if course else 0
             if k < 0 or k > left:
                 _loi(f'{line.name} chỉ còn {left} buổi trả lại được.')
             v = _line_value(contract, line, amounts[line.id], course, k, mode)
@@ -138,7 +144,7 @@ def refund_block(contract):
         return '' if contract.held_amount > 0 else 'Không còn giữ tiền của khách.'
     if contract.held_amount > contract.net_amount:
         return ''
-    return '' if any(c.buoi_con_lai > 0 for c in contract.courses.filter(is_deleted=False)) else 'Không còn buổi nào để trả lại.'
+    return '' if any(c.con_lai > 0 for c in contract.courses.filter(is_deleted=False)) else 'Không còn buổi nào để trả lại.'
 
 
 def _wanted(raw):

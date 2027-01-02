@@ -13,3 +13,5 @@ export const createCustomerNote  = (data) => api.post('/api/customers/notes/', d
 export const deleteCustomerNote  = (id) => api.delete('/api/customers/notes/' + id + '/')
 export const searchCustomers     = (q)  => api.get('/api/customers/', { params: { search: q, page_size: 10 } })
 export const mergeCustomer       = (targetId, sourceId) => api.post('/api/customers/' + targetId + '/merge/', { source_id: sourceId })
+/** Các mốc hỏi thăm sau buổi điều trị gần nhất */
+export const getMocChamSoc = id => api.get(`/api/customers/${id}/care/`)

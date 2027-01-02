@@ -75,7 +75,7 @@ class MediaTests(TestCase):
         self.assertEqual(self.client.post('/media/avatars/a.png').status_code, 405)
 
     def test_who_can_upload(self):
-        self.assertEqual([self.up(r).status_code for r in ('BS', 'SALE', 'KTV', 'TELE')], [201, 201, 404, 403])      # KTV không có lịch với khách này
+        self.assertEqual([self.up(r).status_code for r in ('BS', 'SALE', 'KTV', 'TELE')], [201, 201, 404, 404])      # KTV, Tele: không phải khách của mình
 
     def test_expense_docs_saved_bare_and_reissued(self):
         n = default_storage.save('expense_docs/hd 1.pdf', ContentFile(b'x'))

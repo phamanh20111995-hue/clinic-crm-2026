@@ -620,6 +620,8 @@ def reopen(task, user, team, reason):
         fail('Ghi lý do mở lại.')
     was_done = task.status == T.DONE
     if was_done:
+        if not task.steps.exists():
+            fail('Bài này ghi thêm từ file số bài đăng, không có bước nào để làm lại.')
         last = list(task.steps.all())[-1]
         last.done_at = last.done_by = None
         last.save(update_fields=['done_at', 'done_by'])

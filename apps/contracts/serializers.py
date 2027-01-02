@@ -334,12 +334,25 @@ class TreatmentCourseSerializer(serializers.ModelSerializer):
     usable = serializers.BooleanField(read_only=True)
     locked = serializers.IntegerField(read_only=True)     # buổi khoá chờ hoàn tiền
     adjusted = serializers.SerializerMethodField()        # tổng buổi đã điều chỉnh
+    con_lai = serializers.IntegerField(read_only=True)    # buổi khách còn, kể cả gói đã hết hạn
+    expired = serializers.BooleanField(read_only=True)
+    value = serializers.SerializerMethodField()
 
     class Meta:
         model = TreatmentCourse
         fields = ['id', 'contract', 'customer', 'customer_name', 'service', 'service_name',
-                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'locked', 'contract_status', 'contract_no', 'usable', 'note', 'sessions', 'created_at']
+                  'so_buoi', 'so_buoi_da_dung', 'buoi_con_lai', 'adjusted', 'locked', 'contract_status', 'contract_no', 'usable', 'con_lai', 'valid_months', 'expires_on', 'expired', 'value', 'note', 'sessions', 'created_at']
         read_only_fields = ['id', 'created_at']
+
+    def get_value(self, obj):
+        """Tiền của các buổi còn lại, chỉ cho người xem được đơn này."""
+        from .refunds import left_value
+        from .views import _contract_queryset
+        if not hasattr(self, '_seen'):
+            self._seen = {}
+        if obj.contract_id not in self._seen:
+            self._seen[obj.contract_id] = _contract_queryset(self.context['request'].user).filter(pk=obj.contract_id).exists()
+        return left_value(obj) if self._seen[obj.contract_id] else None
 
     def get_adjusted(self, obj):
         return sum(e.change for e in obj.entries.all() if e.kind == 'dieu_chinh')

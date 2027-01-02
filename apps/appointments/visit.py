@@ -144,7 +144,7 @@ def visit_view(request, pk):
         **one(a, request), 'number': list(day).index(a.pk) + 1 if a.pk in day else None, 'lines': lines, 'last': _last(a), 'reaction': a.reaction, 'next_plan': a.next_plan,
         'dob': c.dob, 'gender': c.gender, 'visits': Appointment.objects.filter(customer_id=a.customer_id, status='done').exclude(pk=a.pk).count(),
         'unasked': health.unasked(state, qs), 'care_days': get_care_rule()[0],
-        'courses': [{'id': x.pk, 'name': x.service.name, 'service': x.service_id, 'contract': x.contract.contract_no, 'left': x.buoi_con_lai, 'total': x.so_buoi, 'usable': x.usable} for x in courses if x.buoi_con_lai > 0 or x.pk in (a.treatment_course_ids or [])],
+        'courses': [{'id': x.pk, 'name': x.service.name, 'service': x.service_id, 'contract': x.contract.contract_no, 'left': x.buoi_con_lai, 'total': x.so_buoi, 'usable': x.usable, 'until': x.expires_on, 'con_lai': x.con_lai} for x in courses if x.buoi_con_lai > 0 or x.pk in (a.treatment_course_ids or [])],
         'next': nxt and {'id': nxt.pk, 'at': nxt.scheduled_at}, 'today': str(today),
         'log': list(ActivityLog.objects.filter(target_type='appointments.appointment', target_id=a.pk).values('id', 'actor_name', 'action', 'summary', 'changes', 'reason', 'created_at')[:60])})
 
@@ -239,7 +239,7 @@ def _save_line(request, pk):
     if 'course' in d:
         c = d['course'] and TreatmentCourse.objects.filter(pk=d['course'], customer_id=a.customer_id, service=service, is_deleted=False).select_related('contract').first()
         if d['course'] and (not c or c.buoi_con_lai <= 0 or not c.usable):
-            raise _bad('Gói này không trừ được: không phải của khách, đã hết buổi, hoặc đơn chưa duyệt.')
+            raise _bad('Gói này không trừ được: không phải của khách, đã hết buổi, hết hạn, hoặc đơn chưa duyệt.')
         a.treatment_course_ids = [i for i in a.treatment_course_ids or [] if i not in own] + ([c.pk] if c else [])
         a.save(update_fields=['treatment_course_ids'])
         no = lambda i: TreatmentCourse.objects.filter(pk=i).values_list('contract__contract_no', flat=True).first() or ''

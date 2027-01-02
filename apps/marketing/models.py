@@ -483,9 +483,102 @@ class Lesson(models.Model):
 
 
 # ---- kho tư liệu ----
+class PostBatch(models.Model):
+    """Một lần ghi số bài đăng: nhập từ file hoặc tự lấy. undo: số trước đó của từng bài, để bỏ được cả lần nhập."""
+    channel = models.CharField(max_length=60)
+    file_name = models.CharField(max_length=200)
+    columns = models.JSONField(default=dict)
+    as_of = models.DateField(help_text='Số tính tới ngày')
+    undo = models.JSONField(default=list, help_text='[[id việc, số cũ]]')
+    made = models.JSONField(default=list, help_text='id các bài ghi thêm ngoài kế hoạch')
+    user = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Lần nhập số bài đăng'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.file_name
+
+
+class PostMatch(models.Model):
+    """Bài trên kênh ứng với việc nào, lần sau gặp lại thì tự nhớ. task trống: người nhập đã chọn bỏ qua."""
+    channel = models.CharField(max_length=60)
+    key = models.CharField(max_length=200)
+    task = models.ForeignKey(ContentTask, null=True, on_delete=models.CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['channel', 'key'], name='mkt_post_match_uniq')]
+
+
+class ChannelRow(models.Model):
+    """Số riêng của từng kênh, mỗi tháng một dòng cho mỗi từ khoá, cơ sở; mỗi tin gửi, buổi phát một dòng."""
+    FAN, WORD, MAP, SEND, LIVE = 'fan', 'tk', 'bd', 'tin', 'live'
+
+    channel = models.CharField(max_length=60)
+    board = models.CharField(max_length=5)
+    month = models.DateField()
+    name = models.CharField(max_length=150, blank=True)
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.CASCADE, related_name='+')
+    task = models.ForeignKey(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    day = models.DateField(null=True, blank=True)
+    data = models.JSONField(default=dict)
+    user = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Số riêng của kênh'
+        ordering = ['day', 'id']
+        indexes = [models.Index(fields=['channel', 'board', 'month'], name='mkt_chrow_idx')]
+
+    def __str__(self):
+        return self.name or self.board
+
+
 def _asset_path(obj, name):
     """Tên ngẫu nhiên: có ảnh khách nên đường dẫn không được đoán ra."""
     return f'marketing/kho/{uuid.uuid4().hex}{Path(name).suffix.lower()}'
+
+
+def _thumb_path(obj, name):
+    return f'marketing/xem/{uuid.uuid4().hex}.jpg'
+
+
+class DriveMail(models.Model):
+    """Một Gmail đang giữ tư liệu. Mail chia sẻ thư mục cho tài khoản của phần mềm, phần mềm chỉ xem."""
+    mail = models.EmailField(unique=True)
+    name = models.CharField(max_length=100, blank=True, help_text='Dùng để làm gì')
+    keeper = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='drive_mails', help_text='Ai giữ mail này')
+    quota = models.CharField(max_length=40, blank=True, help_text='Dung lượng, người giữ mail tự ghi')
+    is_active = models.BooleanField(default=True)
+    lost_at = models.DateTimeField(null=True, blank=True, help_text='Mất quyền xem từ lúc nào')
+    last_ok = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Mail kho tư liệu'
+        ordering = ['id']
+
+    def __str__(self):
+        return self.mail
+
+
+class DriveFolder(models.Model):
+    """Thư mục đang lấy. File trong đó, gồm cả thư mục con, vào kho theo loại và dịch vụ ghi ở đây."""
+    mail = models.ForeignKey(DriveMail, on_delete=models.CASCADE, related_name='folders')
+    drive_id = models.CharField(max_length=120, unique=True)
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=60, help_text='Mã loại tư liệu (mkt_asset)')
+    service = models.ForeignKey('services.Service', null=True, blank=True, on_delete=models.SET_NULL, related_name='+', help_text='Trống: dùng chung')
+    has_customer = models.BooleanField(default=False)
+    error = models.CharField(max_length=300, blank=True)
+    skipped = models.PositiveIntegerField(default=0, help_text='File trùng với tư liệu đã có nên không thêm')
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.name
 
 
 class Asset(models.Model):
@@ -499,6 +592,15 @@ class Asset(models.Model):
     tasks = models.ManyToManyField(ContentTask, blank=True, related_name='assets')
     source = models.OneToOneField(ContentTask, null=True, blank=True, on_delete=models.SET_NULL, related_name='stored', help_text='Tự vào kho khi việc này đăng xong')
     is_active = models.BooleanField(default=True)
+    fresh = models.BooleanField(default=False, help_text='Mới về từ Drive, chưa ai sắp xếp')
+    folder = models.ForeignKey(DriveFolder, null=True, blank=True, on_delete=models.SET_NULL, related_name='assets')
+    drive_id = models.CharField(max_length=120, blank=True, db_index=True, help_text='File nằm trên Drive, kho chỉ giữ ảnh xem nhanh')
+    drive_name = models.CharField(max_length=250, blank=True)
+    drive_mime = models.CharField(max_length=120, blank=True)
+    drive_md5 = models.CharField(max_length=40, blank=True, db_index=True)
+    drive_size = models.BigIntegerField(default=0)
+    drive_gone = models.BooleanField(default=False, help_text='File đã bị xoá hoặc chuyển khỏi thư mục trên Drive')
+    thumb = models.FileField(upload_to=_thumb_path, blank=True)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
 

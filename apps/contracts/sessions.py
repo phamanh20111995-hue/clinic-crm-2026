@@ -2,6 +2,7 @@
 
 - Chỉ lượt Điều trị mới tính buổi. Phải có người làm, phải thu tiền trước hay không: theo Cài đặt > Quy định lịch hẹn.
 - Gói của hợp đồng nháp / bị từ chối / đã xoá: không được trừ.
+- Gói hết hạn: không trừ được cho tới khi gia hạn, nếu Cài đặt chọn chặn (expiry.py).
 - Hết buổi: từ chối, không ghi lố.
 - Ghi lại lần nữa cho cùng lịch hẹn + gói: bỏ qua, không trừ hai lần.
 """
@@ -11,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.cauhinh.services import get_setting
 
+from . import expiry
 from .ledger import open_ledger, post_entry, visit_doc, worker_note
 from .models import TreatmentCourse, TreatmentSession
 
@@ -50,6 +52,8 @@ def record_sessions(appt, course_ids, date=None, actor=None, workers=None):
             state = ('đã xoá' if contract.is_deleted else
                      contract.get_approval_status_display().lower() if contract.approval_status not in course.usable_statuses() else
                      'chưa thu đủ tiền')
+            if course.order_ok:
+                raise _loi(f'Gói "{name}" hết hạn ngày {course.expires_on:%d/%m/%Y} nên chưa trừ buổi được. Xin gia hạn ở hồ sơ khách, mục Gói và buổi.')
             raise _loi(f'Gói "{name}" thuộc hợp đồng {contract.contract_no} ({state}) nên chưa trừ buổi được.')
         if get_setting('appt.require_payment', appt.clinic_id) and contract.paid_total <= 0:
             raise _loi(f'Hợp đồng {contract.contract_no} chưa thu tiền nên chưa cho khách về được. Thu tiền trước.')
@@ -65,6 +69,7 @@ def record_sessions(appt, course_ids, date=None, actor=None, workers=None):
         )
         post_entry(course, 'dung', -1, actor=actor, session=session, date=session.date, doc=visit_doc(appt),
                    reason=worker_note(appt, who))
+        expiry.first_visit(course, session.date)
         count += 1
     return count
 
@@ -78,4 +83,5 @@ def cancel_sessions(appt, actor=None, reason=''):
         s.is_deleted = True
         s.save(update_fields=['is_deleted'])
         post_entry(s.course, 'hoan_buoi', 1, actor=actor, session=s, doc=visit_doc(appt), reason=reason)
+        expiry.undo_visit(s.course, s.date)
     return len(sessions)

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IconSearch, IconX, IconUser, IconPhone } from '@tabler/icons-react'
 import { getCustomers } from '../../api/customers'
+import { getKhoKhach } from '../../api/anh'
+import { useCan } from '../../store/configStore'
 
 /**
  * Tìm kiếm nhanh (command palette) — v1: tìm KHÁCH HÀNG theo tên/SĐT.
@@ -9,7 +11,7 @@ import { getCustomers } from '../../api/customers'
  * Mở bằng nút 🔍 trên topbar hoặc Ctrl/⌘ + K. Điều hướng: ↑/↓ chọn, Enter mở, Esc đóng.
  */
 export default function SearchModal({ onClose }) {
-  const navigate = useNavigate()
+  const navigate = useNavigate(), khoAnh = useCan()('photos.all')
   const [q, setQ] = useState('')
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(false)
@@ -27,10 +29,11 @@ export default function SearchModal({ onClose }) {
     const myId = ++reqId.current
     const t = setTimeout(async () => {
       try {
-        const res = await getCustomers({ search: term, page_size: 8 })
+        const [res, kho] = await Promise.all([getCustomers({ search: term, page_size: 8 }).catch(e => { if (khoAnh) return { data: [] }; throw e }), khoAnh ? getKhoKhach({ q: term }).then(r => r.data.results, () => []) : []])
         if (myId !== reqId.current) return   // bỏ kết quả cũ (race)
         const data = res.data?.results ?? res.data ?? []
-        setResults(Array.isArray(data) ? data.slice(0, 8) : [])
+        const l = Array.isArray(data) ? data.slice(0, 8) : []
+        setResults([...l, ...kho.filter(k => !l.some(c => c.id === k.id)).slice(0, 6).map(k => ({ id: k.id, full_name: k.name || k.code, chiAnh: !k.mine }))])   // khách của người khác: chỉ mở được kho ảnh
         setSel(0)
       } catch {
         if (myId === reqId.current) setResults([])
@@ -39,11 +42,11 @@ export default function SearchModal({ onClose }) {
       }
     }, 280)
     return () => clearTimeout(t)
-  }, [q])
+  }, [q, khoAnh])
 
   const openItem = useCallback((item) => {
     if (!item) return
-    navigate(`/customers/${item.id}`)
+    navigate(`/customers/${item.id}${item.chiAnh ? '?tab=anh' : ''}`)
     onClose()
   }, [navigate, onClose])
 
@@ -111,6 +114,7 @@ export default function SearchModal({ onClose }) {
                     </div>
                   )}
                 </div>
+                {c.chiAnh && <span style={{ fontSize: 10.5, color: '#6d28d9', background: '#f1ebfd', borderRadius: 99, padding: '2px 8px', whiteSpace: 'nowrap' }}>Chỉ xem ảnh</span>}
                 {c.status && (
                   <span style={{ fontSize: 10.5, color: '#64748b', background: '#f1f5f9', borderRadius: 99, padding: '2px 8px', whiteSpace: 'nowrap' }}>{c.status}</span>
                 )}

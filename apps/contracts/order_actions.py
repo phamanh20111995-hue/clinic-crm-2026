@@ -1,8 +1,10 @@
-"""Huỷ đơn, huỷ phiếu thu ghi nhầm, điều chỉnh buổi. Mỗi việc đúng một hàm ở đây.
+"""Huỷ đơn, huỷ phiếu thu ghi nhầm, điều chỉnh buổi, gia hạn gói. Mỗi việc đúng một hàm ở đây.
 
 Huỷ đơn KHÔNG tự trả tiền: tiền đang giữ của khách đi ra bằng phiếu hoàn riêng.
 Huỷ phiếu thu chỉ dùng khi ghi nhầm: phiếu nằm lại, bị loại khỏi mọi phép cộng tiền.
 """
+from datetime import date, timedelta
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -184,10 +186,10 @@ def void_payment(request, pk):
 
 # ---- điều chỉnh buổi
 def _adjust_error(course, change):
-    if not course.usable:
+    if not course.order_ok:
         return 'Gói này không còn dùng được (đơn chưa duyệt, bị từ chối hoặc đã huỷ).'
-    if course.buoi_con_lai + change < 0:
-        return f'Gói chỉ còn {course.buoi_con_lai} buổi, không trừ được {-change} buổi.'
+    if course.con_lai + change < 0:
+        return f'Gói chỉ còn {course.con_lai} buổi, không trừ được {-change} buổi.'
     return ''
 
 
@@ -196,11 +198,15 @@ def adjustment_row(a, user):
     return {
         'id': a.id, 'code': a.code, 'course': a.course_id, 'service_name': a.course.service.name, 'contract_id': a.course.contract_id,
         'contract_no': a.course.contract.contract_no, 'customer_id': a.course.customer_id, 'clinic_id': a.course.contract.clinic_id, 'customer_name': a.course.customer.full_name,
-        'change': a.change, 'left': max(0, a.course.so_du), 'reason': a.reason, 'status': a.status, 'status_display': a.get_status_display(),
+        'change': a.change, 'old_expiry': a.old_expiry, 'new_expiry': a.new_expiry, 'what': a.what, 'left': max(0, a.course.so_du), 'reason': a.reason, 'status': a.status, 'status_display': a.get_status_display(),
         'steps': duyet.steps_of(a, FLOW), 'waiting': step['label'] if step else '', 'close_note': a.close_note,
         'user_name': a.user.display_name if a.user_id else '', 'created_at': a.created_at.isoformat(),
         'can_approve': duyet.can_approve(user, a, FLOW), 'can_withdraw': a.status == 'pending' and a.user_id == user.id,
     }
+
+
+def _name(a):
+    return 'gia hạn gói' if a.new_expiry else 'điều chỉnh buổi'
 
 
 def _finish(a, actor):
@@ -208,7 +214,13 @@ def _finish(a, actor):
     error = _adjust_error(a.course, a.change)
     if error:
         _loi(error)
-    post_entry(a.course, 'dieu_chinh', a.change, actor=actor, doc=a.code, reason=a.reason)
+    if a.new_expiry:
+        old = a.course.expires_on
+        a.course.expires_on = a.new_expiry
+        a.course.save(update_fields=['expires_on'])
+        post_entry(a.course, 'gia_han', 0, actor=actor, doc=a.code, reason=f'{f"Từ {old:%d/%m/%Y} " if old else "Đặt hạn "}tới {a.new_expiry:%d/%m/%Y}. {a.reason}'[:255])
+    else:
+        post_entry(a.course, 'dieu_chinh', a.change, actor=actor, doc=a.code, reason=a.reason)
     a.status, a.closed_at = 'approved', timezone.now()
 
 
@@ -222,7 +234,7 @@ def _visible(user):
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def adjustments(request):
-    """GET ?customer= | ?to_approve=1. POST {course, change, reason}"""
+    """GET ?customer= | ?to_approve=1. POST {course, change, reason} · gia hạn: {course, expires_on, reason}"""
     if request.method == 'GET':
         if request.query_params.get('to_approve'):
             rows = [a for a in SessionAdjustment.objects.filter(status='pending').select_related(
@@ -234,14 +246,27 @@ def adjustments(request):
 
     if not can(request.user, 'sessions.adjust'):
         _loi('Bạn không có quyền đề nghị điều chỉnh buổi.', 403)
-    return Response(adjustment_row(make_adjustment(request.user, request.data.get('course'), request.data.get('change'), _reason(request)), request.user), status=201)
+    return Response(adjustment_row(make_adjustment(request.user, request.data.get('course'), request.data.get('change'), _reason(request), until=request.data.get('expires_on')), request.user), status=201)
 
 
-def make_adjustment(user, cid, change, reason, customer=None):
+def _expiry(raw):
+    try:
+        day = date.fromisoformat(str(raw))
+    except ValueError:
+        _loi('Chọn hạn mới.')
+    if not timezone.localdate() <= day <= timezone.localdate() + timedelta(days=3660):
+        _loi('Hạn mới phải từ hôm nay trở đi, tối đa 10 năm.')
+    return day
+
+
+def make_adjustment(user, cid, change, reason, customer=None, until=None):
     """Lập yêu cầu điều chỉnh buổi, gửi duyệt. customer: gói phải đúng của khách này (đền bù khiếu nại)."""
     if not can(user, 'sessions.adjust'):
         _loi('Bạn không có quyền đề nghị điều chỉnh buổi.', 403)
-    if isinstance(change, bool) or not isinstance(change, int) or not change or abs(change) > 100:
+    until = _expiry(until) if until else None
+    if until:
+        change = 0
+    elif isinstance(change, bool) or not isinstance(change, int) or not change or abs(change) > 100:
         _loi('Số buổi cộng hoặc trừ phải là số nguyên khác 0, tối đa 100.')
     with transaction.atomic():
         course = TreatmentCourse.objects.select_for_update().filter(pk=cid, is_deleted=False).first() if isinstance(cid, int) else None
@@ -250,10 +275,10 @@ def make_adjustment(user, cid, change, reason, customer=None):
         open_ledger(course)
         if SessionAdjustment.objects.filter(course=course, status='pending').exists():
             _loi('Gói này đang có một yêu cầu chờ duyệt. Xử lý yêu cầu đó trước.')
-        error = _adjust_error(course, change)
+        error = _adjust_error(course, change) or (until and (course.con_lai <= 0 and 'Gói đã hết buổi, không cần gia hạn.' or course.expires_on is None and 'Gói này không có hạn dùng.' or course.expires_on == until and 'Hạn mới trùng hạn đang ghi.'))
         if error:
             _loi(error)
-        a = SessionAdjustment(course=course, change=change, reason=reason, user=user, clinic_id=course.contract.clinic_id)
+        a = SessionAdjustment(course=course, change=change, old_expiry=course.expires_on if until else None, new_expiry=until, reason=reason, user=user, clinic_id=course.contract.clinic_id)
         duyet.start(a, FLOW)
         a.save()
         if not a.steps:                                  # không cần ai duyệt
@@ -262,13 +287,13 @@ def make_adjustment(user, cid, change, reason, customer=None):
         else:
             _tell(a)
         log(user, 'session.adjust', course.contract, reason=reason,
-            summary=f'Đề nghị {change:+d} buổi {course.service.name} ({a.code})')
+            summary=f'Đề nghị {"gia hạn" if until else "điều chỉnh"} {course.service.name}, {a.what} ({a.code})')
     return a
 
 
 def _tell(a):
     step = duyet.current_step(a, FLOW)
-    duyet.notify(FLOW, step['role'], a.user, a.clinic_id, 'session_adjust', f'{a.code}: điều chỉnh {a.change:+d} buổi, chờ bạn duyệt',
+    duyet.notify(FLOW, step['role'], a.user, a.clinic_id, 'session_adjust', f'{a.code}: {_name(a)} {a.what}, chờ bạn duyệt',
                  body=f'KH: {a.course.customer.full_name}, {a.course.service.name}. Lý do: {a.reason}',
                  data={'customer_id': a.course.customer_id, 'tab': 'goi'})
 
@@ -298,12 +323,12 @@ def adjustment_action(request, pk, action):
                 _finish(a, request.user)
             else:
                 a.status, a.closed_at, a.close_note = 'rejected', timezone.now(), note
-            text = f'{a.code}: điều chỉnh {a.change:+d} buổi đã được duyệt' if ok else f'{a.code}: điều chỉnh buổi bị từ chối'
+            text = f'{a.code}: {_name(a)} {a.what} đã được duyệt' if ok else f'{a.code}: {_name(a)} bị từ chối'
             transaction.on_commit(lambda: a.user and a.user_id != request.user.id and send_notification(
                 a.user, 'session_adjust', text, body=note, data={'customer_id': a.course.customer_id, 'tab': 'goi'}), robust=True)
         else:
             _tell(a)
         log(request.user, f'session.adjust_{action}', a.course.contract, reason=note,
-            summary=f'{"Duyệt" if ok else "Từ chối"} {a.code}, {a.change:+d} buổi {a.course.service.name}')
+            summary=f'{"Duyệt" if ok else "Từ chối"} {a.code}, {a.what}, {a.course.service.name}')
     a.save()
     return Response(adjustment_row(a, request.user))

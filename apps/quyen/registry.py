@@ -74,7 +74,7 @@ GROUPS = [
         P('customers.create', 'Tạo', _on(*_FRONT)),
         P('customers.update', 'Sửa', _on(*_FRONT)),
         P('customers.health', 'Hỏi và sửa tiền sử', _on(QL, LT, BS, KTV), help='Chỉ với khách mình được xem.'),
-        P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LS, S, LC, C, TP, BS, KTV), help='Chỉ với khách mình được xem.'),
+        P('customers.photos', 'Tải ảnh lên hồ sơ', _on(QL, LT, LS, S, LTE, T, LC, C, TP, BS, KTV), help='Chỉ với khách mình được xem.'),
         P('photos.delete', 'Xoá, khôi phục ảnh khách', _on(QL), help='Phải ghi lý do. Ảnh nằm thùng rác một thời gian rồi mới mất hẳn.'),
         P('photos.all', 'Xem, tải kho ảnh của mọi khách đã mua liệu trình', _on(QL, LS, S, BS, KTV, LM, M), help='Chỉ xem và tải bản gốc, không sửa. Không kèm số điện thoại, tiền. Mỗi lần mở, tải đều ghi nhật ký.'),
         P('photos.names', 'Thấy tên khách trong kho ảnh', _on(QL, LS, S, BS, KTV), help='Tắt thì chỉ thấy mã khách. Khách mình phụ trách thì luôn thấy tên.'),
@@ -172,7 +172,7 @@ GROUPS = [
         P('contracts.create', 'Tạo, sửa nháp, gửi duyệt', _on(QL, KT, LS, S, LC, C)),
         P('contracts.approve', 'Duyệt, từ chối', _on(QL, KT)),
         P('contracts.cancel', 'Huỷ đơn đã duyệt', _on(QL, KT)),
-        P('sessions.adjust', 'Đề nghị điều chỉnh buổi', _on(QL, KT, LT, LS, S, LC, C), help='Ai duyệt thì đặt ở Luồng duyệt.'),
+        P('sessions.adjust', 'Đề nghị điều chỉnh buổi, gia hạn gói', _on(QL, KT, LT, LS, S, LC, C), help='Ai duyệt thì đặt ở Luồng duyệt.'),
         P('contracts.manage', 'Giao hàng của hợp đồng người khác', _on(QL)),
     ]),
     ('Thu tiền, đặt cọc', 'payments', [

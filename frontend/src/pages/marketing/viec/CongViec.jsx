@@ -25,7 +25,7 @@ export function TaskCard({ t, drag, full, menu }) {
     {s && <div><b>{t.status === 'cho' ? 'Chờ đề bài' : s.name}</b>{t.status === 'cho' && t.brief_missing > 0 && <span className="kh-bad">, chưa đủ yêu cầu</span>}{t.back_count > 0 && <span className="kh-bad">, bị trả {t.back_count} lần</span>}{t.open_fixes > 0 && <span className="kh-bad">, còn {t.open_fixes} ghi chú sửa</span>}</div>}
     <Bar done={t.status === 'xong' ? 1 : t.current} total={t.status === 'xong' ? 1 : t.steps.length} />
     {full && <div className="kh-sm">{t.steps.map(x => <div key={x.id} style={{ display: 'flex', gap: 6, color: x.done_at ? 'var(--ok)' : undefined }}><span style={{ flex: 1 }}>{x.done_at ? '✓ ' : ''}{x.name}</span><span className="kh-mu">{x.assignee_name || 'Chưa giao'}, {dg(x.end)}</span></div>)}</div>}
-    <div className="kh-kf"><Clock t={t} /><span className="kh-fx" style={{ gap: 6 }}><span className="kh-mu kh-sm" title="Ngày đăng">{t.status !== 'xong' && dm(t.due)}</span><Avatar name={(s ?? t.steps.at(-1)).assignee_name} /></span></div>
+    <div className="kh-kf"><Clock t={t} /><span className="kh-fx" style={{ gap: 6 }}><span className="kh-mu kh-sm" title="Ngày đăng">{t.status !== 'xong' && dm(t.due)}</span><Avatar name={(s ?? t.steps.at(-1))?.assignee_name} /></span></div>
   </article>
 }
 
@@ -82,7 +82,7 @@ export default function CongViec({ onNew }) {
     { key: 'channels', label: 'Kênh', min: 150, render: x => <span className="kh-fx" style={{ gap: 4 }}><Channels codes={x.channels} /></span> },
     { key: 'program', label: 'Chương trình', min: 130, render: x => x.program_name || <span className="kh-mu">—</span>, sort: x => x.program_name || null, edit: { can: x => x.can_info, value: x => x.program ?? '', type: x => [['', 'Không thuộc chương trình'], ...m.team.programs.filter(p => p.is_active || p.id === x.program).map(p => [p.id, p.name])], save: async (x, v) => { await updateTask(x.id, { program: v ? +v : null }); m.refresh(); toast.success('Đã lưu') } } },
     { key: 'step', label: 'Bước hiện tại', render: x => <StepTag t={x} />, sort: x => x.current },
-    { key: 'who', label: 'Người làm', min: 150, render: x => <Person name={(curStep(x) ?? x.steps.at(-1)).assignee_name} />, sort: x => (curStep(x) ?? x.steps.at(-1)).assignee_name,
+    { key: 'who', label: 'Người làm', min: 150, render: x => <Person name={(curStep(x) ?? x.steps.at(-1))?.assignee_name} />, sort: x => (curStep(x) ?? x.steps.at(-1))?.assignee_name,
       edit: { ...editable, value: x => curStep(x).assignee ?? '', type: x => [['', 'Chưa giao'], ...options(m, curStep(x).dept)], save: (x, v) => run(x, 'assign', { step: curStep(x).id, person: v || null }, 'Đã giao') } },
     { key: 'sdue', label: 'Hạn bước', render: x => (isOpen(x) ? <span className={x.late ? 'kh-bad' : ''}>{dg(curStep(x).end)}</span> : '—'), min: 130, sort: x => (isOpen(x) ? new Date(curStep(x).end).getTime() : null) },
     { key: 'due', label: 'Hạn đăng', render: x => dm(x.due), sort: x => x.due, edit: { ...editable, value: x => x.due, type: 'date', save: (x, v) => run(x, 'due', { due: v }, 'Đã đổi hạn, các bước còn lại dời theo') } },

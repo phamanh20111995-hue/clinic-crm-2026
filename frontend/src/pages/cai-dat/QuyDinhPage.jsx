@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import { IconInfoCircle } from '@tabler/icons-react'
 import useAuthStore from '../../store/authStore'
 import { getClinics } from '../../api/clinics'
@@ -9,6 +9,7 @@ import { Head, Loading, LoadError } from './ui'
 
 /** Khung chung cho trang chỉ gồm các quy tắc bật tắt, chọn, nhập số. blocks khai ở quyDinh.js.
  *  rows: [khoá, tên, giải thích, kiểu?] — kiểu: xem Control.jsx.
+ *  them(cơ sở) trong một khối: phần riêng nằm ngay dưới khối đó.
  *  children(f, cơ sở đang chọn): phần riêng của trang, dùng chung nút Lưu. */
 export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirty }) {
   const keys = [...blocks.flatMap(b => b.rows.map(r => r[0])), ...(extraKeys ?? [])]
@@ -28,7 +29,7 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
       </Head>
       {clinic && <div className="cd-note"><IconInfoCircle size={17} style={{ flex: 'none', marginTop: 2 }} />Mục nào sửa ở đây thì chỉ cơ sở này dùng. Mục không sửa thì theo cài đặt chung.</div>}
       {f.failed ? <LoadError onRetry={f.load} /> : !f.info ? <Loading /> : <>{blocks.map(b => (
-        <section key={b.title} className="cd-card">
+        <Fragment key={b.title}><section className="cd-card">
           <div className="cd-ct"><span className="cd-ci"><b.Icon size={17} /></span>{b.title}</div>
           {b.rows.map(([key, label, help, kind]) => {
             const chu = f.info[key].owner_only && !isOwner, locked = chu || (clinic != null && !f.info[key].per_clinic)
@@ -41,7 +42,7 @@ export default function QuyDinhPage({ title, blocks, extraKeys, children, onDirt
               </div>
             )
           })}
-        </section>
+        </section>{b.them?.(clinic)}</Fragment>
       ))}{children?.(f, clinic)}</>}
       <SaveBar form={f} />
     </>

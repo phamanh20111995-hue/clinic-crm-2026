@@ -355,7 +355,8 @@ def customer_view(request, pk):
         'id': c.pk, 'name': c.full_name, 'phone': c.phone, 'group': c.customer_group, 'sale': c.sale_id,
         'debt': VisitCustomerSerializer(c, context={'request': request}).data.get('total_debt'),
         'alerts': alerts_for([pk]).get(pk, []), 'complain': c.care_status == 'khieu_nai', 'reminds': reminders([pk])[pk],
-        'courses': [{'id': x.pk, 'name': x.service.name, 'service': x.service_id, 'contract': x.contract.contract_no, 'left': x.buoi_con_lai, 'total': x.so_buoi} for x in courses if x.buoi_con_lai > 0],
+        'courses': [{'id': x.pk, 'name': x.service.name, 'service': x.service_id, 'contract': x.contract.contract_no, 'left': x.buoi_con_lai, 'total': x.so_buoi, 'until': x.expires_on} for x in courses if x.buoi_con_lai > 0],
+        'expired': [{'id': x.pk, 'name': x.service.name, 'left': x.con_lai, 'until': x.expires_on} for x in courses if x.con_lai > 0 and x.buoi_con_lai <= 0],
         'history': [{'id': a.pk, 'at': a.scheduled_at, 'status': a.status, 'cancel_reason': a.cancel_reason, 'service': a.service.name if a.service else a.get_visit_type_display()} for a in history],
     })
 

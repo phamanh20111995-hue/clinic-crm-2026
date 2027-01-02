@@ -11,7 +11,7 @@ import { dg, dur, useWork } from './gio'
 import { Caption, DETAIL, Refs, Shots, Sources, packSources, shotSum, srcName, toForm } from './tulieu'
 import TungKenh from './TungKenh'
 import { HireActions, HireAsk } from '../doingu/CongTacVien'
-import { Consent } from './KhoTuLieu'
+import { Consent } from './khoChung'
 import { ACCEPT, Channels, Clock, NextBtn, Person, StepTag, Urgent, dmt, isOpen, useMkt } from './shared'
 
 
@@ -83,10 +83,10 @@ function Origin({ t, onSaved }) {
   }
   return <Card title="Tư liệu gốc" extra={<>{t.sources.length ? <Tag tone="ok">{t.sources.length} nguồn</Tag> : <Tag tone="wa">Chưa có</Tag>}{t.can_edit && <Btn s className="kh-r" onClick={start}>Sửa</Btn>}</>}>
     {t.sources.map((s, i) => <div key={s.id} className="kh-row" style={{ alignItems: 'flex-start' }}><span className="g" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><a className="kh-lnk" href={s.asset ? `/marketing?tab=kho&tl=${s.asset.id}` : s.url} target="_blank" rel="noreferrer">{srcName(s, i)}</a> {s.kind !== 'link' && <Tag plain tone="vi">{s.asset ? `Kho, ${kind(s.asset.kind)}` : 'File tải lên'}</Tag>}
-      {s.note && <div>{s.note}</div>}{s.asset && <div className="kh-sm"><Consent a={s.asset} /></div>}<div className="kh-mu kh-sm">{[s.by, dmt(s.at)].filter(Boolean).join(', ')}</div></span></div>)}
+      {s.note && <div>{s.note}</div>}{s.asset && <div className="kh-sm"><Consent a={s.asset} />{s.asset.mail && <div className="kh-mu">Drive, {s.asset.mail}</div>}{s.asset.block && !s.asset.consent && <div className="kh-bad">{s.asset.block}</div>}</div>}<div className="kh-mu kh-sm">{[s.by, dmt(s.at)].filter(Boolean).join(', ')}</div></span>{s.kind !== 'link' && s.url && <a className="kh-btn s" href={s.url} target="_blank" rel="noreferrer">Mở file</a>}</div>)}
     {made.map(a => <div key={a.id} className="kh-row"><Tag plain>Bản đăng</Tag><a className="kh-lnk" href={`/marketing?tab=kho&tl=${a.id}`} target="_blank" rel="noreferrer">{a.name}</a></div>)}
     {!t.sources.length && <Empty>Chưa có tư liệu gốc.{gate && ` Bước ${gate.name} chỉ nhận việc khi đã có.`}</Empty>}
-    {f && <Modal title="Sửa tư liệu gốc" width={660} onClose={() => setF(null)} onSubmit={save}><Sources rows={f.rows} onChange={rows => setF({ ...f, rows })} onRemove={i => setF({ rows: f.rows.filter((_, k) => k !== i), drop: f.rows[i].id ? [...f.drop, f.rows[i].id] : f.drop })} /></Modal>}</Card>
+    {f && <Modal title="Sửa tư liệu gốc" width={660} onClose={() => setF(null)} onSubmit={save}><Sources title={t.title} due={t.due} rows={f.rows} onChange={rows => setF({ ...f, rows })} onRemove={i => setF({ rows: f.rows.filter((_, k) => k !== i), drop: f.rows[i].id ? [...f.drop, f.rows[i].id] : f.drop })} /></Modal>}</Card>
 }
 
 /** Storyboard từng cảnh hoặc nội dung từng ảnh, tuỳ loại việc. */

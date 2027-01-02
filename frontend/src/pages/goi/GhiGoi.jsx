@@ -8,6 +8,7 @@ import { useCan, useCatalog, useSetting, useVisitTypes } from '../../store/confi
 import { getKN } from '../../api/khieunai'
 import GhiKhieuNai from '../khieunai/GhiKhieuNai'
 import Phieu from '../khieunai/Phieu'
+import AnhKhachGui from '../anh/AnhKhachGui'
 import DatLichCho from '../lich/DatLichCho'
 import ChotHDModal from '../sale/modals/ChotHDModal'
 import { gio, lau, ngay, vnd } from '../lich/chung'
@@ -35,6 +36,7 @@ function gioGoiY([mo, dong]) {
   return [['Sau 30 phút', sau(30)], ['Sau 2 giờ', sau(120)], ['Chiều nay 16:00', luc(0, 16)], ['Tối nay 19:00', luc(0, 19)], [`Mai ${p2(sang)}:00`, luc(1, sang)], [`Thứ hai tuần sau ${p2(sang)}:00`, luc(t2, sang)]]
     .filter(([l, d]) => d > sau(5) && d.getHours() >= mo && d.getHours() < dong && !(l.startsWith('Thứ hai') && t2 === 1))
 }
+export const MocHoiTham = ({ ds }) => <div className="kn-m" role="list" aria-label="Các mốc hỏi thăm">{ds.map(t => <div key={t.days} role="listitem" className={t.state}><i /><b>{t.name}</b><span>{dm(t.date).slice(0, 5)}{MOC[t.state]}{CACH[t.way]}</span></div>)}</div>
 const MOC = { ok: ', ổn', vd: ', có vấn đề', nay: ', hôm nay', qua: ', bỏ lỡ', '': '' }, CACH = { goi: '', tin: ', nhắn tin', lich: ', nhắc đặt lịch' }
 /** Vừa ghi khiếu nại từ cuộc gọi: mở form bổ sung loại, mức độ, ảnh; khách đã có phiếu đủ loại thì mở thẳng phiếu. */
 function PhieuMoi({ id, onClose }) {
@@ -94,9 +96,10 @@ export default function GhiGoi({ dept, id, nhom, san, tiep, setTiep, onXong, onB
         <span className="kh-r kh-fx"><span className="go-so">{c.phone}</span><Btn s onClick={() => chepSo(c.phone)}>Chép số</Btn><a className="kh-btn p" href={`tel:${c.phone}`}>Gọi</a></span></div>
       {viec.map(([t, n, gap]) => <div key={t} className={`kh-note${gap ? ' wa' : ''}`}><b>{t}{n ? '.' : ''}</b> {n}</div>)}
       {c.complaint && <div className={`kh-note kh-fx${c.complaint.open ? ' wa' : ''}`}><span><b>{c.complaint.open ? `Đang có khiếu nại ${c.complaint.code}.` : `Khiếu nại ${c.complaint.code} đã xong, hỏi lại khách đã hài lòng chưa.`}</b> {c.complaint.open ? c.complaint.content : c.complaint.result}</span><button type="button" className="kh-lnk" onClick={() => setHop({ k: 'phieu', id: c.complaint.id })}>Mở phiếu</button></div>}
-      {c.timeline && <div className="kn-m" role="list" aria-label="Các mốc hỏi thăm">{c.timeline.touches.map(t => <div key={t.days} role="listitem" className={t.state}><i /><b>{t.name}</b><span>{dm(t.date).slice(0, 5)}{MOC[t.state]}{CACH[t.way]}</span></div>)}</div>}
+      {c.timeline && <MocHoiTham ds={c.timeline.touches} />}
       <div className="go-ct"><span>Quan tâm<b>{c.interest.join(', ') || 'chưa ghi'}</b></span>{c.sessions && <span>Buổi đã làm<b>{c.sessions[0]}/{c.sessions[1]}</b></span>}{c.last_visit && <span>Đến gần nhất<b>{dm(c.last_visit)}</b></span>}
         <span>Lịch sắp tới<b>{c.next_visit ? lucGi(c.next_visit.at) : 'chưa có'}</b></span>{c.debt > 0 && <span>Còn nợ<b className="kh-bad">{vnd(c.debt)}</b></span>}<span>Phụ trách<b>{nguoi || 'chưa giao'}</b></span></div>
+      {dept === 'tele' && <AnhKhachGui khach={khach} />}
     </div></section>
 
     <Card title={`Ghi kết quả gọi lần ${c.number}`} extra={setTiep && <span className="kh-r"><Check checked={tiep} onChange={setTiep}>Lưu xong sang khách kế tiếp</Check></span>}><div className="kh-bd go-kq">

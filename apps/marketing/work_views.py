@@ -21,6 +21,7 @@ from apps.clinics.models import Room
 from apps.quyen.services import can, scope
 from apps.quyen.views import needs
 
+from . import boards
 from . import planning as P
 from .clock import Clock
 from .flow import Team, fail, late_of, step_of, visible_q
@@ -44,23 +45,30 @@ def channels_view(request):
     month = P.parse_month(request.query_params.get('month') or timezone.localdate().isoformat())
     tasks = list(T.objects.exclude(status=T.CANCELLED).filter(Q(status__in=T.OPEN) | Q(due__gte=month, due__lt=P.next_month(month))).prefetch_related('steps').order_by('due', 'id'))
     clock = Clock()
+    fans, late_map = boards.fans_of(month), defaultdict(int)
+    for ch, _, n in boards.waiting(month):
+        late_map[ch] += n
     names, out, out_of = {u.pk: u.display_name for u in User.objects.all()}, [], outputs()
     for i in catalog_items('mkt_channel'):
         mine = [t for t in tasks if i.code in t.channels]
         mine = [t for t in mine if t.status != T.DONE or out_of.get(t.type) != 'qc']      # mẫu quảng cáo đo ở Mẫu quảng cáo
         if not i.is_active and not mine:
             continue
+        board, fan = i.data.get('board', ''), fans.get(i.code) if i.data.get('fans') else None
         queue, posted = [], []
         for t in mine:
             if t.status == T.DONE:
-                posted.append({'id': t.pk, 'title': t.title, 'due': t.due, 'link': t.links.get(i.code, ''), 'media': out_of.get(t.type, ''), **{k: t.results.get(i.code, {}).get(k) for k in RESULT}})
+                posted.append({'id': t.pk, 'title': t.title, 'due': t.due, 'link': t.links.get(i.code, ''), 'media': out_of.get(t.type, ''), 'at': t.results.get(i.code, {}).get('at'), **{k: t.results.get(i.code, {}).get(k) for k in RESULT}})
             else:
                 cur = step_of(t)
                 queue.append({'id': t.pk, 'title': t.title, 'due': t.due, 'time': t.times.get(i.code) or (t.time.strftime('%H:%M') if t.time else ''),
                               'step': 'Chờ đề bài' if t.status == T.WAIT else cur.name if cur else '', 'late': late_of(cur, clock)})
-        out.append({'code': i.code, 'owner': names.get(i.data.get('owner'), ''), 'target': i.data.get('target') or 0, 'queue': queue, 'posted': posted[::-1],
+        blank = [p['due'] for p in posted if all(p[k] is None for k in ('view', 'react', 'msg'))]
+        keep = i.data.get('keep') or 0
+        out.append({'code': i.code, 'idle': not (mine or fan or i.data.get('target')), 'fans': {**(fan or {'n': None, 'before': None, 'before_month': None})} if i.data.get('fans') else None, 'board': board, 'rows': boards.rows_of(i.code, board, month, mine), 'wait': late_map[i.code],
+                    'keep': keep, 'lose': min(blank) + timedelta(days=keep) if keep and blank else None, 'owner': names.get(i.data.get('owner'), ''), 'target': i.data.get('target') or 0, 'queue': queue, 'posted': posted[::-1],
                     **{k: sum(p[k] or 0 for p in posted) for k in ('view', 'react', 'msg')}, 'late': sum(q['late'] > 0 for q in queue),
-                    'no_result': sum(all(p[k] is None for k in ('view', 'react', 'msg')) for p in posted)})
+                    'no_result': len(blank)})
     return Response({'month': f'{month:%Y-%m}', 'results': out, 'can_result': can(request.user, 'mkt.create')})
 
 

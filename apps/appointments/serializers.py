@@ -158,7 +158,16 @@ class BookSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'detail': 'Chọn ngày giờ hẹn.'})
         elif data['scheduled_at'] < timezone.now():
             raise serializers.ValidationError({'detail': 'Giờ hẹn đã qua. Chọn giờ khác.'})
+        check_expiry(data.get('treatment_course_ids'), data['scheduled_at'])
         return data
+
+
+def check_expiry(ids, at):
+    """Gói hết hạn trước ngày hẹn thì không đặt được, phải gia hạn trước."""
+    from apps.contracts.expiry import clash
+    c = clash(ids, timezone.localtime(at).date()) if ids else None
+    if c:
+        raise serializers.ValidationError({'detail': f'Gói "{c.service.name}" chỉ dùng được tới {c.expires_on:%d/%m/%Y}. Chọn ngày sớm hơn hoặc xin gia hạn ở hồ sơ khách.'})
 
 
 def check_courses(customer_id, value):
@@ -223,6 +232,11 @@ class AppointmentUpdateSerializer(serializers.ModelSerializer):
                 and not can(self.context['request'].user, 'appointments.reschedule')
                 and get_setting('appt.walkin_edit_only', self.instance.clinic_id)):
             raise serializers.ValidationError({'detail': 'Lịch này do bộ phận khác đặt, bộ phận đó mới đổi giờ được. Bạn chỉ đổi giờ được lịch khách vãng lai.'})
+        ids, at = attrs.get('treatment_course_ids'), attrs.get('scheduled_at', self.instance.scheduled_at)
+        if new not in ('done', 'cancelled', 'chua_chot') and at != self.instance.scheduled_at:
+            check_expiry(self.instance.treatment_course_ids if ids is None else ids, at)
+        elif ids:
+            check_expiry([i for i in ids if i not in (self.instance.treatment_course_ids or [])], at)
         if 'services' in attrs and 'service' not in attrs:      # dich vu chinh = cai dau trong danh sach
             attrs['service'] = next(iter(attrs['services']), None)
         return self._validate_end(attrs, old, new)
