@@ -49,6 +49,14 @@ def _methods(v):
     return [m for m in METHODS if m in v]
 
 
+def _clock(v):
+    from datetime import time
+    try:
+        return f'{time.fromisoformat(v):%H:%M}'
+    except (TypeError, ValueError):
+        raise ValueError('Nhập giờ dạng 20:30.')
+
+
 def _tax_code(v):
     if not isinstance(v, str) or not v:
         raise ValueError('Chọn một nhóm thuế.')
@@ -408,6 +416,17 @@ SETTINGS = {
     'auth.code_minutes': Def(10, _int(3, 30), 'Mã xác thực dùng được trong', per_clinic=False, owner_only=True),
     'auth.need_handover': Def(True, _bool, 'Bắt buộc chọn người nhận việc khi khoá', per_clinic=False, owner_only=True),
     # Thông báo (danh sách việc: apps/chat/events.py). Chỉ lưu việc đã chỉnh khác mặc định.
+    'report.back_days': Def(90, _int(14, 365), 'Khách quay lại tính trong', per_clinic=False),
+    'report.idle_days': Def(90, _int(14, 730), 'Coi là lâu chưa đến khi quá', per_clinic=False),
+    'report.close_days': Def(30, _int(1, 365), 'Tính là chốt khi có đơn trong', per_clinic=False),
+    'report.wait_minutes': Def(15, _int(1, 240), 'Coi là khách chờ lâu khi quá', per_clinic=False),
+    'report.min_sample': Def(10, _int(1, 1000), 'Chỉ cảnh báo khi có từ', per_clinic=False),
+    'report.no_show_pct': Def(15, _int(1, 100), 'Tỷ lệ không đến quá', per_clinic=False),
+    'report.care_pct': Def(85, _int(1, 100), 'CSKH gọi đúng hạn dưới', per_clinic=False),
+    'report.drop_pct': Def(20, _int(1, 100), 'Thực thu giảm so kỳ trước quá', per_clinic=False),
+    'report.norm_pct': Def(20, _int(1, 500), 'Vật tư dùng vượt định mức quá', per_clinic=False),
+    'report.digest': Def(True, _bool, 'Gửi tóm tắt cuối ngày', per_clinic=False),
+    'report.digest_at': Def('20:30', _clock, 'Giờ gửi tóm tắt', per_clinic=False),
     'notify.rules': Def({}, check_rules, 'Thông báo', per_clinic=False),
     # Lương (cách tính: apps/salary/rules.py)
     'salary.tax': Def([], check_tax, 'Thuế TNCN', per_clinic=False),

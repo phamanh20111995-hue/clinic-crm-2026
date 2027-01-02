@@ -13,6 +13,7 @@ class Event:
 
 
 EVENTS = {
+    'report_day': Event('Tóm tắt cuối ngày', roles=('CHU_DN', 'QUAN_LY'), type='report_day'),
     'lead_new': Event('Trực page, Seeding thêm khách mới', roles=('LEAD_TELE',), type='new_lead_from_page'),
     'customer_assigned': Event('Khách được giao', 'Tele, Sale được giao', type='customer_assigned'),
     'cskh_assigned': Event('Khách được giao chăm sóc', 'CSKH được giao', type='cskh_assigned'),

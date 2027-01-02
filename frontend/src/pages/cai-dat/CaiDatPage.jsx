@@ -24,7 +24,7 @@ import NhomThue, { MucThue } from './NhomThue'
 import TaiKhoanNhan from './TaiKhoanNhan'
 import DichVuLich from './DichVuLich'
 import CaiSoDo from './CaiSoDo'
-import { BUOI_KHAM, DI_MUON, GOI_KHACH, KHIEU_NAI, KHO, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, KE_TOAN, THUE_GTGT, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
+import { BUOI_KHAM, DI_MUON, BAO_CAO, GOI_KHACH, KHIEU_NAI, KHO, KHACH_CT, HINH_THUC, HOA_HONG, HUY_HOAN, KE_TOAN, THUE_GTGT, LICH_HEN, CHAM, MARKETING, NGAY_NGHI, SEEDING, TINH_CONG, TRUC_PAGE } from './quyDinh'
 import NhatKyPage from './NhatKyPage'
 import AnhKhachPage from './AnhKhachPage'
 import QuyTrinhPage from './QuyTrinhPage'
@@ -96,6 +96,7 @@ const VIEWS = {
   'seed-danh-muc': () => <NhieuDanhMuc key="sdm" title="Nơi đăng, lý do" tabs={[['mkt_seed_place', 'Nơi đăng seeding'], ['mkt_seed_drop', 'Lý do không tiềm năng']]} />,
   'mkt-quy-dinh': (p) => <QuyDinhPage key="mkt" title="Quy định Marketing" blocks={MARKETING} {...p} />,
   'ket-noi': () => <KetNoiPage />,
+  'bao-cao': (p) => <QuyDinhPage key="bc" title="Cách tính, mức nhắc, tóm tắt" blocks={BAO_CAO} {...p} />,
   'nhat-ky': () => <NhatKyPage />,
 }
 

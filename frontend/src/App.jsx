@@ -11,7 +11,6 @@ import InvitePage       from './pages/auth/InvitePage'
 import LayoutDemoPage   from './pages/demo/LayoutDemoPage'
 import TelePage         from './pages/tele/TelePage'
 import TrucPage from './pages/trucpage/TrucPage'
-import DashboardPage    from './pages/DashboardPage'
 import CustomersPage    from './pages/customers/CustomersPage'
 import AppointmentsPage from './pages/appointments/AppointmentsPage'
 import RoomsPage        from './pages/rooms/RoomsPage'
@@ -19,7 +18,8 @@ import ContractsPage    from './pages/contracts/ContractsPage'
 import SalaryPage       from './pages/salary/SalaryPage'
 import LetanPage        from './pages/letan/LetanPage'
 import BacSiPage        from './pages/bacsi/BacSiPage'
-import KpiPage          from './pages/kpi/KpiPage'
+import TongQuanPage     from './pages/baocao/TongQuanPage'
+import BaoCaoPage       from './pages/baocao/BaoCaoPage'
 import ChatPage         from './pages/chat/ChatPage'
 import CustomerDetailPage from './pages/customer-detail/CustomerDetailPage'
 import SalePage          from './pages/sale/SalePage'
@@ -102,7 +102,7 @@ export default function App() {
         <Route path="/seeding"      element={<PrivateRoute perm="screen.seeding"><SeedingPage /></PrivateRoute>} />
         <Route path="/marketing"    element={<PrivateRoute perm="screen.marketing"><MarketingPage /></PrivateRoute>} />
         <Route path="/cskh"         element={<PrivateRoute perm="screen.cskh"><CskhPage /></PrivateRoute>} />
-        <Route path="/kpi"          element={<PrivateRoute perm="reports.read"><KpiPage /></PrivateRoute>} />
+        <Route path="/kpi"          element={<PrivateRoute perm="reports.read"><TongQuanPage /></PrivateRoute>} />
         <Route path="/customers"    element={<PrivateRoute perm="screen.customers"><CustomersPage /></PrivateRoute>} />
         <Route path="/customers/:id"element={<PrivateRoute><CustomerDetailPage /></PrivateRoute>} />
         <Route path="/kham/:id"     element={<PrivateRoute><KhamDetailPage /></PrivateRoute>} />
@@ -123,7 +123,7 @@ export default function App() {
         <Route path="/rio-rewards" element={Shell('RIO Rewards', 'Loyalty khách hàng: tích điểm, ví điểm, hạng, đổi quà, voucher, referral.', '🎁')} />
         <Route path="/rnd"         element={Shell('R&D', 'Nghiên cứu & phát triển dịch vụ/phác đồ: đề tài, SOP, pilot, safety.', '🧪')} />
         <Route path="/ai-hub"      element={Shell('AI Hub', 'Trung tâm công cụ AI dùng chung toàn CRM.', '🤖')} />
-        <Route path="/bao-cao"     element={Shell('Báo cáo & Phân tích', 'Tổng hợp dữ liệu quan trọng từ nhiều bộ phận cho quản lý.', '📊')} />
+        <Route path="/bao-cao"     element={<PrivateRoute perm="reports.more"><BaoCaoPage /></PrivateRoute>} />
         <Route path="/ket-noi"     element={Shell('Kết nối kênh', 'Kết nối Facebook, Zalo, Website, payment gateway...', '🔌')} />
         <Route path="/du-lieu"     element={Shell('Dữ liệu & Danh mục', 'Quản lý danh mục dùng chung: nguồn, tỉnh/thành, nhóm KH, dịch vụ...', '🗂️')} />
         <Route path="/cai-dat"     element={<PrivateRoute perm={SETTINGS_PERMS}><CaiDatPage /></PrivateRoute>} />
@@ -135,7 +135,7 @@ export default function App() {
         <Route path="/contracts"    element={<PrivateRoute perm="contracts.read"><ContractsPage /></PrivateRoute>} />
         <Route path="/attendance"   element={<Navigate to="/lich-lam-viec" replace />} />
         <Route path="/salary"       element={<PrivateRoute><SalaryPage /></PrivateRoute>} />
-        <Route path="/dashboard"    element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
+        <Route path="/dashboard"    element={<Navigate to="/kpi" replace />} />
         <Route path="/layout-demo"  element={<PrivateRoute><LayoutDemoPage /></PrivateRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />

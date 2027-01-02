@@ -17,7 +17,7 @@ const useConfigStore = create((set) => ({
   failed: false,
   reload: () => {
     const run = getBootstrap()
-      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: data.perms, approver: data.approver, roleName: data.role_name, failed: false }))
+      .then(({ data }) => set({ settings: data.settings, catalogs: data.catalogs, canEdit: data.can_edit, perms: { ...data.perms, 'reports.more': ['team', 'all'].includes(data.perms?.['reports.read']) },     /* mã suy ra: có báo cáo của nhóm trở lên thì mới hiện menu Báo cáo */ approver: data.approver, roleName: data.role_name, failed: false }))
       .catch((e) => { set({ failed: true }); throw e })
       .finally(() => { if (pending === run) pending = null })
     pending = run

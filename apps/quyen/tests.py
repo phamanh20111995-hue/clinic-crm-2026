@@ -111,8 +111,8 @@ class EachPermissionTests(Base):
             'inventory.manage': ('put', '/api/inventory/norms/999/', {}),
             'inventory.read': ('get', '/api/inventory/stock/', None),
             'inventory.stock': ('post', '/api/inventory/docs/', {}),
-            'reports.page': ('get', '/api/kpi/truc-page/', None),
-            'reports.targets': ('post', '/api/kpi/targets/', {}),
+            'reports.goals': ('get', '/api/kpi/goals/', None),
+            'reports.profit': ('get', '/api/kpi/rows/lai/', None),
             'users.manage': ('get', '/api/auth/users/', None),
             'branches.manage': ('patch', f'/api/rooms/manage/{room.id}/', {'name': 'P2'}),
             'settings.update': ('get', '/api/cauhinh/codes/', None),
@@ -278,12 +278,9 @@ class SmokeTests(Base):
                 with self.subTest(who=who, url=url):
                     self.assertLess(self.call(who, 'get', url).status_code, 500)
 
-    def test_kpi_scope(self):
-        rows = lambda who, url: self.call(who, 'get', url).data
-        for who, n in (('KE_TOAN', 3), ('LEAD_SALE', 3), ('SALE', 1), ('LEAD_TELE', 0), ('KTV', 0)):
-            d = rows(who, '/api/kpi/sale/')
-            d = next((v for v in d.values() if isinstance(v, list)), []) if isinstance(d, dict) else d
-            self.assertEqual(len(d), n, who)
+    def test_report_scope(self):
+        for who, code in (('KE_TOAN', 200), ('LEAD_SALE', 200), ('SALE', 403), ('LEAD_TELE', 200), ('KTV', 403)):
+            self.assertEqual(self.call(who, 'get', '/api/kpi/report/people/').status_code, code, who)
 
 
 class CustomRoleTests(Base):

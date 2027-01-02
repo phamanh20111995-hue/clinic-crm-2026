@@ -1,7 +1,7 @@
 import { useRoleLabel } from '../../store/configStore'
 import { MonthFilter } from '../../components/common/TimeFilter'
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   IconUserCircle, IconChartBar, IconFingerprint, IconCalendarTime,
   IconCoin, IconCalendarOff, IconDeviceLaptop, IconId, IconCalendarStats,
@@ -265,7 +265,7 @@ export default function MeProfilePage() {
           </div>
         )}
 
-        {tab === 'kpi' && <Shell label="KPI & Hiệu suất" note="Cần engine KPI (mục tiêu/thực hiện) + doanh thu cá nhân — đang chờ backend." />}
+        {tab === 'kpi' && <div style={{ background: '#fff', border: '1px solid #eef1f6', borderRadius: 12, padding: 18, maxWidth: 560, color: '#334155' }}>Việc hôm nay, kết quả và chỉ tiêu của bạn nằm ở màn Tổng quan. <Link to="/kpi" style={{ color: '#6d28d9', fontWeight: 700 }}>Mở Tổng quan</Link></div>}
         {tab === 'lichca' && <Shell label="Lịch / Ca / Bảng tua" note="Sẽ nối ca của tôi + bảng tua (/api/salary/tua-allocations/?mine=1)." />}
         {tab === 'nghiphep' && <Shell label="Nghỉ phép & Đề xuất của tôi" note="Sẽ nối đơn nghỉ + đề xuất chi của chính bạn (self)." />}
         {tab === 'taisan' && <Shell label="Tài sản được cấp" note="Cần model bàn giao tài sản (laptop/điện thoại/thiết bị) — chưa có backend." />}

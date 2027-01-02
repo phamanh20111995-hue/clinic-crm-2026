@@ -49,7 +49,9 @@ export default function NotifBell() {
     setOpen(false)
     const nType = n.notif_type
     let path = null
-    if (nType === 'new_lead_from_page') {
+    if (nType === 'report_day') {
+      path = '/kpi'
+    } else if (nType === 'new_lead_from_page') {
       path = '/tele?tab=viec'
     } else if (nType === 'customer_assigned') {
       path = `/${n.data?.dept ?? ((user?.role || '').includes('SALE') ? 'sale' : 'tele')}?tab=viec`

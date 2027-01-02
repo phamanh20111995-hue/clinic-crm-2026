@@ -499,6 +499,8 @@ def run_due(force=False):
     run_complaints(now)
     from apps.inventory.alerts import run_due as run_stock
     run_stock()
+    from apps.kpi.home import digest
+    digest()
     _late(now)
 
 

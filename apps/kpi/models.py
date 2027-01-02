@@ -1,46 +1,32 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
 
 
-class KPITarget(models.Model):
-    """Mục tiêu KPI theo tháng/năm cho từng nhân viên (HR thiết lập)."""
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='kpi_targets')
-    month = models.IntegerField()
-    year = models.IntegerField()
-    calls_target = models.IntegerField(default=0)
-    appointments_target = models.IntegerField(default=0)
-    revenue_target = models.DecimalField(max_digits=15, decimal_places=0, default=0)
-    contracts_target = models.IntegerField(default=0)
+class Goal(models.Model):
+    """Chỉ tiêu của một người hoặc một cơ sở, có hiệu lực từ đầu tháng này tới khi có dòng mới hơn. value = 0: bỏ chỉ tiêu."""
+    CODES = {'ty_le': 'Khách đến trên data', 'chot': 'Tỷ lệ chốt', 'bill': 'Trung bình bill', 'quay_lai': 'Khách quay lại', 'thu': 'Thực thu'}
 
-    class Meta:
-        unique_together = ['user', 'month', 'year']
-        ordering = ['-year', '-month']
-
-    def __str__(self):
-        return f"Target {self.user} {self.month}/{self.year}"
-
-
-class KPIRecord(models.Model):
-    """Kết quả KPI thực tế (tính tự động từ dữ liệu hệ thống)."""
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='kpi_records')
-    month = models.IntegerField()
-    year = models.IntegerField()
-    calls_target = models.IntegerField(default=0)
-    calls_actual = models.IntegerField(default=0)
-    appointments_target = models.IntegerField(default=0)
-    appointments_actual = models.IntegerField(default=0)
-    revenue_target = models.DecimalField(max_digits=15, decimal_places=0, default=0)
-    revenue_actual = models.DecimalField(max_digits=15, decimal_places=0, default=0)
-    contracts_target = models.IntegerField(default=0)
-    contracts_actual = models.IntegerField(default=0)
-    tua_count = models.IntegerField(default=0, help_text='Số tua xác nhận trong tháng')
-    achievement_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0,
-                                           help_text='% hoàn thành KPI tổng hợp')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name='goals')
+    clinic = models.ForeignKey('accounts.Clinic', null=True, blank=True, on_delete=models.CASCADE, related_name='goals')
+    code = models.CharField(max_length=10, choices=list(CODES.items()))
+    month = models.DateField(help_text='Ngày đầu tháng bắt đầu áp dụng')
+    value = models.PositiveBigIntegerField(default=0)
+    set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = ['user', 'month', 'year']
-        ordering = ['-year', '-month']
+        verbose_name = 'Chỉ tiêu'
+        ordering = ['month', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'code', 'month'], condition=models.Q(user__isnull=False), name='kpi_goal_nguoi'),
+            models.UniqueConstraint(fields=['clinic', 'code', 'month'], condition=models.Q(clinic__isnull=False), name='kpi_goal_co_so'),
+        ]
 
     def __str__(self):
-        return f"KPI {self.user} {self.month}/{self.year} — {self.achievement_rate}%"
+        return f'{self.code} {self.user or self.clinic} {self.month:%m/%Y}'
+
+
+class DayReport(models.Model):
+    """Đã gửi tóm tắt của ngày nào, để không gửi hai lần."""
+    day = models.DateField(unique=True)
+    sent_at = models.DateTimeField(auto_now_add=True)

@@ -69,6 +69,9 @@ export const GROUPS = [
     { key: 'thue-bao-hiem', label: 'Thuế, bảo hiểm', Icon: IconPercentage, find: 'tncn bhxh bhyt bhtn giảm trừ người phụ thuộc trần' },
     { key: 'hoa-hong', label: 'Hoa hồng, tua', Icon: IconCoins, find: 'tele sale hợp đồng đầu tiên' },
   ] },
+  { label: 'Báo cáo', Icon: IconPercentage, pages: [
+    { key: 'bao-cao', label: 'Cách tính, mức nhắc, tóm tắt', Icon: IconPercentage, find: 'báo cáo tổng quan khách quay lại không đến tỷ lệ chốt chờ lâu đáng chú ý tóm tắt cuối ngày chuông giờ gửi kpi chỉ tiêu' },
+  ] },
   { label: 'Kết nối', Icon: IconPlugConnected, pages: [
     { key: 'ket-noi', perm: ['connect.manage'], label: 'Quảng cáo, fanpage', Icon: IconPlugConnected, find: 'facebook ads tiktok zalo pancake mã truy cập api token tự lấy số' },
   ] },

@@ -214,9 +214,10 @@ GROUPS = [
         P('inventory.manage', 'Sửa hàng hoá, nhà cung cấp, định mức dịch vụ', _on(QL, KT)),
     ]),
     ('Báo cáo', 'reports', [
-        P('reports.read', 'Xem KPI', _sc(all=(QL, KT), team=(LS, LTE, LC), mine=(S, T, C, LT, LM, M, LTP, TP, BS, KTV)), True),
-        P('reports.page', 'Xem KPI Trực page', _on(QL, KT, LS)),
-        P('reports.targets', 'Đặt chỉ tiêu', _on(QL, KT, LS, LTE, LC)),
+        P('reports.read', 'Xem Tổng quan, Báo cáo', _sc(all=(QL, KT), team=(LS, LTE, LC, LM, LTP, LSD), mine=(S, T, C, LT, M, TP, SD, BS, KTV)), True,
+          help='Của mình: Tổng quan và kết quả của mình. Bộ phận: thêm báo cáo nhóm mình. Tất cả: mọi bộ phận của các cơ sở được gán.'),
+        P('reports.goals', 'Đặt chỉ tiêu, mục tiêu tháng', {}, help='Mặc định chỉ Chủ doanh nghiệp.'),
+        P('reports.profit', 'Xem lãi gộp ước tính', _on(KT), help='Gồm tiền tua, vật tư, phần còn lại của từng dịch vụ.'),
         P('reports.revenue', 'Xem doanh thu chi tiết', _on(QL, KT)),
         P('tax.manage', 'Sổ doanh thu, hoá đơn, nhóm thuế', _on(QL, KT)),
     ]),

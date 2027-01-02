@@ -230,6 +230,26 @@ export const GOI_KHACH = [
   ] },
 ]
 
+export const BAO_CAO = [
+  { title: 'Cách tính', Icon: IconListCheck, rows: [
+    ['report.back_days', 'Khách quay lại tính trong', 'Khách đến lần đầu rồi đến lại trong bấy nhiêu ngày thì tính là quay lại.', { min: 14, max: 365, unit: 'ngày' }],
+    ['report.idle_days', 'Coi là lâu chưa đến khi quá', 'Khách còn buổi mà quá bấy nhiêu ngày chưa đến thì vào mục Cần xử lý.', { min: 14, max: 730, unit: 'ngày' }],
+    ['report.close_days', 'Sale tính là chốt khi có đơn trong', 'Đếm từ ngày tư vấn. Đơn phải được kế toán duyệt.', { min: 1, max: 365, unit: 'ngày' }],
+    ['report.wait_minutes', 'Coi là khách chờ lâu khi quá', 'Từ lúc khách tới tới lúc vào phòng.', { min: 1, max: 240, unit: 'phút' }],
+  ] },
+  { title: 'Khi nào thì nhắc ở ô Đáng chú ý', Icon: IconAlertTriangle, rows: [
+    ['report.no_show_pct', 'Một dịch vụ có tỷ lệ không đến quá', 'Tính trên lịch đặt trước.', { min: 1, max: 100, unit: '%' }],
+    ['report.care_pct', 'CSKH gọi đúng hạn dưới', 'Xét từng người.', { min: 1, max: 100, unit: '%' }],
+    ['report.drop_pct', 'Thực thu giảm so kỳ trước quá', '', { min: 1, max: 100, unit: '%' }],
+    ['report.norm_pct', 'Vật tư dùng vượt định mức quá', '', { min: 1, max: 500, unit: '%' }],
+    ['report.min_sample', 'Chỉ nhắc khi có từ', 'Ít lịch, ít lượt quá thì tỷ lệ không có ý nghĩa.', { min: 1, max: 1000, unit: 'lượt' }],
+  ] },
+  { title: 'Tóm tắt cuối ngày', Icon: IconClock, rows: [
+    ['report.digest', 'Gửi tóm tắt qua chuông', 'Gồm tiền thu, khách đến, huỷ hoặc không đến, lịch ngày mai, việc còn tồn. Ai nhận thì đổi ở trang Thông báo.'],
+    ['report.digest_at', 'Giờ gửi', 'Tối đó không ai mở phần mềm thì sáng hôm sau gửi bù.', 'time'],
+  ] },
+]
+
 export const KHO = (chi) => [
   { title: 'Xuất, dùng hàng', Icon: IconListCheck, rows: [
     ['stock.fefo', 'Lô gần hết hạn xuất trước', 'Lô đã quá hạn thì không bao giờ tự xuất. Tắt thì lấy lô nhập trước, người xuất chọn lô khác được.'],

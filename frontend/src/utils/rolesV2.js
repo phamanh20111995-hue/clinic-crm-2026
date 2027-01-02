@@ -147,7 +147,7 @@ export const NAV_GROUPS = [
       { key: 'rewards',   path: '/rio-rewards',  label: 'RIO Rewards',         Icon: IconGift,          perm: 'screen.new', st: 'new' },
       { key: 'rnd',       path: '/rnd',          label: 'R&D',                 Icon: IconFlask,         perm: 'screen.new', st: 'new' },
       { key: 'aihub',     path: '/ai-hub',       label: 'AI Hub',              Icon: IconRobot,         perm: 'screen.new', st: 'new', beta: true },
-      { key: 'baocao',    path: '/bao-cao',      label: 'Báo cáo & P.tích',    Icon: IconChartBar,      perm: 'screen.new', st: 'new' },
+      { key: 'baocao',    path: '/bao-cao',      label: 'Báo cáo',             Icon: IconChartBar,      perm: 'reports.more', st: 'ok' },
     ],
   },
   {

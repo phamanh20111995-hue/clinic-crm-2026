@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import date as date_cls, timedelta
 
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -14,7 +14,7 @@ from apps.cauhinh.period import in_period
 from apps.cauhinh.services import get_setting
 from apps.quyen.services import can, contract_q, customer_q, scope
 
-from .models import Contract, Deposit, Payment, Refund
+from .models import Contract, Deposit, Payment, Refund, TreatmentCourse
 from .money import order_paid
 
 
@@ -67,23 +67,26 @@ def unearned(request):
     sc = scope(request.user, 'deposits.read')
     if not sc:
         return Response({'detail': 'Bạn không có quyền xem phần tiền.'}, status=403)
-    value = sessions = 0
-    who = set()
-    for c in (Contract.objects.filter(contract_q(request.user, sc), is_deleted=False, approval_status='approved')
-              .prefetch_related('payments', 'applied_deposits', 'refunds', 'courses__line', 'courses__entries')):
+    rows = unearned_of(Contract.objects.filter(contract_q(request.user, sc), is_deleted=False, approval_status='approved'))
+    return Response({'value': round(sum(r['value'] for r in rows)), 'sessions': sum(r['sessions'] for r in rows), 'customers': len({r['customer'] for r in rows})})
+
+
+def unearned_of(orders):
+    """[{contract, no, customer, name, value, sessions}] từng đơn đã duyệt còn buổi khách đã trả tiền."""
+    out = []
+    for c in orders.select_related('customer').prefetch_related('payments', 'applied_deposits', 'refunds', Prefetch('courses', TreatmentCourse.objects.select_related('line')), 'courses__entries', 'courses__sessions'):
         left = used = n = 0
         for k in c.courses.all():
             if k.is_deleted or not k.line or not k.line.qty:
                 continue
-            change = sum(e.change for e in k.entries.all()) if k.entries.all() else k.so_buoi - k.so_buoi_da_dung
+            change = sum(e.change for e in k.entries.all()) if k.entries.all() else k.so_buoi - sum(not x.is_deleted for x in k.sessions.all())
             unit = k.line.amount / k.line.qty
             left, used, n = left + change * unit, used + (k.line.qty - change) * unit, n + change
         goods = int(c.net_amount) - left - used          # hàng hoá trong đơn coi như khách đã nhận
         keep = min(left, max(0, order_paid(c) - used - max(0, goods)))
         if n > 0 and keep > 0:
-            value, sessions = value + keep, sessions + n
-            who.add(c.customer_id)
-    return Response({'value': round(value), 'sessions': sessions, 'customers': len(who)})
+            out.append({'contract': c.pk, 'no': c.contract_no, 'customer': c.customer_id, 'name': c.customer.full_name, 'value': round(keep), 'sessions': n})
+    return out
 
 
 @api_view(['GET'])

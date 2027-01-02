@@ -1,380 +1,157 @@
-from decimal import Decimal
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+"""Tổng quan, Báo cáo, chỉ tiêu. Quyền: reports.read (của mình, bộ phận, tất cả), reports.revenue (tiền), reports.profit (lãi gộp), reports.goals (đặt chỉ tiêu)."""
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
-from apps.quyen.services import can, role_users_q, scope
-from .models import KPITarget, KPIRecord
-from .serializers import KPIRecordSerializer, KPITargetSerializer
+from apps.accounts.models import Clinic
+from apps.audit.services import log
+from apps.quyen.services import can, scope
+from apps.quyen.views import needs
 
+from . import home, people, reports, rows
+from .base import View, add_months, fail, first_of, last_of, live, parse
+from .models import Goal
 
-def _department_users(user, roles):
-    """Nhan su cua mot bo phan, trong pham vi duoc xem KPI."""
-    from django.contrib.auth import get_user_model
-    User = get_user_model()
-    return User.objects.filter(role_users_q(user, scope(user, 'reports.read')), role__in=roles, is_active=True)
-
-
-def _get_period(request):
-    try:
-        year = int(request.query_params.get('year', timezone.now().year))
-        month = int(request.query_params.get('month', timezone.now().month))
-    except ValueError:
-        return None, None, Response({'detail': 'year/month không hợp lệ.'}, status=400)
-    return year, month, None
+User = get_user_model()
+SEE = [IsAuthenticated, needs('reports.read')]
 
 
-def _compute_kpi(user, month, year):
-    """Tính KPI thực tế từ DB và lưu vào KPIRecord. Returns instance."""
-    from apps.customers.models import Customer
-    from apps.customers.models import CallHistory
-    from apps.appointments.models import Appointment
-    from apps.contracts.models import Contract
+def _full(user):
+    if scope(user, 'reports.read') != 'all':
+        raise PermissionDenied('Bạn chỉ xem được kết quả của mình và nhóm mình.')
 
-    # Lấy target
-    target = KPITarget.objects.filter(user=user, month=month, year=year).first()
-
-    # Calls (Tele)
-    calls_actual = CallHistory.objects.filter(
-        customer__tele=user, dept='tele',
-        called_at__year=year, called_at__month=month,
-    ).count()
-
-    # Appointments (Sale / CSKH — lịch hẹn của KH mình phụ trách)
-    appointments_actual = Appointment.objects.filter(
-        customer__sale=user,
-        scheduled_at__year=year, scheduled_at__month=month,
-    ).exclude(status='cancelled').count()
-
-    # Revenue & Contracts (Sale — HĐ approved)
-    contracts_qs = Contract.objects.filter(
-        created_by=user, approval_status='approved',
-        approved_at__year=year, approved_at__month=month,
-        is_deleted=False,
-    )
-    contracts_actual = contracts_qs.count()
-    revenue_actual = Decimal(str(sum(c.final_amount for c in contracts_qs)))
-
-    # Tua count (KTV)
-    tua_count = Appointment.objects.filter(
-        ktv=user, tua_confirmed=True,
-        scheduled_at__year=year, scheduled_at__month=month,
-    ).count()
-
-    # Achievement rate: trung bình các chỉ số có target
-    rates = []
-    if target:
-        if target.calls_target:
-            rates.append(calls_actual / target.calls_target * 100)
-        if target.appointments_target:
-            rates.append(appointments_actual / target.appointments_target * 100)
-        if target.revenue_target:
-            rates.append(float(revenue_actual) / float(target.revenue_target) * 100)
-        if target.contracts_target:
-            rates.append(contracts_actual / target.contracts_target * 100)
-    achievement_rate = Decimal(str(round(sum(rates) / len(rates), 2))) if rates else Decimal('0')
-
-    record, _ = KPIRecord.objects.update_or_create(
-        user=user, month=month, year=year,
-        defaults={
-            'calls_target': target.calls_target if target else 0,
-            'calls_actual': calls_actual,
-            'appointments_target': target.appointments_target if target else 0,
-            'appointments_actual': appointments_actual,
-            'revenue_target': target.revenue_target if target else 0,
-            'revenue_actual': revenue_actual,
-            'contracts_target': target.contracts_target if target else 0,
-            'contracts_actual': contracts_actual,
-            'tua_count': tua_count,
-            'achievement_rate': achievement_rate,
-        },
-    )
-    return record
-
-
-# ─── Dashboard tổng hợp ───────────────────────────────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def kpi_dashboard(request):
-    """
-    GET /api/kpi/dashboard/?year=2026&month=5
-    CHU_DN / QUAN_LY / KE_TOAN → tất cả nhân viên.
-    Lead → nhân viên trong team (same role group).
-    Nhân viên thường → chỉ của mình.
-    """
-    year, month, err = _get_period(request)
-    if err:
-        return err
+@permission_classes(SEE)
+def home_view(request):
+    """Màn Tổng quan. ?clinic="""
+    if scope(request.user, 'reports.read') != 'all':
+        return Response(home.mine(request.user))
+    v = View(request.user, {'clinic': request.query_params.get('clinic')})
+    return Response({**home.today(v), 'clinics': _clinics(request.user)})
 
-    from django.contrib.auth import get_user_model
-    User = get_user_model()
 
+def _clinics(user):
+    return [{'id': c.pk, 'name': c.name} for c in View(user, {'clinic': 'all'}).clinics]
+
+
+@api_view(['GET'])
+@permission_classes(SEE)
+def base_view(request):
+    """Các mục được xem, các cơ sở chọn được."""
     user = request.user
-    users = User.objects.filter(role_users_q(user, scope(user, 'reports.read')), is_active=True)
+    sc, depts = scope(user, 'reports.read'), people.allowed(user)
+    if sc == 'all':
+        tabs = [t for t in ('sum', 'money', 'customers', 'visits', 'services') if t not in reports.MONEY or can(user, 'reports.revenue')] + ['people']
+        clinics = _clinics(user)
+        if len(clinics) > 1 and can(user, 'reports.revenue'):
+            tabs.append('branches')
+    else:
+        tabs, clinics = ['people'] if depts else [], []
+    return Response({'tabs': tabs, 'clinics': clinics, 'team': sc == 'team', 'goals': can(user, 'reports.goals')})
 
-    records = [_compute_kpi(u, month, year) for u in users]
-
-    # Tổng hợp funnel cho toàn phòng khám
-    from apps.customers.models import Customer
-    from apps.appointments.models import Appointment
-    from apps.contracts.models import Contract
-
-    new_customers = Customer.objects.filter(
-        created_at__year=year, created_at__month=month, is_deleted=False,
-    ).count()
-    appointments_done = Appointment.objects.filter(
-        scheduled_at__year=year, scheduled_at__month=month,
-    ).exclude(status='cancelled').count()
-    contracts_approved = Contract.objects.filter(
-        approved_at__year=year, approved_at__month=month,
-        approval_status='approved', is_deleted=False,
-    ).count()
-    total_revenue = sum(
-        float(c.final_amount) for c in Contract.objects.filter(
-            approved_at__year=year, approved_at__month=month,
-            approval_status='approved', is_deleted=False,
-        )
-    )
-
-    return Response({
-        'year': year, 'month': month,
-        'funnel': {
-            'new_customers': new_customers,
-            'appointments_done': appointments_done,
-            'contracts_approved': contracts_approved,
-            'total_revenue': total_revenue,
-            'conversion_rate': round(contracts_approved / new_customers * 100, 1) if new_customers else 0,
-        },
-        'staff': KPIRecordSerializer(records, many=True).data,
-    })
-
-
-# ─── KPI Tele ─────────────────────────────────────────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def kpi_tele(request):
-    """
-    GET /api/kpi/tele/?year=2026&month=5
-    Thống kê Tele: số cuộc gọi, KH tiếp cận, tỷ lệ chuyển lịch hẹn.
-    """
-    year, month, err = _get_period(request)
-    if err:
-        return err
+@permission_classes(SEE)
+def report_view(request, tab):
+    """?from=&to=&prev_from=&prev_to=&clinic=&dept="""
+    user, v = request.user, View(request.user, request.query_params)
+    if tab == 'people':
+        code, depts = request.query_params.get('dept'), {d.code: d for d in people.allowed(user)}
+        if not depts or (code and code not in depts):
+            raise PermissionDenied('Bạn không xem được bộ phận này.')
+        return Response(reports.tab_people(v, depts.get(code)))
+    if tab not in reports.TABS:
+        fail('Không có mục này.')
+    _full(user)
+    if tab in reports.MONEY and not v.money:
+        raise PermissionDenied('Bạn không có quyền xem doanh thu.')
+    return Response(reports.TABS[tab](v))
 
-    from apps.customers.models import CallHistory, Customer
-    from apps.appointments.models import Appointment
-
-    user = request.user
-    tele_users = _department_users(user, ['TELE', 'LEAD_TELE'])
-
-    result = []
-    for u in tele_users:
-        calls = CallHistory.objects.filter(
-            customer__tele=u, dept='tele',
-            called_at__year=year, called_at__month=month,
-        )
-        total_calls = calls.count()
-        unique_customers = calls.values('customer').distinct().count()
-
-        appointments = Appointment.objects.filter(
-            customer__tele=u,
-            scheduled_at__year=year, scheduled_at__month=month,
-        ).exclude(status='cancelled').count()
-
-        result.append({
-            'user_id': u.id,
-            'user_name': u.get_full_name() or u.email,
-            'total_calls': total_calls,
-            'unique_customers_called': unique_customers,
-            'appointments_booked': appointments,
-            'conversion_rate': round(appointments / unique_customers * 100, 1) if unique_customers else 0,
-            'kpi': KPIRecordSerializer(_compute_kpi(u, month, year)).data,
-        })
-
-    return Response({'year': year, 'month': month, 'tele': result})
-
-
-# ─── KPI Sale ─────────────────────────────────────────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def kpi_sale(request):
-    """
-    GET /api/kpi/sale/?year=2026&month=5
-    Thống kê Sale: doanh thu, số HĐ, tỷ lệ chốt.
-    """
-    year, month, err = _get_period(request)
-    if err:
-        return err
+@permission_classes(SEE)
+def person_view(request, dept, pk):
+    d, user = people.DEPTS.get(dept), request.user
+    who = User.objects.filter(pk=pk).first()
+    if not d or not who or who.role not in d.roles or not (d in people.allowed(user) or pk == user.pk):
+        raise PermissionDenied('Bạn không xem được người này.')
+    v = View(user, request.query_params)
+    if not d.shared and v.ids is not None and pk != user.pk and scope(user, 'reports.read') == 'all':
+        own = set(who.clinic_access.values_list('clinic_id', flat=True)) | {who.home_clinic_id}
+        if own - {None} and not own & set(v.ids):
+            raise PermissionDenied('Người này thuộc cơ sở khác.')
+    return Response(people.person(v, d, pk))
 
-    from apps.contracts.models import Contract
-    from apps.customers.models import Customer
-
-    user = request.user
-    sale_users = _department_users(user, ['SALE', 'LEAD_SALE'])
-
-    result = []
-    for u in sale_users:
-        contracts_qs = Contract.objects.filter(
-            created_by=u, approval_status='approved',
-            approved_at__year=year, approved_at__month=month,
-            is_deleted=False,
-        )
-        contracts_count = contracts_qs.count()
-        revenue = sum(float(c.final_amount) for c in contracts_qs)
-
-        # Số KH được assign cho sale này trong tháng
-        customers_assigned = Customer.objects.filter(
-            sale=u, is_deleted=False,
-            created_at__year=year, created_at__month=month,
-        ).count()
-
-        # HĐ draft/pending trong kỳ
-        pipeline = Contract.objects.filter(
-            created_by=u,
-            approval_status__in=['draft', 'pending_kt'],
-            is_deleted=False,
-        ).count()
-
-        result.append({
-            'user_id': u.id,
-            'user_name': u.get_full_name() or u.email,
-            'customers_assigned': customers_assigned,
-            'contracts_approved': contracts_count,
-            'revenue': revenue,
-            'pipeline': pipeline,
-            'close_rate': round(contracts_count / customers_assigned * 100, 1) if customers_assigned else 0,
-            'kpi': KPIRecordSerializer(_compute_kpi(u, month, year)).data,
-        })
-
-    return Response({'year': year, 'month': month, 'sale': result})
-
-
-# ─── KPI Trực page + phễu ─────────────────────────────────────────────────────
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def kpi_truc_page(request):
-    """
-    GET /api/kpi/truc-page/?year=2026&month=5
-    Funnel: Lead vào → Tele gọi → Lịch hẹn → Khám → HĐ.
-    Chỉ QUAN_LY / CHU_DN / LEAD_SALE xem được.
-    """
-    if not can(request.user, 'reports.page'):
-        return Response({'detail': 'Không có quyền xem KPI trực page.'}, status=403)
-
-    year, month, err = _get_period(request)
-    if err:
-        return err
-
-    from apps.customers.models import Customer, CallHistory
-    from apps.appointments.models import Appointment
-    from apps.contracts.models import Contract
-
-    # Phễu
-    new_leads = Customer.objects.filter(
-        created_at__year=year, created_at__month=month,
-        is_deleted=False,
-    ).count()
-
-    leads_called = CallHistory.objects.filter(
-        called_at__year=year, called_at__month=month,
-    ).values('customer').distinct().count()
-
-    appointments_created = Appointment.objects.filter(
-        created_at__year=year, created_at__month=month,
-    ).count()
-
-    appointments_done = Appointment.objects.filter(
-        scheduled_at__year=year, scheduled_at__month=month,
-        status__in=['confirmed', 'done'],
-    ).count()
-
-    contracts_approved = Contract.objects.filter(
-        approved_at__year=year, approved_at__month=month,
-        approval_status='approved', is_deleted=False,
-    ).count()
-
-    total_revenue = sum(
-        float(c.final_amount) for c in Contract.objects.filter(
-            approved_at__year=year, approved_at__month=month,
-            approval_status='approved', is_deleted=False,
-        )
-    )
-
-    # Nguồn KH
-    from django.db.models import Count
-    sources = (
-        Customer.objects.filter(
-            created_at__year=year, created_at__month=month, is_deleted=False,
-        )
-        .values('source')
-        .annotate(count=Count('id'))
-        .order_by('-count')
-    )
-
-    return Response({
-        'year': year, 'month': month,
-        'funnel': {
-            'new_leads': new_leads,
-            'leads_called': leads_called,
-            'appointments_created': appointments_created,
-            'appointments_done': appointments_done,
-            'contracts_approved': contracts_approved,
-            'total_revenue': total_revenue,
-        },
-        'conversion': {
-            'lead_to_call': round(leads_called / new_leads * 100, 1) if new_leads else 0,
-            'call_to_appointment': round(appointments_created / leads_called * 100, 1) if leads_called else 0,
-            'appointment_to_done': round(appointments_done / appointments_created * 100, 1) if appointments_created else 0,
-            'done_to_contract': round(contracts_approved / appointments_done * 100, 1) if appointments_done else 0,
-            'overall': round(contracts_approved / new_leads * 100, 1) if new_leads else 0,
-        },
-        'sources': list(sources),
-    })
+@permission_classes(SEE)
+def rows_view(request, key):
+    """Cách tính và dòng gốc của một ô số."""
+    _full(request.user)
+    v = View(request.user, request.query_params)
+    if not rows.may(v, key):
+        raise PermissionDenied('Bạn không có quyền xem số này.')
+    return Response(rows.detail(v, key))
 
 
-# ─── KPI Targets CRUD ─────────────────────────────────────────────────────────
+# ---- chỉ tiêu
+LIMIT = {'ty_le': 100, 'chot': 100, 'bill': 10 ** 10, 'quay_lai': 100_000, 'thu': 10 ** 12}
+
+
+def _month(raw):
+    d = parse(f'{raw}-01' if raw and len(raw) == 7 else raw)
+    return first_of(d or timezone.localdate())
+
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
-def kpi_targets(request):
-    """
-    GET  /api/kpi/targets/?year=&month= — xem mục tiêu
-    POST /api/kpi/targets/              — HR thiết lập mục tiêu
-    """
-    if request.method == 'GET':
-        year, month, err = _get_period(request)
-        if err:
-            return err
-        qs = KPITarget.objects.filter(year=year, month=month).select_related('user')
-        qs = qs.filter(role_users_q(request.user, scope(request.user, 'reports.read'), 'user__'))
-        return Response(KPITargetSerializer(qs, many=True).data)
+@permission_classes([IsAuthenticated, needs('reports.goals')])
+def goals_view(request):
+    """GET ?month=&dept= (trống: các cơ sở). POST {month, dept, values: [{id, code, value}]}. Có hiệu lực từ ngày 1 tháng đó, các tháng sau giữ nguyên tới khi đặt lại."""
+    d = request.data if request.method == 'POST' else request.query_params
+    month, dept = _month(d.get('month')), d.get('dept') or ''
+    if dept:
+        x = people.DEPTS.get(dept)
+        if not x or not x.goals:
+            fail('Bộ phận này chưa có chỉ tiêu.')
+        codes, field = list(x.goals.values()), 'user'
+        who = {u.pk: (u.display_name, u.home_clinic.name if u.home_clinic else '') for u in sorted(User.objects.filter(role__in=x.roles, is_active=True).select_related('home_clinic'), key=lambda u: u.display_name)}
+    else:
+        codes, field = ['thu'], 'clinic'
+        who = {c.pk: (c.name, '') for c in Clinic.objects.filter(is_active=True).order_by('-is_main', 'name')}
+    if request.method == 'POST':
+        values = d.get('values')
+        if not isinstance(values, list):
+            fail('Không có gì để lưu.')
+        if month < add_months(first_of(timezone.localdate()), -1):
+            fail('Chỉ đặt được cho tháng trước, tháng này và các tháng sau.')
+        with transaction.atomic():
+            for i in values:
+                pk, code, n = (i.get(k) for k in ('id', 'code', 'value')) if isinstance(i, dict) else (None, None, None)
+                if pk not in who or code not in codes or isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= LIMIT[code]:
+                    fail(f'{Goal.CODES.get(code, "Chỉ tiêu")} của {who.get(pk, ("người này",))[0]} không hợp lệ.')
+                old = live(list(Goal.objects.filter(**{field: pk}, code=code)), f'{field}_id', pk, code, month)
+                if (old or 0) == n:
+                    continue
+                g, _ = Goal.objects.update_or_create(**{f'{field}_id': pk}, code=code, month=month, defaults={'value': n, 'set_by': request.user})
+                log(request.user, 'kpi.goal', g, summary=f'{Goal.CODES[code]} của {who[pk][0]}, từ tháng {month:%m/%Y}', changes={'value': [old or 0, n]})
+    rows_ = list(Goal.objects.filter(**{f'{field}__in': list(who)}))
+    past = _last(x if dept else None, month, request.user, who)
+    return Response({'month': f'{month:%Y-%m}', 'codes': [{'code': c, 'name': Goal.CODES[c]} for c in codes], 'rows': [
+        {'id': pk, 'name': n, 'sub': s, 'values': {c: live(rows_, f'{field}_id', pk, c, month) for c in codes}, 'last': past.get(pk, {})} for pk, (n, s) in who.items()]})
 
-    # POST
-    if not can(request.user, 'reports.targets'):
-        return Response({'detail': 'Không có quyền thiết lập KPI target.'}, status=403)
 
-    from django.contrib.auth import get_user_model
-    User = get_user_model()
-    data = request.data
-    user_id = data.get('user')
-    user = User.objects.filter(pk=user_id).first()
-    if not user:
-        return Response({'detail': 'Nhân viên không tồn tại.'}, status=404)
-
-    target, _ = KPITarget.objects.update_or_create(
-        user=user,
-        month=data.get('month', timezone.now().month),
-        year=data.get('year', timezone.now().year),
-        defaults={
-            'calls_target': data.get('calls_target', 0),
-            'appointments_target': data.get('appointments_target', 0),
-            'revenue_target': data.get('revenue_target', 0),
-            'contracts_target': data.get('contracts_target', 0),
-        },
-    )
-    return Response(KPITargetSerializer(target).data, status=201)
+def _last(dept, month, user, who):
+    """Kết quả tháng trước để tham khảo khi đặt."""
+    v = View(user, {'clinic': 'all'})
+    v.a = add_months(month, -1)
+    v.b = v.end = last_of(v.a)
+    if dept is None:
+        return {pk: {'thu': v.at(pk).paid(v.a, v.b)} for pk in who}
+    t = people.Team(v, dept, year=False)
+    by = people.roll(t.inside(v.a, v.b), lambda f: f[0])
+    return {u.pk: {code: people.value(dept.col(k), by.get(u.pk)) for k, code in dept.goals.items()} for u in t.people}

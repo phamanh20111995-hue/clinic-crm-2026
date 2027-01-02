@@ -126,10 +126,10 @@ class KetoanTests(_Base):
         self.assertEqual(c.due_date, self.day + timedelta(days=30))
         row = next(x for x in self.get('KE_TOAN', 'cong-no/') if x['contract_id'] == c.id)
         self.assertEqual((row['remaining'], row['due_date'], row['last_paid'][1]), (170, c.due_date, 100))
-        self.assertEqual(self.post('SALE', f'{c.id}/due/', due_date='2027-02-01').status_code, 200)
+        self.assertEqual(self.post('SALE', f'{c.id}/due/', due_date='2031-02-01').status_code, 200)
         self.assertEqual(self.post('SALE', f'{c.id}/due/', due_date='hôm nào').status_code, 400)
         self.assertEqual(self.post('LE_TAN', f'{c.id}/due/', due_date=None).status_code, 403)
-        self.assertEqual(ActivityLog.objects.get(action='contract.due').changes['due_date'][1], '2027-02-01')
+        self.assertEqual(ActivityLog.objects.get(action='contract.due').changes['due_date'][1], '2031-02-01')
         save_settings(self.u['CHU_DN'], {'pay.due_days': 0})
         self.assertIsNone(self.approved().due_date)
 

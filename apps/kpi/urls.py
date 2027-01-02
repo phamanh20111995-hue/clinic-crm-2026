@@ -1,10 +1,12 @@
 from django.urls import path
+
 from . import views
 
 urlpatterns = [
-    path('dashboard/', views.kpi_dashboard, name='kpi-dashboard'),
-    path('tele/', views.kpi_tele, name='kpi-tele'),
-    path('sale/', views.kpi_sale, name='kpi-sale'),
-    path('truc-page/', views.kpi_truc_page, name='kpi-truc-page'),
-    path('targets/', views.kpi_targets, name='kpi-targets'),
+    path('home/', views.home_view),
+    path('base/', views.base_view),
+    path('report/<str:tab>/', views.report_view),
+    path('person/<str:dept>/<int:pk>/', views.person_view),
+    path('rows/<str:key>/', views.rows_view),
+    path('goals/', views.goals_view),
 ]

@@ -5,6 +5,7 @@ import useTimeRange from '../../components/common/useTimeRange'
 import { Head, Loading, LoadError } from './ui'
 
 const ACTION = {
+  'kpi.goal': 'Đặt chỉ tiêu, mục tiêu',
   'stock.entry': 'Kho: lập phiếu', 'stock.edit': 'Kho: sửa phiếu', 'stock.undo': 'Kho: hoàn tác phiếu', 'stock.approve': 'Kho: duyệt phiếu', 'stock.reject': 'Kho: không duyệt phiếu', 'stock.withdraw': 'Kho: rút phiếu', 'stock.receive': 'Kho: nhận hàng chuyển', 'stock.file': 'Kho: đính kèm file',
   'stock.count': 'Kiểm kho: bắt đầu', 'stock.count_send': 'Kiểm kho: gửi', 'stock.count_approve': 'Kiểm kho: duyệt', 'stock.count_reject': 'Kiểm kho: yêu cầu đếm lại', 'stock.count_withdraw': 'Kiểm kho: huỷ phiếu', 'visit.material': 'Buổi khám: sửa vật tư', 'visit.make_up': 'Kho: trừ bù vật tư', 'service.material': 'Định mức vật tư',
   'product.create': 'Hàng hoá: thêm', 'product.edit': 'Hàng hoá: sửa', 'product.delete': 'Hàng hoá: xoá', 'supplier.create': 'Nhà cung cấp: thêm', 'supplier.edit': 'Nhà cung cấp: sửa', 'supplier.pay': 'Nhà cung cấp: ghi đã trả',
@@ -21,6 +22,7 @@ const ACTION = {
   'mkt.request.create': 'Yêu cầu: gửi', 'mkt.request.edit': 'Yêu cầu: sửa', 'mkt.request.withdraw': 'Yêu cầu: rút', 'mkt.request.score': 'Yêu cầu: chấm điểm', 'mkt.request.later': 'Yêu cầu: để sau', 'mkt.request.new': 'Yêu cầu: xét lại', 'mkt.request.reject': 'Yêu cầu: từ chối', 'mkt.request.accept': 'Yêu cầu: nhận',
 }
 export const FIELD = {
+  value: 'Giá trị',
   lines: 'Hàng trong phiếu', total_cost: 'Tổng tiền', supplier: 'Nhà cung cấp', material: 'Vật tư', sku: 'Mã hàng', barcode: 'Mã vạch', unit: 'Đơn vị tính', pack_unit: 'Đơn vị lớn', pack_size: 'Quy đổi', category: 'Nhóm', sell_price: 'Giá bán', min_stock: 'Tối thiểu', min_by: 'Tối thiểu từng cơ sở', track_lot: 'Theo dõi lô', is_prescription: 'Thuốc kê đơn', tax_group: 'Nhóm thuế', tax_code: 'Mã số thuế', bank: 'Tài khoản',
   scheduled_at: 'Giờ hẹn', minutes: 'Số phút', services: 'Dịch vụ', visit_type: 'Loại lượt', room: 'Phòng tư vấn', treatment_room: 'Phòng điều trị', doctor: 'BS tư vấn', bs_dieu_tri: 'BS điều trị', ktv: 'KTV', sale: 'Sale', machines: 'Máy', params: 'Ô thông số', aftercare: 'Hướng dẫn tại nhà', notes: 'Ghi chú', treatment_course_ids: 'Gói trừ buổi',
   clinic_id: 'Cơ sở', start: 'Từ ngày', end: 'Đến ngày', service_id: 'Dịch vụ', doctor_id: 'Bác sĩ', long_term: 'Lâu dài',
